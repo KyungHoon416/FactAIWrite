@@ -268,9 +268,9 @@
   function adoptRealProfile() {
     const profile = realProfile();
     if (profile) {
-      const email = profile.email || '';
+      const email = profile.username || profile.email || '';
       if (state.account && state.account.real && state.account.uid !== profile.uid) resetWorkspace();
-      state.account = {email, name: profile.display_name || email.split('@')[0] || '회원',
+      state.account = {email, name: profile.display_name || profile.username || email.split('@')[0] || '회원',
         startedAt: state.account?.uid === profile.uid ? state.account.startedAt : Date.now(), real: true, uid: profile.uid};
     } else if (state.account?.real) {
       resetWorkspace();
@@ -292,7 +292,7 @@
         node('li', '원문을 지키는 선택형 편집'),
         node('li', '직접 저장한 문서만 이력에'),
         node('li', '사용량과 플랜을 한눈에')),
-      node('small', '로그인 정보는 Firebase Authentication이 처리합니다. 문서 원문은 계정에 저장하지 않습니다.'));
+      node('small', '아이디와 비밀번호는 Firebase Authentication이 처리합니다. 문서 원문은 계정에 저장하지 않습니다.'));
     const panel = card();
     add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
       node('h1', signup ? '나만의 작업 공간을\n만들어 보세요.' : '다시 만나 반가워요.', 'portal-title',
@@ -306,11 +306,12 @@
         attributes:{autocomplete:'name'}});
       form.append(fields.name.wrap);
     }
-    fields.email = inputField('이메일', 'auth-email', {type:'email', maxLength:120,
-      attributes:{autocomplete:'email'}});
+    fields.id = inputField('아이디', 'auth-id', {maxLength:20, placeholder: signup ? '영문 소문자로 시작, 4~20자' : '',
+      help: signup ? '영문 소문자·숫자·밑줄(_)만 쓸 수 있습니다. 가입 후 바꿀 수 없습니다.' : '',
+      attributes:{autocomplete:'username', autocapitalize:'none', spellcheck:'false'}});
     fields.password = inputField('비밀번호', 'auth-password', {type:'password', maxLength:128,
       placeholder: signup ? '8자 이상' : '', attributes:{autocomplete: signup ? 'new-password' : 'current-password'}});
-    add(form, fields.email.wrap, fields.password.wrap);
+    add(form, fields.id.wrap, fields.password.wrap);
     if (signup) {
       fields.confirm = inputField('비밀번호 확인', 'auth-confirm-password', {type:'password', maxLength:128,
         attributes:{autocomplete:'new-password'}});
@@ -326,39 +327,27 @@
     form.addEventListener('submit', async event => {
       event.preventDefault(); error.textContent = '';
       Object.values(fields).forEach(field => field.input.removeAttribute('aria-invalid'));
-      const email = fields.email.input.value.trim();
+      const loginId = fields.id.input.value.trim().toLowerCase();
       const password = fields.password.input.value;
       const name = signup ? fields.name.input.value.trim() : '';
       if (signup && !name) return fail(fields.name, '이름을 입력해 주세요.');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(fields.email, '이메일 형식을 확인해 주세요.');
+      if (!loginId) return fail(fields.id, '아이디를 입력해 주세요.');
+      if (signup && !window.HWTAuth.validId(loginId)) return fail(fields.id, '아이디는 영문 소문자로 시작하는 4~20자의 영문 소문자·숫자·밑줄(_)이어야 합니다.');
       if (!password) return fail(fields.password, '비밀번호를 입력해 주세요.');
       if (signup && Array.from(password).length < 8) return fail(fields.password, '비밀번호를 8자 이상 입력해 주세요.');
       if (signup && password !== fields.confirm.input.value) return fail(fields.confirm, '입력한 두 비밀번호가 다릅니다.');
       busyForm(form, true);
       try {
-        if (signup) await window.HWTAuth.signUp(name, email, password);
-        else await window.HWTAuth.signIn(email, password);
-        notify(signup ? '가입했습니다. 이메일로 보낸 인증 링크를 확인해 주세요.' : '로그인했습니다.');
+        if (signup) await window.HWTAuth.signUp(name, loginId, password);
+        else await window.HWTAuth.signIn(loginId, password);
+        notify(signup ? '가입했습니다. 환영합니다!' : '로그인했습니다.');
       } catch (failure) {
         busyForm(form, false); fail(null, failure.message);
       } finally {
         fields.password.input.value = ''; if (fields.confirm) fields.confirm.input.value = '';
       }
     });
-    const google = button('Google로 계속', async () => {
-      google.disabled = true;
-      try { await window.HWTAuth.signInWithGoogle(); notify('로그인했습니다.'); }
-      catch (failure) { error.textContent = failure.message; google.disabled = false; }
-    }, 'secondary portal-full', {id:'auth-google'});
-    add(panel, form, node('p', '또는', 'portal-divider-copy'), google);
-    if (!signup) {
-      panel.append(button('비밀번호 재설정 메일 받기', async () => {
-        const email = fields.email.input.value.trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(fields.email, '재설정 메일을 받을 이메일을 입력해 주세요.');
-        try { await window.HWTAuth.resetPassword(email); notify('가입된 이메일이라면 재설정 메일이 발송됩니다.'); }
-        catch (failure) { fail(null, failure.message); }
-      }, 'portal-link-button', {id:'auth-reset'}));
-    }
+    add(panel, form, node('p', signup ? '' : '비밀번호를 잊었다면 관리자에게 문의해 주세요.', 'portal-muted'));
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
   }
@@ -367,27 +356,12 @@
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
     if (!profile) { navigate('login'); return; }
     portal.append(heading('YOUR WORKSPACE','내 계정.', '로그인한 계정의 프로필과 이용 상태입니다.'));
-    if (!profile.email_verified && profile.sign_in_provider === 'password') {
-      const verify = add(node('div', null, 'portal-notice', {id:'verify-notice'}), node('span', '이메일 인증', 'portal-pill'),
-        node('p', '이메일 인증이 아직 완료되지 않았습니다. 받은 편지함의 인증 링크를 눌러 주세요.'));
-      add(verify, actions(
-        button('인증 메일 다시 받기', async () => {
-          try { await window.HWTAuth.resendVerification(); notify('인증 메일을 다시 보냈습니다.'); }
-          catch (failure) { notify(failure.message, true); }
-        }, 'secondary', {id:'resend-verification'}),
-        button('인증 완료 확인', async () => {
-          try { await window.HWTAuth.refresh(); }
-          catch (failure) { notify(failure.message, true); }
-        }, 'secondary', {id:'refresh-verification'})));
-      portal.append(verify);
-    }
     const grid = node('div', null, 'portal-two-columns'), info = card('프로필'), workspace = card('작업 공간');
     const name = profile.display_name || state.account?.name || '회원';
     add(info, add(node('div', null, 'portal-profile'), node('span', Array.from(name)[0] || 'H', 'portal-avatar', {'aria-hidden':'true'}),
-      add(node('div'), node('h2', name, '', {id:'account-name'}), node('p', profile.email || '', 'portal-muted', {id:'account-email'}))),
+      add(node('div'), node('h2', name, '', {id:'account-name'}), node('p', profile.username ? '아이디 ' + profile.username : (profile.email || ''), 'portal-muted', {id:'account-email'}))),
       add(node('dl', null, 'portal-summary'),
-        node('dt','로그인 방식'), node('dd', profile.sign_in_provider === 'google.com' ? 'Google' : '이메일'),
-        node('dt','이메일 인증'), node('dd', profile.email_verified ? '완료' : '대기'),
+        node('dt','로그인 방식'), node('dd', profile.username ? '아이디·비밀번호' : (profile.sign_in_provider === 'google.com' ? 'Google' : '이메일')),
         node('dt','권한'), node('dd', profile.role === 'admin' ? '관리자' : '회원')),
       actions(button('이름 변경', () => {
         openModal('표시 이름 변경', '화면에 보이는 이름을 바꿉니다.', (body, dialog) => {

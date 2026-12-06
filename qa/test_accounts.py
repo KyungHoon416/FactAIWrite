@@ -1,5 +1,6 @@
 """Account routes with an in-memory Firebase stand-in; no network or credentials."""
 import importlib
+import json
 import unittest
 
 from fastapi.testclient import TestClient
@@ -21,6 +22,8 @@ class FakeBackend:
                      "firebase": {"sign_in_provider": "password"}},
             "admin": {"uid": "u2", "email": "a@example.test", "role": "admin", "email_verified": True},
             "forged-role": {"uid": "u3", "email": "f@example.test", "role": "superuser"},
+            "id-user": {"uid": "u4", "email": "writer_01@id.factaiwrite.web.app",
+                        "firebase": {"sign_in_provider": "password"}},
         }
         self.plan_docs = [
             {"code": "plus", "name": "Plus", "active": True, "sortOrder": 1, "prices": {"monthly": 9900}},
@@ -46,7 +49,9 @@ class FakeBackend:
                 data["displayName"] = display_name
             data["roleMirror"] = role
             return False, dict(data)
-        self.users[uid] = {"displayName": display_name, "emailLower": (email or "").lower(),
+        from web_starter.accounts import split_identity
+        username, real_email = split_identity(email)
+        self.users[uid] = {"displayName": display_name, "username": username, "emailLower": real_email,
                            "status": "active", "roleMirror": role, "planCode": "free"}
         return True, dict(self.users[uid])
 
@@ -99,6 +104,14 @@ class AccountRoutes(unittest.TestCase):
         second = self.post("/api/session")
         self.assertFalse(second.json()["created"])
         self.assertEqual(second.json()["display_name"], "글쓴이")
+
+    def test_id_account_exposes_username_not_internal_email(self):
+        body = self.post("/api/session", {"display_name": "작가"}, token="id-user").json()
+        self.assertEqual(body["username"], "writer_01")
+        self.assertIsNone(body["email"])
+        self.assertNotIn("id.factaiwrite.web.app", json.dumps(body))
+        self.assertEqual(self.backend.users["u4"]["username"], "writer_01")
+        self.assertIsNone(self.backend.users["u4"]["emailLower"])
 
     def test_signup_name_fills_nameless_first_session(self):
         self.post("/api/session")

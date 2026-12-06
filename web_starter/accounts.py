@@ -15,8 +15,20 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 
 DISPLAY_NAME_MAX = 40
+# ID + password accounts use <id>@ID_DOMAIN as their Firebase email (see auth.js).
+ID_DOMAIN = "id.factaiwrite.web.app"
+
 ROLES = ("member", "admin")
 PLAN_CACHE_SECONDS = 60
+
+
+def split_identity(email):
+    """Return (username, real_email); exactly one is set for an ID account."""
+    email = (email or "").lower()
+    local, _, domain = email.partition("@")
+    if domain == ID_DOMAIN and local:
+        return local, None
+    return None, email or None
 
 
 class AccountsUnavailable(RuntimeError):
@@ -56,16 +68,17 @@ class FirebaseBackend:
         from google.api_core.exceptions import AlreadyExists
         ref = self._db.collection("users").document(uid)
         now = self._server_time
+        username, real_email = split_identity(email)
         try:
             ref.create({
-                "displayName": display_name, "emailLower": (email or "").lower(),
+                "displayName": display_name, "username": username, "emailLower": real_email,
                 "status": "active", "roleMirror": role, "planCode": "free",
                 "documentStorageConsent": None, "documentCount": 0,
                 "createdAt": now, "updatedAt": now, "lastLoginAt": now, "deletedAt": None,
             })
             created = True
         except AlreadyExists:
-            changes = {"lastLoginAt": now, "roleMirror": role, "emailLower": (email or "").lower()}
+            changes = {"lastLoginAt": now, "roleMirror": role, "username": username, "emailLower": real_email}
             if display_name and not (ref.get(["displayName"]).to_dict() or {}).get("displayName"):
                 # Sign-up sends the name right after the first, nameless session.
                 changes.update(displayName=display_name, updatedAt=now)
@@ -116,10 +129,12 @@ class EmptyRequest(BaseModel):
 
 def _profile(claims, data, created=False):
     role = claims.get("role") if claims.get("role") in ROLES else "member"
+    username, real_email = split_identity(claims.get("email"))
     return {
         "authenticated": True,
         "uid": claims["uid"],
-        "email": claims.get("email"),
+        "username": username,
+        "email": real_email,
         "email_verified": bool(claims.get("email_verified")),
         "display_name": data.get("displayName") or claims.get("name") or "",
         "role": role,

@@ -5,16 +5,22 @@
 (() => {
   'use strict';
   const SDK = '/__/firebase/12.6.0/';
+  // Sign-in is by ID + password. Firebase Auth needs an email-shaped identifier,
+  // so an ID maps to <id>@ID_DOMAIN. No mail is ever sent to these addresses.
+  const ID_DOMAIN = 'id.factaiwrite.web.app';
+  const ID_PATTERN = /^[a-z][a-z0-9_]{3,19}$/;
+  const normalizeId = value => String(value || '').trim().toLowerCase();
+  const idToEmail = id => normalizeId(id) + '@' + ID_DOMAIN;
   const listeners = new Set();
   let auth = null, profile = null, ready = false, available = false, lastError = '';
 
   const messages = {
-    'auth/invalid-credential': '이메일 또는 비밀번호가 올바르지 않습니다.',
-    'auth/invalid-login-credentials': '이메일 또는 비밀번호가 올바르지 않습니다.',
-    'auth/wrong-password': '이메일 또는 비밀번호가 올바르지 않습니다.',
-    'auth/user-not-found': '이메일 또는 비밀번호가 올바르지 않습니다.',
-    'auth/invalid-email': '이메일 형식을 확인해 주세요.',
-    'auth/email-already-in-use': '이미 가입된 이메일입니다. 로그인해 주세요.',
+    'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
+    'auth/invalid-login-credentials': '아이디 또는 비밀번호가 올바르지 않습니다.',
+    'auth/wrong-password': '아이디 또는 비밀번호가 올바르지 않습니다.',
+    'auth/user-not-found': '아이디 또는 비밀번호가 올바르지 않습니다.',
+    'auth/invalid-email': '아이디 형식을 확인해 주세요.',
+    'auth/email-already-in-use': '이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.',
     'auth/weak-password': '비밀번호를 8자 이상으로 입력해 주세요.',
     'auth/too-many-requests': '시도가 많아 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.',
     'auth/network-request-failed': '네트워크 연결을 확인해 주세요.',
@@ -101,13 +107,16 @@
     get user() { return auth?.currentUser || null; },
     get error() { return lastError; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    signIn: (email, password) => guarded(async () => {
-      await auth.signInWithEmailAndPassword(email, password);
+    idPattern: ID_PATTERN,
+    validId: id => ID_PATTERN.test(normalizeId(id)),
+    signIn: (id, password) => guarded(async () => {
+      if (!ID_PATTERN.test(normalizeId(id))) throw {code: 'auth/invalid-credential'};
+      await auth.signInWithEmailAndPassword(idToEmail(id), password);
     }),
-    signUp: (name, email, password) => guarded(async () => {
-      const {user} = await auth.createUserWithEmailAndPassword(email, password);
+    signUp: (name, id, password) => guarded(async () => {
+      if (!ID_PATTERN.test(normalizeId(id))) throw {code: 'auth/invalid-email'};
+      const {user} = await auth.createUserWithEmailAndPassword(idToEmail(id), password);
       await user.updateProfile({displayName: name});
-      await user.sendEmailVerification();
       profile = await api('/api/session', {display_name: name});
       emit();
     }),
