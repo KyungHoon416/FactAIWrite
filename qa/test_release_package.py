@@ -78,6 +78,10 @@ with TestClient(app, base_url="http://127.0.0.1:8000") as client:
     assert generated_accept.json()["applied"] is True
     assert generated_accept.json()["output"] == "자료를 검토해 전달했습니다."
     assert client.get("/").status_code == 200
+    for asset in ("/portal.js", "/portal.css"):
+        static = client.get(asset)
+        assert static.status_code == 200, asset
+        assert len(static.content) > 100, asset
     for path in ("/api/v1/feedback", "/api/v1/editorial/review", "/private_reference/hwt_self_intro_input.txt"):
         assert client.get(path).status_code in (404, 405)
 assert not list(Path.cwd().rglob("*.jsonl"))

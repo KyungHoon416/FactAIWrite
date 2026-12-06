@@ -36,6 +36,18 @@ macOS에 Google Chrome이 있으면 자동 선택한다. 그 외에는 Playwrigh
 
 ## 결과 파일
 
+2단계 프론트 확장 검증:
+
+| 파일 | 범위 |
+|---|---|
+| `FRONTEND_BROWSER_RESULTS_20261206.json` | 회원·플랜·이력·사용량·관리자 및 초기화·모바일 10개 시나리오 |
+| `FRONTEND_EDITOR_REGRESSION_20261206.json` | 새 프론트에서 기존 편집기 브라우저 19개 회귀 |
+| `FRONTEND_TEST_RESULTS_20261206.txt` | 서비스·생성·패키지 59개 검사 |
+| `FRONTEND_RELEASE_RESULTS_20261206.json` | 42개 파일 패키지 무결성, 최종 자산 일치 |
+| `artifacts/portal-*.png` | 요금제·문서 이력·관리자·모바일 화면 |
+
+실행: 서버가 켜진 상태에서 `.venv/bin/python qa/portal_smoke.py`. 실제 인증·결제·관리자 서버를 시험하는 것이 아니라 화면 체험과 실제 편집기 연결을 검증한다.
+
 0.2.0의 생성 연결 검증:
 
 | 파일 | 범위 |

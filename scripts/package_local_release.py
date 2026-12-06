@@ -27,6 +27,8 @@ REQUIRED_FILES = (
     "web_starter/static/index.html",
     "web_starter/static/app.js",
     "web_starter/static/style.css",
+    "web_starter/static/portal.js",
+    "web_starter/static/portal.css",
     "web_starter/requirements-lock.txt",
     *(f"hwt_engine_v50/clre/{name}.py" for name in ENGINE_MODULES),
     "hwt_engine_v50/clre/graph.json",
@@ -89,6 +91,10 @@ python3.11 -m venv .venv
 ```
 
 Open http://127.0.0.1:8000. Keep the loopback address and access logging disabled.
+Navigation includes account, pricing/billing, usage, history and admin previews.
+Account and payment forms are frontend demonstrations, with no authentication,
+charges or real admin privileges. Explicitly saved documents and successful
+review counters live only in current-tab memory and reset on reload/logout.
 Do not mount clre.api or expose the repository root as static files. The existing
 feedback module is an import dependency of the frozen engine; no feedback API
 is mounted and no feedback dataset is included.

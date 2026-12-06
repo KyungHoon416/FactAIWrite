@@ -1,0 +1,170 @@
+{
+  "brand": "FactAIwrite",
+  "checks": [
+    {
+      "width": 1360,
+      "route": "editor",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "login",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "signup",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "pricing",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "billing",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "usage",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "history",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "admin",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 1360,
+      "route": "account",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "editor",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "login",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "signup",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "pricing",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "billing",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "usage",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "history",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "admin",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "route": "account",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "editor",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "login",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "signup",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "pricing",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "billing",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "usage",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "history",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "admin",
+      "brand_and_title": "passed",
+      "overflow": false
+    },
+    {
+      "width": 320,
+      "route": "account",
+      "brand_and_title": "passed",
+      "overflow": false
+    }
+  ],
+  "passed": 27,
+  "failed": 0,
+  "scope": "Visible brand, browser title, footer and viewport overflow only"
+}

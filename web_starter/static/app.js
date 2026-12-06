@@ -80,6 +80,7 @@ function buttons() {
   $('none').disabled = busy || !has || committed;
   $('all').textContent = $('generator').checked ? '규칙만 선택' : '전체 선택';
   $('copy').disabled = busy || !committed;
+  $('save-history').disabled = busy || !committed;
   $('selection-count').textContent = report ? `${selected.size}개 선택 · ${report.edits.length - selected.size}개 제외` : '선택 대기';
   document.querySelector('.workspace').setAttribute('aria-busy', String(busy));
 }
@@ -214,6 +215,7 @@ $('review').addEventListener('click', async () => {
     if (token !== epoch) return;
     if (data.original !== payload.text || !Array.isArray(data.edits) || data.offset_unit !== 'unicode_codepoint') throw new Error('원문과 응답이 일치하지 않습니다. 다시 분석해 주세요.');
     request = payload; report = data; selected = defaultChoices(data.edits); draw(); generationStatus(data);
+    if (data.status !== 'rolled_back') window.HWTPortal?.recordReview({characters: length(payload.text), genre: payload.genre, suggestions: data.edits.length});
     const skipped = data.units?.filter(unit => unit.status === 'unit_limit').length || 0;
     const suffix = skipped ? ` 600자를 넘는 문장 ${skipped}개는 분석에서 제외됐습니다.` : '';
     if (data.status === 'rolled_back') { badge('검증 실패', 'error'); status('검증을 통과하지 못해 원문을 유지했습니다. 다시 분석해 주세요.', true); }
@@ -276,5 +278,27 @@ $('example').addEventListener('click', () => { src.value = EXAMPLE; $('required'
 $('generation-example').addEventListener('click', () => { src.value = '자료를 검토해서 전달했습니다.'; $('required').value = ''; $('genre').value = 'general'; $('structure').checked = false; $('generator').checked = true; invalidate('신경망 예문을 불러왔습니다. 분석 후 생성 제안을 직접 선택해 보세요.'); src.focus(); });
 for (const id of ['source', 'required']) $(id).addEventListener('input', () => invalidate('입력이 바뀌었습니다. 다시 분석해 주세요.'));
 for (const id of ['genre', 'structure', 'generator']) $(id).addEventListener('change', () => invalidate('설정이 바뀌었습니다. 다시 분석해 주세요.'));
+$('save-history').addEventListener('click', () => {
+  if (!committed || busy || !request) return;
+  window.HWTPortal?.saveDocument({original: request.text, output: committedText, genre: request.genre,
+    allow_structure: request.allow_structure, generation_mode: request.generation_mode, required: [...request.required]});
+});
+window.HWTEditor = Object.freeze({
+  load(doc) {
+    src.value = doc.original;
+    $('genre').value = doc.genre || 'general';
+    $('structure').checked = !!doc.allow_structure;
+    $('generator').checked = doc.generation_mode === 'suggest';
+    $('required').value = (doc.required || []).join('\n');
+    invalidate('보관한 원문과 설정을 불러왔습니다. 다시 분석해 주세요.');
+    location.hash = 'editor';
+    src.focus();
+  },
+  clear() {
+    src.value = ''; $('required').value = ''; $('genre').value = 'general';
+    $('structure').checked = false; $('generator').checked = true;
+    invalidate('체험 세션을 종료하고 문서와 편집 내역을 지웠습니다.');
+  }
+});
 invalidate();
 fetch('/api/health').then(response => { if (!response.ok) throw new Error(); return response.json(); }).then(data => { $('engine-status').textContent = `Engine ${data.engine_version} · 로컬 서비스`; }).catch(() => { $('engine-status').textContent = '로컬 서버 연결을 확인해 주세요'; });

@@ -1,0 +1,248 @@
+{
+  "at": "2026-12-06T19:28:51.762860+09:00",
+  "base_url": "http://127.0.0.1:8000",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "tests": [
+    {
+      "name": "desktop_real_review_partial_accept_clipboard",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.994,
+      "suggestions": 2,
+      "accepted": 1,
+      "clipboard": "read matched accepted output",
+      "screenshot": "artifacts/frontend-editor-generation-baseline-desktop.png"
+    },
+    {
+      "name": "no_suggestion_deselect_original_copy",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.357
+    },
+    {
+      "name": "empty_overlength_required_protection",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.005
+    },
+    {
+      "name": "emoji_newlines_literal_xss_offsets",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.221
+    },
+    {
+      "name": "source_options_invalidate_selection",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.578
+    },
+    {
+      "name": "structure_off_then_explicit_on",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.11
+    },
+    {
+      "name": "network_failure_and_real_retry",
+      "kind": "fault_then_real_engine",
+      "status": "passed",
+      "seconds": 1.026
+    },
+    {
+      "name": "stale_review_preserves_new_busy_state",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 1.031,
+      "injection": "abort disabled; older review arrives during newer review"
+    },
+    {
+      "name": "stale_accept_does_not_commit",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 1.153,
+      "injection": "old accept arrives during new review; current busy state retained"
+    },
+    {
+      "name": "rollback_original_and_copy_disabled",
+      "kind": "fault_injection",
+      "status": "passed",
+      "seconds": 1.004
+    },
+    {
+      "name": "clipboard_denied_selects_result",
+      "kind": "fault_after_real_accept",
+      "status": "passed",
+      "seconds": 1.013
+    },
+    {
+      "name": "mobile_390_320_keyboard_clipboard",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.069,
+      "widths": [
+        390,
+        320
+      ],
+      "screenshot": "artifacts/frontend-editor-generation-baseline-mobile.png",
+      "keyboard": "skip/input/analyze/checkbox/apply/copy verified"
+    },
+    {
+      "name": "labels_landmarks_live_region_sampled_contrast",
+      "kind": "computed_styles",
+      "status": "passed",
+      "seconds": 0.669,
+      "language": "ko",
+      "main": 1,
+      "h1": 1,
+      "live_region": "polite",
+      "unnamed_controls": [],
+      "contrasts": [
+        {
+          "selector": ".intro-copy",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 4.61,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#count",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": false
+        },
+        {
+          "selector": ".preview.empty",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": true
+        },
+        {
+          "selector": ".preview.empty small",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": true
+        },
+        {
+          "selector": ".empty-list",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": false
+        },
+        {
+          "selector": ".guide p",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 4.61,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#status",
+          "foreground": "rgb(32, 94, 71)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 7.15,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#source::placeholder",
+          "ratio": 4.92
+        }
+      ]
+    },
+    {
+      "name": "generator_default_on_real_candidate_select_accept_copy",
+      "kind": "real_generator",
+      "status": "passed",
+      "seconds": 0.985,
+      "actual_generator_output": "자료를 검토해 전달했습니다.",
+      "default_selected": false,
+      "clipboard": "matched real accept output",
+      "screenshot": "artifacts/frontend-editor-generation-desktop.png"
+    },
+    {
+      "name": "generator_rule_overlap_exclusive_and_rules_only_select_all",
+      "kind": "fault_real_generation_response_fixture",
+      "status": "passed",
+      "seconds": 0.922,
+      "injection": "real generated response + synthetic same-span rule; no accept performed"
+    },
+    {
+      "name": "generation_mode_change_ignores_stale_response",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 0.967,
+      "injection": "real on/off response fixtures, aborted request deliberately allowed to finish"
+    },
+    {
+      "name": "missing_generator_message_keeps_rule_suggestions",
+      "kind": "fault_real_rule_response_fixture",
+      "status": "passed",
+      "seconds": 0.842,
+      "injection": "model-unavailable metadata on real rule response; physical model files untouched"
+    },
+    {
+      "name": "generation_mobile_keyboard_390_320_copy",
+      "kind": "real_generator",
+      "status": "passed",
+      "seconds": 1.002,
+      "widths": [
+        390,
+        320
+      ],
+      "screenshot": "artifacts/frontend-editor-generation-mobile.png",
+      "keyboard": "real neural checkbox/apply/copy verified"
+    },
+    {
+      "name": "mixed_real_rules_and_generator_select_accept_copy",
+      "kind": "real_generator_and_rules",
+      "status": "passed",
+      "seconds": 1.051,
+      "real_rule_edits": 2,
+      "real_generator_edits": 1,
+      "accepted": 3,
+      "output": "자료를 검토해 전달했습니다. 실무 경험을 쌓았습니다. 자료를 검토해 전달했습니다."
+    }
+  ],
+  "limitations": [
+    "Chromium desktop automation only; Safari, iOS/Android and real screen readers not tested.",
+    "Labels, landmarks, keyboard, widths and sampled contrast do not constitute WCAG conformance.",
+    "Fault-injected failure, rollback and stale responses do not measure engine quality or production availability."
+  ],
+  "browser": "158.0.8127.108",
+  "seconds": 21.743,
+  "passed": 19,
+  "failed": 0,
+  "archive_note": "Copied from isolated new-portal editor regression run; prior generation/browser reports and screenshots were preserved."
+}

@@ -1,0 +1,13 @@
+{
+  "files": 42,
+  "manifest_verified": 41,
+  "current_source_matches": true,
+  "zip": "dist/hwt-frontend-20261206.zip",
+  "bytes": 937620,
+  "sha256": "d2dba3c08f435b6d76c6343aef082fc1e1ff0d45f86512e43a605e61d3cfbc73",
+  "runtime_assets": [
+    "portal.js",
+    "portal.css"
+  ],
+  "mode": "frontend_preview_with_real_editor"
+}
