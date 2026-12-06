@@ -301,4 +301,4 @@ window.HWTEditor = Object.freeze({
   }
 });
 invalidate();
-fetch('/api/health').then(response => { if (!response.ok) throw new Error(); return response.json(); }).then(data => { $('engine-status').textContent = `Engine ${data.engine_version} · 로컬 서비스`; }).catch(() => { $('engine-status').textContent = '로컬 서버 연결을 확인해 주세요'; });
+fetch('/api/health').then(response => { if (!response.ok) throw new Error(); return response.json(); }).then(data => { $('engine-status').textContent = `Engine ${data.engine_version} · ${data.mode === 'hosted_demo' ? '온라인 체험' : '로컬 서비스'}`; }).catch(() => { $('engine-status').textContent = '로컬 서버 연결을 확인해 주세요'; });

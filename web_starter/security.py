@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 
 from starlette.responses import JSONResponse
 
+from web_starter.config import Deployment
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -34,9 +36,10 @@ SECURITY_HEADERS = {
 
 
 class LocalGateway:
-    def __init__(self, app, limits: Limits):
+    def __init__(self, app, limits: Limits, deployment: Deployment = Deployment()):
         self.app = app
         self.limits = limits
+        self.deployment = deployment
         self.requests = deque()
         # Includes incomplete POST bodies; never allow an unbounded upload queue.
         self.reading = 0
@@ -53,13 +56,14 @@ class LocalGateway:
         except ValueError:
             return False
 
-    @staticmethod
-    def valid_host(host, scope):
+    def valid_host(self, host, scope):
         if not host or any(c in host for c in " /\\@?#\r\n\t"):
             return False
         try:
             parsed = urlsplit("http://" + host)
             port = parsed.port
+            if self.deployment.hosted:
+                return parsed.hostname in self.deployment.allowed_hosts and (port is None or port == 443)
             allowed = {"127.0.0.1", "localhost", "::1"}
             if scope.get("client", (None,))[0] == "testclient":
                 allowed.add("testserver")
@@ -90,14 +94,23 @@ class LocalGateway:
         raw_headers = scope.get("headers", [])
         headers = {k.decode("latin1").lower(): v.decode("latin1") for k, v in raw_headers}
         hosts = [v for k, v in raw_headers if k.lower() == b"host"]
-        if not self.local_peer(scope) or len(hosts) != 1 or not self.valid_host(headers.get("host", ""), scope):
+        if self.deployment.hosted:
+            if len(hosts) != 1 or not self.valid_host(headers.get("host", ""), scope):
+                return await error(403, "허용되지 않은 요청입니다.")
+        elif not self.local_peer(scope) or len(hosts) != 1 or not self.valid_host(headers.get("host", ""), scope):
             return await error(403, "로컬 환경에서만 사용할 수 있습니다.")
 
         if scope["method"] == "POST":
             origin = headers.get("origin")
-            expected_origin = scope.get("scheme", "http") + "://" + headers["host"]
             origins = [v for k, v in raw_headers if k.lower() == b"origin"]
-            if len(origins) > 1 or (origin is not None and origin != expected_origin) or headers.get("sec-fetch-site") == "cross-site":
+            if self.deployment.hosted:
+                # Behind Firebase Hosting the Host is the Cloud Run address, so the
+                # browser Origin is required and must match the allowlist exactly.
+                origin_ok = origin is not None and origin.lower() in self.deployment.allowed_origins
+            else:
+                expected_origin = scope.get("scheme", "http") + "://" + headers["host"]
+                origin_ok = origin is None or origin == expected_origin
+            if len(origins) > 1 or not origin_ok or headers.get("sec-fetch-site") == "cross-site":
                 return await error(403, "허용되지 않은 요청입니다.")
             if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
                 return await error(415, "JSON 요청만 허용합니다.")

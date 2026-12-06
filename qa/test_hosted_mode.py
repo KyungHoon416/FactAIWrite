@@ -1,0 +1,62 @@
+"""Hosted (Cloud Run behind Firebase Hosting) ingress checks; synthetic text only."""
+import importlib
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+service = importlib.import_module("web_starter.app")
+from web_starter.config import Deployment, load_deployment
+
+ORIGIN = "https://factaiwrite.web.app"
+RUN_HOST = "hwt-api-123.asia-northeast3.run.app"
+
+
+class HostedConfig(unittest.TestCase):
+    def test_local_is_default(self):
+        self.assertFalse(load_deployment({}).hosted)
+
+    def test_hosted_requires_allowlists_and_https(self):
+        with self.assertRaises(ValueError):
+            load_deployment({"HWT_DEPLOYMENT": "hosted"})
+        with self.assertRaises(ValueError):
+            load_deployment({"HWT_DEPLOYMENT": "hosted", "HWT_ALLOWED_HOSTS": RUN_HOST,
+                             "HWT_ALLOWED_ORIGINS": "http://factaiwrite.web.app"})
+        with self.assertRaises(ValueError):
+            load_deployment({"HWT_DEPLOYMENT": "public"})
+
+
+class HostedGateway(unittest.TestCase):
+    def setUp(self):
+        self.app = service.create_app(deployment=Deployment(
+            hosted=True, allowed_hosts=frozenset({RUN_HOST}), allowed_origins=frozenset({ORIGIN})))
+        # Remote peer: hosted mode must not depend on loopback.
+        self.client = TestClient(self.app, client=("203.0.113.7", 5000))
+        self.req = {"text": "실무 경험을 축적했습니다.", "genre": "resume"}
+
+    def tearDown(self):
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def test_health_reports_hosted_mode(self):
+        r = self.client.get("/api/health", headers={"host": RUN_HOST})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["mode"], "hosted_demo")
+        self.assertFalse(r.json()["document_storage"])
+
+    def test_unknown_host_rejected(self):
+        for host in ("localhost", "attacker.example", RUN_HOST + ":8443"):
+            self.assertEqual(self.client.get("/api/health", headers={"host": host}).status_code, 403)
+
+    def test_post_requires_allowed_origin(self):
+        with patch.object(service, "review", return_value={"ok": True}):
+            ok = self.client.post("/api/review", json=self.req, headers={"host": RUN_HOST, "origin": ORIGIN})
+            missing = self.client.post("/api/review", json=self.req, headers={"host": RUN_HOST})
+            bad = self.client.post("/api/review", json=self.req,
+                                   headers={"host": RUN_HOST, "origin": "https://evil.example"})
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(missing.status_code, 403)
+        self.assertEqual(bad.status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

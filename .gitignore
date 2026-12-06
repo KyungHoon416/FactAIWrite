@@ -70,3 +70,6 @@ htmlcov/
 /hwt_engine_v50/models/style_generator_v50/*
 !/hwt_engine_v50/models/style_generator_v50/metadata.json
 !/hwt_engine_v50/models/style_generator_v50/weights.pt
+
+# Firebase CLI cache
+.firebase/

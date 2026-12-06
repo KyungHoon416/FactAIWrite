@@ -48,7 +48,7 @@ def main():
             expect(page.locator(".workspace")).to_have_attribute("aria-busy","false")
             expect(page.locator("#accept")).to_be_enabled()
         def report(text,generation_mode="off"):
-            r=context.request.post(args.url+"/api/review",data={"text":text,"genre":"general","generation_mode":generation_mode})
+            r=context.request.post(args.url+"/api/review",data={"text":text,"genre":"general","generation_mode":generation_mode},headers={"origin":args.url.rstrip("/")})
             assert r.status==200,r.status
             return r.json()
         def run(name,kind,action):
@@ -185,7 +185,7 @@ def main():
         def stale_accept():
             old,new=report(EXAMPLE),report(UNCHANGED)
             r=context.request.post(args.url+"/api/accept",data={"text":EXAMPLE,"genre":"general",
-              "source_sha256":old["source_sha256"],"selected_ids":[old["edits"][0]["id"]],"generation_mode":"off"})
+              "source_sha256":old["source_sha256"],"selected_ids":[old["edits"][0]["id"]],"generation_mode":"off"},headers={"origin":args.url.rstrip("/")})
             assert r.status==200
             accepted=r.json(); page,errors=fresh(True); analyze(page)
             page.locator("#list input").nth(1).uncheck(); accepts=[]; reviews=[]

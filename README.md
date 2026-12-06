@@ -1,6 +1,6 @@
 # FactAIwrite 문서 편집실
 
-한국어 문서의 실제 편집 제안을 검토하고 선택 적용하는 **비회원 로컬 서비스**입니다. 엔진은 인수인계본 HWT **5.0.0 (RC1)**으로 고정했으며 서비스 버전은 **0.2.0**입니다. 기존 문장 생성 모델의 결과를 검토용 제안으로 연결했습니다.
+한국어 문서의 실제 편집 제안을 검토하고 선택 적용하는 **비회원 문서 편집 서비스**입니다. 로컬에서 실행하거나, 온라인 체험판 **https://factaiwrite.web.app** 에서 사용할 수 있습니다. 엔진은 인수인계본 HWT **5.0.0 (RC1)**으로 고정했으며 서비스 버전은 **0.2.0**입니다. 기존 문장 생성 모델의 결과를 검토용 제안으로 연결했습니다.
 
 ## 실행
 
@@ -12,7 +12,18 @@ python3.11 -m venv .venv
 .venv/bin/python -m uvicorn web_starter.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-브라우저에서 **http://127.0.0.1:8000**에 접속합니다. 서버는 `Ctrl+C`로 종료합니다. 인터넷 공개 호스팅, 터널, `0.0.0.0` 바인딩은 이 배포 범위에 포함되지 않습니다.
+브라우저에서 **http://127.0.0.1:8000**에 접속합니다. 서버는 `Ctrl+C`로 종료합니다. 로컬 실행은 계속 loopback 전용입니다. 터널이나 `0.0.0.0` 바인딩으로 로컬 서버를 공개하지 마세요. 공개 배포는 아래 **온라인 배포** 절차만 사용합니다.
+
+## 온라인 배포 (Firebase Hosting + Cloud Run)
+
+화면은 Firebase Hosting(`factaiwrite`)이 제공하고, `/api/**`는 Cloud Run 서비스 `hwt-api`(`asia-northeast3`)로 전달됩니다. Cloud Run은 `HWT_DEPLOYMENT=hosted`로 실행되며, 허용한 Host와 `https://factaiwrite.web.app`·`https://factaiwrite.firebaseapp.com` Origin의 POST만 받습니다. 원문 저장·피드백 수집·회원 기능은 온라인에서도 꺼져 있습니다.
+
+```sh
+CLOUDSDK_PYTHON=python3.11 ./deploy/cloudrun/deploy.sh   # API: 해시 검증한 런타임 번들만 빌드
+firebase deploy --only hosting:factaiwrite             # 화면과 /api 연결
+```
+
+새 환경에 처음 배포할 때는 Hosting이 사용하는 Cloud Run 기본 주소가 아직 없어 허용 목록에 들어가지 않습니다. `deploy.sh`를 한 번 더 실행하세요. 요청 빈도 제한은 인스턴스마다 적용되며(최대 2대), 사용자별 제한은 아직 없습니다. 데이터 모델과 다음 단계는 [Firebase 설계](docs/13_FIREBASE_ARCHITECTURE.md)를 참고하세요. 배포본 확인: `.venv/bin/python qa/browser_smoke.py --url https://factaiwrite.web.app --generation --output <새 폴더>`
 
 1. 문서를 붙여넣거나 **예문으로 시작**을 누릅니다.
 2. 유형과 보호할 표현을 지정하고 **문서 분석**을 누릅니다.
@@ -59,6 +70,7 @@ node --check web_starter/static/app.js
 
 ## 문서
 
+- [Firebase 배포 형태와 데이터 모델 (설계 초안)](docs/13_FIREBASE_ARCHITECTURE.md)
 - [회원·결제·문서 이력·관리자 프론트 확장](docs/12_FRONTEND_EXPANSION.md)
 - [생성 모델 연결과 검증](docs/11_GENERATION_INTEGRATION.md)
 - [엔진 규칙·모델 목록](docs/10_ENGINE_INVENTORY.md) — 0.1.0 시점 조사이며, 0.2.0 생성 기능은 위 문서 참조

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator, model_validator
 
+from web_starter.config import load_deployment
 from web_starter.security import Limits, LocalGateway
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -262,8 +263,9 @@ class EngineRunner:
             raise HTTPException(503, "편집 엔진을 사용할 수 없습니다.") from None
 
 
-def create_app(limits=None):
+def create_app(limits=None, deployment=None):
     limits = limits or Limits()
+    deployment = deployment or load_deployment()
     application = FastAPI(title="HWT local editor", version=SERVICE_VERSION,
                           description="로컬 비회원 문서 편집 API. 원문은 저장하거나 학습에 사용하지 않습니다.",
                           servers=[{"url": "http://127.0.0.1:8000", "description": "로컬 기본 실행 주소"}],
@@ -271,7 +273,7 @@ def create_app(limits=None):
     runner = EngineRunner(limits)
     application.state.engine_runner = runner
     application.state.limits = limits
-    application.add_middleware(LocalGateway, limits=limits)
+    application.add_middleware(LocalGateway, limits=limits, deployment=deployment)
 
     @application.exception_handler(RequestValidationError)
     async def bad_input(request: Request, exc: RequestValidationError):
@@ -283,7 +285,7 @@ def create_app(limits=None):
     def health():
         # Process liveness only. A real review additionally verifies model loading.
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
-                "mode": "local_demo", "document_storage": False, "feedback_collection": False}
+                "mode": deployment.mode, "document_storage": False, "feedback_collection": False}
 
     @application.post("/api/review", summary="실제 엔진 편집 제안 검토",
                       responses={200: {"model": ReviewResponse}, **POST_ERRORS})
@@ -299,7 +301,7 @@ def create_app(limits=None):
     application.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="ui")
     application.openapi()["x-hwt-local-limits"] = asdict(limits)
     application.openapi()["x-hwt-policy"] = {
-        "loopback_only": True, "document_storage": False, "feedback_collection": False,
+        "loopback_only": not deployment.hosted, "document_storage": False, "feedback_collection": False,
         "use_router": False, "use_generator": False,
         "generation_mode": ["off", "suggest"], "generation_default_selected": False,
         "allow_structure_false_filters_all_structure_edits": True,

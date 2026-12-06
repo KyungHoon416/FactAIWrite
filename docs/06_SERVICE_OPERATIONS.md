@@ -20,7 +20,7 @@ python3.11 -m venv .venv
 .venv/bin/python -m uvicorn web_starter.app:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-브라우저에서 `http://127.0.0.1:8000`을 연다. `0.0.0.0`, 공개 도메인, 터널, 외부 프록시로 연결하지 않는다. 서비스 경로는 `/api/health`, `/api/review`, `/api/accept`이며 정적 파일은 `web_starter/static`으로 한정한다.
+브라우저에서 `http://127.0.0.1:8000`을 연다. 로컬 실행은 `0.0.0.0`, 터널, 외부 프록시로 연결하지 않는다. 2026-12-06부터 공개 체험판은 Firebase Hosting + Cloud Run(`HWT_DEPLOYMENT=hosted`)으로만 운영한다([Firebase 설계](13_FIREBASE_ARCHITECTURE.md)). 서비스 경로는 `/api/health`, `/api/review`, `/api/accept`이며 정적 파일은 `web_starter/static`으로 한정한다.
 
 ```sh
 .venv/bin/python scripts/package_local_release.py --output dist/hwt-local-0.1.0

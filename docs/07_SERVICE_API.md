@@ -4,7 +4,9 @@
 
 ## 실행 경계
 
-기본 주소는 `http://127.0.0.1:8000`이다. `127.0.0.1`로만 실행하고 같은 출처의 화면에서 호출한다. 로컬 명령행 클라이언트는 Origin 없이 JSON POST를 보낼 수 있다. Origin을 보내는 경우 요청의 scheme과 Host에 정확히 일치해야 한다. `localhost`, `127.0.0.1`, IPv6 `[::1]` Host 및 유효한 포트만 허용하고 실제 연결 상대도 loopback이어야 한다. 운영 프록시·공개 도메인·다중 서버용 설정은 없다.
+기본 주소는 `http://127.0.0.1:8000`이다. `127.0.0.1`로만 실행하고 같은 출처의 화면에서 호출한다. 로컬 명령행 클라이언트는 Origin 없이 JSON POST를 보낼 수 있다. Origin을 보내는 경우 요청의 scheme과 Host에 정확히 일치해야 한다. `localhost`, `127.0.0.1`, IPv6 `[::1]` Host 및 유효한 포트만 허용하고 실제 연결 상대도 loopback이어야 한다. 운영 프록시·다중 서버용 설정은 없다.
+
+온라인 체험판(`https://factaiwrite.web.app/api/...`)은 `HWT_DEPLOYMENT=hosted`로 실행된다. 연결 상대가 loopback일 필요는 없지만 Host는 `HWT_ALLOWED_HOSTS`, POST의 Origin은 **필수**이며 `HWT_ALLOWED_ORIGINS`(https만)에 정확히 일치해야 한다. 허용 목록이 비어 있으면 프로세스가 시작되지 않는다. `/api/health`의 `mode`는 `hosted_demo`다. 그 밖의 요청·응답 계약은 같다.
 
 | 메서드·경로 | 입력 | 성공 응답 |
 |---|---|---|
