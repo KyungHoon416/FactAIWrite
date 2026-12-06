@@ -1,0 +1,1352 @@
+{
+  "started_at": "2026-12-06T14:25:26.476702+09:00",
+  "environment": {
+    "python": "3.11.14",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "cpu_count": 12,
+    "packages": {
+      "torch": "2.10.0",
+      "fastapi": "0.128.2",
+      "uvicorn": "0.48.0",
+      "httpx": "0.28.1",
+      "pydantic": "2.14.4",
+      "starlette": "0.50.0"
+    }
+  },
+  "source_sha256_before": {
+    "web_starter/app.py": "50859e9e6aa52bcd1454f3d89861205f60a53c9b2202ffbe90006f66b500fcbc",
+    "web_starter/security.py": "38bfbc5fa7e44a62a14c0264424630201f1fd98941c152e2987d1fcc0bdc782c"
+  },
+  "warmup_requests": [
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "status": 200,
+      "elapsed_ms": 909.208,
+      "edits": 62,
+      "unit_status_counts": {
+        "review_required": 62,
+        "unchanged": 1
+      },
+      "original_preserved": true,
+      "applied": false
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "status": 200,
+      "elapsed_ms": 7390.734,
+      "edits": 0,
+      "unit_status_counts": {
+        "unit_limit": 1
+      },
+      "original_preserved": true,
+      "applied": false
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "status": 200,
+      "elapsed_ms": 445.284,
+      "edits": 1250,
+      "unit_status_counts": {
+        "review_required": 1250
+      },
+      "original_preserved": true,
+      "applied": false
+    }
+  ],
+  "scenarios": [
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "codepoints": 1000,
+      "concurrency": 1,
+      "status_counts": {
+        "200": 4
+      },
+      "non_200_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 24.447,
+        "p95_ms": 25.074,
+        "p99_ms": 25.161,
+        "min_ms": 23.844,
+        "max_ms": 25.183
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 24.447,
+        "p95_ms": 25.074,
+        "p99_ms": 25.161,
+        "min_ms": 23.844,
+        "max_ms": 25.183
+      },
+      "rss_peak_mib": 219.547,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 25.183,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 23.844,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 24.458,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 24.436,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "codepoints": 1000,
+      "concurrency": 2,
+      "status_counts": {
+        "200": 4
+      },
+      "non_200_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 71.323,
+        "p95_ms": 75.934,
+        "p99_ms": 76.468,
+        "min_ms": 66.192,
+        "max_ms": 76.602
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 71.323,
+        "p95_ms": 75.934,
+        "p99_ms": 76.468,
+        "min_ms": 66.192,
+        "max_ms": 76.602
+      },
+      "rss_peak_mib": 219.594,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 76.602,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 70.501,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 66.192,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 72.146,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "codepoints": 1000,
+      "concurrency": 4,
+      "status_counts": {
+        "503": 2,
+        "200": 2
+      },
+      "non_200_rate": 0.5,
+      "success_latency": {
+        "n": 2,
+        "p50_ms": 69.098,
+        "p95_ms": 71.996,
+        "p99_ms": 72.254,
+        "min_ms": 65.878,
+        "max_ms": 72.318
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 34.025,
+        "p95_ms": 71.352,
+        "p99_ms": 72.125,
+        "min_ms": 1.9,
+        "max_ms": 72.318
+      },
+      "rss_peak_mib": 219.641,
+      "requests": [
+        {
+          "status": 503,
+          "elapsed_ms": 2.172
+        },
+        {
+          "status": 503,
+          "elapsed_ms": 1.9
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 65.878,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 72.318,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "codepoints": 20000,
+      "concurrency": 1,
+      "status_counts": {
+        "200": 4
+      },
+      "non_200_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 7307.815,
+        "p95_ms": 7317.892,
+        "p99_ms": 7318.201,
+        "min_ms": 7287.089,
+        "max_ms": 7318.278
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 7307.815,
+        "p95_ms": 7317.892,
+        "p99_ms": 7318.201,
+        "min_ms": 7287.089,
+        "max_ms": 7318.278
+      },
+      "rss_peak_mib": 219.641,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 7315.707,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 7318.278,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 7299.922,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 7287.089,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "codepoints": 20000,
+      "concurrency": 2,
+      "status_counts": {
+        "200": 4
+      },
+      "non_200_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 14666.76,
+        "p95_ms": 14668.174,
+        "p99_ms": 14668.212,
+        "min_ms": 14665.362,
+        "max_ms": 14668.222
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 14666.76,
+        "p95_ms": 14668.174,
+        "p99_ms": 14668.212,
+        "min_ms": 14665.362,
+        "max_ms": 14668.222
+      },
+      "rss_peak_mib": 193.641,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 14665.618,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 14665.362,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 14668.222,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 14667.901,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "codepoints": 20000,
+      "concurrency": 4,
+      "status_counts": {
+        "503": 2,
+        "200": 2
+      },
+      "non_200_rate": 0.5,
+      "success_latency": {
+        "n": 2,
+        "p50_ms": 14628.967,
+        "p95_ms": 14629.255,
+        "p99_ms": 14629.281,
+        "min_ms": 14628.646,
+        "max_ms": 14629.287
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 10230.918,
+        "p95_ms": 14629.191,
+        "p99_ms": 14629.268,
+        "min_ms": 2910.022,
+        "max_ms": 14629.287
+      },
+      "rss_peak_mib": 188.219,
+      "requests": [
+        {
+          "status": 503,
+          "elapsed_ms": 5833.191
+        },
+        {
+          "status": 503,
+          "elapsed_ms": 2910.022
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 14628.646,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 14629.287,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "codepoints": 20000,
+      "concurrency": 1,
+      "status_counts": {
+        "200": 4
+      },
+      "non_200_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 428.081,
+        "p95_ms": 428.959,
+        "p99_ms": 428.977,
+        "min_ms": 420.822,
+        "max_ms": 428.981
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 428.081,
+        "p95_ms": 428.959,
+        "p99_ms": 428.977,
+        "min_ms": 420.822,
+        "max_ms": 428.981
+      },
+      "rss_peak_mib": 196.734,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 428.981,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 420.822,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 428.832,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 427.329,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "codepoints": 20000,
+      "concurrency": 2,
+      "status_counts": {
+        "200": 4
+      },
+      "non_200_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 1247.941,
+        "p95_ms": 1319.137,
+        "p99_ms": 1323.21,
+        "min_ms": 1187.861,
+        "max_ms": 1324.228
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 1247.941,
+        "p95_ms": 1319.137,
+        "p99_ms": 1323.21,
+        "min_ms": 1187.861,
+        "max_ms": 1324.228
+      },
+      "rss_peak_mib": 203.875,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 1290.286,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 1187.861,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 1205.595,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 1324.228,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "codepoints": 20000,
+      "concurrency": 4,
+      "status_counts": {
+        "200": 2,
+        "503": 2
+      },
+      "non_200_rate": 0.5,
+      "success_latency": {
+        "n": 2,
+        "p50_ms": 1241.375,
+        "p95_ms": 1287.029,
+        "p99_ms": 1291.087,
+        "min_ms": 1190.648,
+        "max_ms": 1292.102
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 600.275,
+        "p95_ms": 1276.884,
+        "p99_ms": 1289.058,
+        "min_ms": 5.638,
+        "max_ms": 1292.102
+      },
+      "rss_peak_mib": 205.0,
+      "requests": [
+        {
+          "status": 200,
+          "elapsed_ms": 1292.102,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "status": 503,
+          "elapsed_ms": 9.902
+        },
+        {
+          "status": 503,
+          "elapsed_ms": 5.638
+        },
+        {
+          "status": 200,
+          "elapsed_ms": 1190.648,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ]
+    }
+  ],
+  "method": {
+    "post_count": 39,
+    "measured_post_count": 36,
+    "samples_per_scenario": 4,
+    "rss_interval_seconds": 0.05,
+    "quantile": "linear interpolation",
+    "limits_overridden": false,
+    "endpoint": "POST /api/review"
+  },
+  "previous_measurements": [
+    {
+      "started_at": "2026-12-06T14:23:21.165108+09:00",
+      "environment": {
+        "python": "3.11.14",
+        "platform": "macOS-27.2.1-arm64-arm-64bit",
+        "cpu_count": 12,
+        "packages": {
+          "torch": "2.10.0",
+          "fastapi": "0.128.2",
+          "uvicorn": "0.48.0",
+          "httpx": "0.28.1",
+          "pydantic": "2.14.4",
+          "starlette": "0.50.0"
+        }
+      },
+      "source_sha256_before": {
+        "web_starter/app.py": "484dec146df6b66867f679b41d8629edbcbf581e54719557fb3baf9463da496c",
+        "web_starter/security.py": "38bfbc5fa7e44a62a14c0264424630201f1fd98941c152e2987d1fcc0bdc782c"
+      },
+      "warmup_requests": [
+        {
+          "document": "1,000자 짧은 반복 문장",
+          "status": 200,
+          "elapsed_ms": 2753.54,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "document": "20,000자 단일 문장",
+          "status": 200,
+          "elapsed_ms": 7441.451,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false
+        },
+        {
+          "document": "20,000자 짧은 반복 문장",
+          "status": 200,
+          "elapsed_ms": 440.208,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false
+        }
+      ],
+      "scenarios": [
+        {
+          "document": "1,000자 짧은 반복 문장",
+          "codepoints": 1000,
+          "concurrency": 1,
+          "status_counts": {
+            "200": 4
+          },
+          "non_200_rate": 0.0,
+          "success_latency": {
+            "n": 4,
+            "p50_ms": 23.206,
+            "p95_ms": 23.674,
+            "p99_ms": 23.736,
+            "min_ms": 22.562,
+            "max_ms": 23.751
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 23.206,
+            "p95_ms": 23.674,
+            "p99_ms": 23.736,
+            "min_ms": 22.562,
+            "max_ms": 23.751
+          },
+          "rss_peak_mib": 206.297,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 23.751,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 23.238,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 23.175,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 22.562,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "1,000자 짧은 반복 문장",
+          "codepoints": 1000,
+          "concurrency": 2,
+          "status_counts": {
+            "200": 4
+          },
+          "non_200_rate": 0.0,
+          "success_latency": {
+            "n": 4,
+            "p50_ms": 64.885,
+            "p95_ms": 70.33,
+            "p99_ms": 70.821,
+            "min_ms": 60.67,
+            "max_ms": 70.944
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 64.885,
+            "p95_ms": 70.33,
+            "p99_ms": 70.821,
+            "min_ms": 60.67,
+            "max_ms": 70.944
+          },
+          "rss_peak_mib": 206.391,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 70.944,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 62.917,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 60.67,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 66.853,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "1,000자 짧은 반복 문장",
+          "codepoints": 1000,
+          "concurrency": 4,
+          "status_counts": {
+            "200": 2,
+            "503": 2
+          },
+          "non_200_rate": 0.5,
+          "success_latency": {
+            "n": 2,
+            "p50_ms": 63.371,
+            "p95_ms": 65.993,
+            "p99_ms": 66.226,
+            "min_ms": 60.457,
+            "max_ms": 66.284
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 30.976,
+            "p95_ms": 65.41,
+            "p99_ms": 66.109,
+            "min_ms": 1.44,
+            "max_ms": 66.284
+          },
+          "rss_peak_mib": 206.422,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 60.457,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 503,
+              "elapsed_ms": 1.44
+            },
+            {
+              "status": 503,
+              "elapsed_ms": 1.496
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 66.284,
+              "edits": 62,
+              "unit_status_counts": {
+                "review_required": 62,
+                "unchanged": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "20,000자 단일 문장",
+          "codepoints": 20000,
+          "concurrency": 1,
+          "status_counts": {
+            "200": 4
+          },
+          "non_200_rate": 0.0,
+          "success_latency": {
+            "n": 4,
+            "p50_ms": 7372.875,
+            "p95_ms": 7451.406,
+            "p99_ms": 7460.501,
+            "min_ms": 7353.95,
+            "max_ms": 7462.775
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 7372.875,
+            "p95_ms": 7451.406,
+            "p99_ms": 7460.501,
+            "min_ms": 7353.95,
+            "max_ms": 7462.775
+          },
+          "rss_peak_mib": 206.422,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 7386.982,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 7462.775,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 7353.95,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 7358.768,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "20,000자 단일 문장",
+          "codepoints": 20000,
+          "concurrency": 2,
+          "status_counts": {
+            "200": 4
+          },
+          "non_200_rate": 0.0,
+          "success_latency": {
+            "n": 4,
+            "p50_ms": 14954.72,
+            "p95_ms": 15007.644,
+            "p99_ms": 15007.706,
+            "min_ms": 14901.992,
+            "max_ms": 15007.721
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 14954.72,
+            "p95_ms": 15007.644,
+            "p99_ms": 15007.706,
+            "min_ms": 14901.992,
+            "max_ms": 15007.721
+          },
+          "rss_peak_mib": 181.734,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 14902.23,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 14901.992,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 15007.21,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 15007.721,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "20,000자 단일 문장",
+          "codepoints": 20000,
+          "concurrency": 4,
+          "status_counts": {
+            "200": 2,
+            "503": 2
+          },
+          "non_200_rate": 0.5,
+          "success_latency": {
+            "n": 2,
+            "p50_ms": 14872.594,
+            "p95_ms": 14872.852,
+            "p99_ms": 14872.875,
+            "min_ms": 14872.307,
+            "max_ms": 14872.881
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 10411.416,
+            "p95_ms": 14872.795,
+            "p99_ms": 14872.864,
+            "min_ms": 2966.182,
+            "max_ms": 14872.881
+          },
+          "rss_peak_mib": 68.344,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 14872.307,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 14872.881,
+              "edits": 0,
+              "unit_status_counts": {
+                "unit_limit": 1
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 503,
+              "elapsed_ms": 2966.182
+            },
+            {
+              "status": 503,
+              "elapsed_ms": 5950.525
+            }
+          ]
+        },
+        {
+          "document": "20,000자 짧은 반복 문장",
+          "codepoints": 20000,
+          "concurrency": 1,
+          "status_counts": {
+            "200": 4
+          },
+          "non_200_rate": 0.0,
+          "success_latency": {
+            "n": 4,
+            "p50_ms": 428.124,
+            "p95_ms": 467.377,
+            "p99_ms": 471.385,
+            "min_ms": 415.495,
+            "max_ms": 472.387
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 428.124,
+            "p95_ms": 467.377,
+            "p99_ms": 471.385,
+            "min_ms": 415.495,
+            "max_ms": 472.387
+          },
+          "rss_peak_mib": 78.656,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 472.387,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 438.986,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 415.495,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 417.262,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "20,000자 짧은 반복 문장",
+          "codepoints": 20000,
+          "concurrency": 2,
+          "status_counts": {
+            "200": 4
+          },
+          "non_200_rate": 0.0,
+          "success_latency": {
+            "n": 4,
+            "p50_ms": 1300.868,
+            "p95_ms": 1365.452,
+            "p99_ms": 1369.084,
+            "min_ms": 1191.234,
+            "max_ms": 1369.992
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 1300.868,
+            "p95_ms": 1365.452,
+            "p99_ms": 1369.084,
+            "min_ms": 1191.234,
+            "max_ms": 1369.992
+          },
+          "rss_peak_mib": 143.984,
+          "requests": [
+            {
+              "status": 200,
+              "elapsed_ms": 1262.008,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 1369.992,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 1191.234,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 1339.728,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        },
+        {
+          "document": "20,000자 짧은 반복 문장",
+          "codepoints": 20000,
+          "concurrency": 4,
+          "status_counts": {
+            "503": 2,
+            "200": 2
+          },
+          "non_200_rate": 0.5,
+          "success_latency": {
+            "n": 2,
+            "p50_ms": 1283.868,
+            "p95_ms": 1331.624,
+            "p99_ms": 1335.869,
+            "min_ms": 1230.806,
+            "max_ms": 1336.93
+          },
+          "all_latency": {
+            "n": 4,
+            "p50_ms": 620.367,
+            "p95_ms": 1321.011,
+            "p99_ms": 1333.746,
+            "min_ms": 5.805,
+            "max_ms": 1336.93
+          },
+          "rss_peak_mib": 144.844,
+          "requests": [
+            {
+              "status": 503,
+              "elapsed_ms": 5.805
+            },
+            {
+              "status": 503,
+              "elapsed_ms": 9.927
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 1336.93,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            },
+            {
+              "status": 200,
+              "elapsed_ms": 1230.806,
+              "edits": 1250,
+              "unit_status_counts": {
+                "review_required": 1250
+              },
+              "original_preserved": true,
+              "applied": false
+            }
+          ]
+        }
+      ],
+      "method": {
+        "post_count": 39,
+        "measured_post_count": 36,
+        "samples_per_scenario": 4,
+        "rss_interval_seconds": 0.05,
+        "quantile": "linear interpolation",
+        "limits_overridden": false
+      },
+      "health": {
+        "status": "ok",
+        "engine_version": "5.0.0",
+        "service_version": "0.1.0",
+        "mode": "local_demo",
+        "document_storage": false,
+        "feedback_collection": false
+      },
+      "source_sha256_after": {
+        "web_starter/app.py": "50859e9e6aa52bcd1454f3d89861205f60a53c9b2202ffbe90006f66b500fcbc",
+        "web_starter/security.py": "38bfbc5fa7e44a62a14c0264424630201f1fd98941c152e2987d1fcc0bdc782c"
+      },
+      "source_unchanged_during_measurement": false,
+      "rss_peak_mib": 209.844,
+      "finished_at": "2026-12-06T14:24:53.088160+09:00",
+      "server_exit_code": -15
+    }
+  ],
+  "health": {
+    "status": "ok",
+    "engine_version": "5.0.0",
+    "service_version": "0.1.0",
+    "mode": "local_demo",
+    "document_storage": false,
+    "feedback_collection": false
+  },
+  "source_sha256_after": {
+    "web_starter/app.py": "50859e9e6aa52bcd1454f3d89861205f60a53c9b2202ffbe90006f66b500fcbc",
+    "web_starter/security.py": "38bfbc5fa7e44a62a14c0264424630201f1fd98941c152e2987d1fcc0bdc782c"
+  },
+  "source_unchanged_during_measurement": true,
+  "rss_peak_mib": 219.641,
+  "finished_at": "2026-12-06T14:26:55.013440+09:00",
+  "server_exit_code": -15,
+  "aggregate_status_counts": {
+    "200": 30,
+    "503": 6
+  },
+  "aggregate_non_200_rate": 0.16666666666666666,
+  "matches_final_source": true,
+  "source_change_note": "2차 측정은 시작·종료·최종 파일 해시가 모두 동일하며, 구조 옵션 보호와 OpenAPI 응답 메타데이터를 포함한 최종 서비스 코드의 실측이다. 이전 코드에서 실행한 1차 결과는 previous_measurements에 보존했고 본 표에는 포함하지 않았다."
+}

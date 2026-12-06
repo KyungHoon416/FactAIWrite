@@ -1,0 +1,68 @@
+test_cancelled_http_work_retains_capacity (test_gateway_security.EngineCapacity.test_cancelled_http_work_retains_capacity) ... ok
+test_timeout_retains_capacity_until_worker_finishes (test_gateway_security.EngineCapacity.test_timeout_retains_capacity_until_worker_finishes) ... ok
+test_bad_json_and_types_never_echo_input (test_gateway_security.GatewaySecurity.test_bad_json_and_types_never_echo_input) ... ok
+test_experiments_forced_off (test_gateway_security.GatewaySecurity.test_experiments_forced_off) ... ok
+test_explicit_structure_opt_in_still_uses_engine (test_gateway_security.GatewaySecurity.test_explicit_structure_opt_in_still_uses_engine) ... <project>/.venv/lib/python3.11/site-packages/torch/_subclasses/functional_tensor.py:283: UserWarning: Failed to initialize NumPy: No module named 'numpy' (Triggered internally at /Users/runner/work/pytorch/pytorch/pytorch/torch/csrc/utils/tensor_numpy.cpp:84.)
+  cpu = _conversion_method_template(device=torch.device("cpu"))
+ok
+test_fragment_cache_is_cleared (test_gateway_security.GatewaySecurity.test_fragment_cache_is_cleared) ... ok
+test_hidden_structure_id_cannot_be_applied (test_gateway_security.GatewaySecurity.test_hidden_structure_id_cannot_be_applied) ... ok
+test_invalid_hosts_and_origins (test_gateway_security.GatewaySecurity.test_invalid_hosts_and_origins) ... ok
+test_loopback_ipv6 (test_gateway_security.GatewaySecurity.test_loopback_ipv6) ... ok
+test_model_and_unexpected_failures_are_sanitized (test_gateway_security.GatewaySecurity.test_model_and_unexpected_failures_are_sanitized) ... ok
+test_no_stored_docs_or_feedback_routes (test_gateway_security.GatewaySecurity.test_no_stored_docs_or_feedback_routes) ... ok
+test_rate_limit_is_bounded_and_health_survives (test_gateway_security.GatewaySecurity.test_rate_limit_is_bounded_and_health_survives) ... ok
+test_same_origin_custom_local_port (test_gateway_security.GatewaySecurity.test_same_origin_custom_local_port) ... ok
+test_service_contract_matches_code_and_actual_responses (test_gateway_security.GatewaySecurity.test_service_contract_matches_code_and_actual_responses) ... ok
+test_structure_default_off_preserves_frame_sentences (test_gateway_security.GatewaySecurity.test_structure_default_off_preserves_frame_sentences) ... ok
+test_structure_off_keeps_safe_edits_and_offsets (test_gateway_security.GatewaySecurity.test_structure_off_keeps_safe_edits_and_offsets) ... ok
+test_type_and_size_rejections_have_security_headers (test_gateway_security.GatewaySecurity.test_type_and_size_rejections_have_security_headers) ... ok
+test_unexpected_response_failure_is_sanitized (test_gateway_security.GatewaySecurity.test_unexpected_response_failure_is_sanitized) ... ok
+test_validation_failure_is_sanitized (test_gateway_security.GatewaySecurity.test_validation_failure_is_sanitized) ... ok
+test_bounded_chunked_body_forwarded_once (test_gateway_security.RawIngress.test_bounded_chunked_body_forwarded_once) ... ok
+test_chunked_oversize_without_content_length (test_gateway_security.RawIngress.test_chunked_oversize_without_content_length) ... ok
+test_content_length_mismatch (test_gateway_security.RawIngress.test_content_length_mismatch) ... ok
+test_disconnect_stops_before_engine (test_gateway_security.RawIngress.test_disconnect_stops_before_engine) ... ok
+test_duplicate_host_rejected (test_gateway_security.RawIngress.test_duplicate_host_rejected) ... ok
+test_malformed_and_ambiguous_content_length (test_gateway_security.RawIngress.test_malformed_and_ambiguous_content_length) ... ok
+test_remote_peer_rejected_even_with_local_host (test_gateway_security.RawIngress.test_remote_peer_rejected_even_with_local_host) ... ok
+test_slow_body_timeout (test_gateway_security.RawIngress.test_slow_body_timeout) ... ok
+test_generator_timeout_keeps_single_worker_slot_until_done (test_generation.GenerationGuards.test_generator_timeout_keeps_single_worker_slot_until_done) ... ok
+test_known_bad_actual_outputs_and_injected_changes_are_rejected (test_generation.GenerationGuards.test_known_bad_actual_outputs_and_injected_changes_are_rejected) ... ok
+test_real_new_candidate_passes_limited_checks_without_semantic_claim (test_generation.GenerationGuards.test_real_new_candidate_passes_limited_checks_without_semantic_claim) ... ok
+test_structure_off_blocks_reorder_and_sentence_boundaries (test_generation.GenerationGuards.test_structure_off_blocks_reorder_and_sentence_boundaries) ... ok
+test_actual_generator_behavior_is_deterministic_for_revalidation (test_generation.GenerationIntegration.test_actual_generator_behavior_is_deterministic_for_revalidation) ... ok
+test_duplicate_rule_result_is_suppressed (test_generation.GenerationIntegration.test_duplicate_rule_result_is_suppressed) ... ok
+test_invalid_raw_output_never_leaks_or_creates_proposal (test_generation.GenerationIntegration.test_invalid_raw_output_never_leaks_or_creates_proposal) ... ok
+test_known_rule_can_still_be_accepted_when_generator_unavailable (test_generation.GenerationIntegration.test_known_rule_can_still_be_accepted_when_generator_unavailable) ... ok
+test_model_error_and_timeout_preserve_rule_preview (test_generation.GenerationIntegration.test_model_error_and_timeout_preserve_rule_preview) ... ok
+test_off_does_not_call_or_require_generator (test_generation.GenerationIntegration.test_off_does_not_call_or_require_generator) ... ok
+test_options_and_version_and_model_digest_bind_every_edit_id (test_generation.GenerationIntegration.test_options_and_version_and_model_digest_bind_every_edit_id) ... ok
+test_overlapping_rule_and_generator_cannot_both_be_accepted (test_generation.GenerationIntegration.test_overlapping_rule_and_generator_cannot_both_be_accepted) ... ok
+test_real_frozen_model_adds_new_unselected_proposal_and_accepts (test_generation.GenerationIntegration.test_real_frozen_model_adds_new_unselected_proposal_and_accepts) ... ok
+test_real_rule_and_generation_apply_together_with_unicode (test_generation.GenerationIntegration.test_real_rule_and_generation_apply_together_with_unicode) ... ok
+test_required_risk_quote_and_long_units_never_reach_generator (test_generation.GenerationIntegration.test_required_risk_quote_and_long_units_never_reach_generator) ... ok
+test_stale_source_unknown_and_duplicate_ids_fail (test_generation.GenerationIntegration.test_stale_source_unknown_and_duplicate_ids_fail) ... ok
+test_unavailable_generation_accept_is_503_without_committing (test_generation.GenerationIntegration.test_unavailable_generation_accept_is_503_without_committing) ... ok
+test_unit_call_limit_is_bounded (test_generation.GenerationIntegration.test_unit_call_limit_is_bounded) ... ok
+test_allowlist_and_isolated_real_engine (test_release_package.ReleasePackageTests.test_allowlist_and_isolated_real_engine) ... ok
+test_existing_output_is_never_overwritten (test_release_package.ReleasePackageTests.test_existing_output_is_never_overwritten) ... ok
+test_source_allowlist_excludes_research_api (test_release_package.ReleasePackageTests.test_source_allowlist_excludes_research_api) ... ok
+test_cross_origin_and_type (test_web_starter.WebStarter.test_cross_origin_and_type) ... <project>/.venv/lib/python3.11/site-packages/httpx/_models.py:408: DeprecationWarning: Use 'content=<...>' to upload raw bytes/text content.
+  headers, stream = encode_request(
+ok
+test_health (test_web_starter.WebStarter.test_health) ... ok
+test_html_and_assets (test_web_starter.WebStarter.test_html_and_assets) ... ok
+test_invalid_ids_hash (test_web_starter.WebStarter.test_invalid_ids_hash) ... ok
+test_invalid_input (test_web_starter.WebStarter.test_invalid_input) ... ok
+test_no_change (test_web_starter.WebStarter.test_no_change) ... ok
+test_partial_accept (test_web_starter.WebStarter.test_partial_accept) ... ok
+test_required (test_web_starter.WebStarter.test_required) ... ok
+test_research_and_files_not_exposed (test_web_starter.WebStarter.test_research_and_files_not_exposed) ... ok
+test_review (test_web_starter.WebStarter.test_review) ... ok
+test_unicode (test_web_starter.WebStarter.test_unicode) ... ok
+
+----------------------------------------------------------------------
+Ran 59 tests in 3.317s
+
+OK

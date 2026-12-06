@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "nodes": [
+    {"id":"action_nominal", "kind":"syntax", "meaning":"action and future intention"},
+    {"id":"action_direct", "kind":"syntax", "meaning":"action and future intention"},
+    {"id":"sequence_after", "kind":"discourse", "meaning":"ordered actions"},
+    {"id":"sequence_han_dui", "kind":"discourse", "meaning":"ordered actions"},
+    {"id":"sequence_hago_naseo", "kind":"discourse", "meaning":"ordered actions"},
+    {"id":"greeting_comma", "kind":"punctuation", "meaning":"greeting boundary"},
+    {"id":"greeting_period", "kind":"punctuation", "meaning":"greeting boundary"},
+    {"id":"reference_explicit", "kind":"reference", "meaning":"explicit reference"},
+    {"id":"reference_implicit", "kind":"reference", "meaning":"implicit reference; may be ambiguous"}
+  ],
+  "edges": [
+    {"from":"action_nominal","to":"action_direct","relation":"same_registered_action", "contexts":["neutral","email","chat","formal","speech","first_meeting"]},
+    {"from":"sequence_after","to":"sequence_han_dui","relation":"ordered_actions", "contexts":["neutral","email","chat","formal","speech","first_meeting"]},
+    {"from":"sequence_after","to":"sequence_hago_naseo","relation":"ordered_actions", "contexts":["neutral","email","chat","formal","speech","first_meeting"]},
+    {"from":"greeting_period","to":"greeting_comma","relation":"punctuation_variant", "contexts":["neutral","email","chat"]},
+    {"from":"reference_explicit","to":"reference_implicit","relation":"reviewed_example_only", "contexts":["neutral","email","chat"]}
+  ]
+}

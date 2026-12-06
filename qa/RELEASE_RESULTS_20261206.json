@@ -1,0 +1,12 @@
+{
+  "file_count": 32,
+  "manifest_files_verified": 31,
+  "isolated_bundle_smoke": {
+    "review_edits": 2,
+    "partial_accept": true,
+    "engine_version": "5.0.0"
+  },
+  "zip": "dist/hwt-local-0.1.0.zip",
+  "zip_bytes": 361474,
+  "zip_sha256": "08d1bb47f5979c5a0147445dc7ec6039b56a1f54c89b9afd4c69f404946c0da6"
+}

@@ -1,0 +1,2753 @@
+{
+  "date": "2026-12-06",
+  "purpose": "Synthetic exploratory model outputs; not independently annotated quality evaluation",
+  "model": "style_generator_v50",
+  "model_sha256": "780871f22d84e73a451f6f2a346885f8dc8859e13c8318cf86b1e64a179d5e30",
+  "input_count": 30,
+  "model_calls": 27,
+  "rows": [
+    {
+      "id": 1,
+      "source": "자료를 확인후 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 15,
+      "candidate": "자료를 검토해 전달했습니다.",
+      "terminated": true,
+      "generation_ms": 6.402,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 15,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "자료를 확인 후 전달했습니다.",
+      "rule_ids": [
+        "spacing_after"
+      ],
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "확인후",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토해",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "확인후": 1
+      },
+      "added_token_counts": {
+        "검토해": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 2,
+      "source": "결과를 확인한후 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 16,
+      "candidate": "결과를 확인한후 검토해했습니다.",
+      "terminated": true,
+      "generation_ms": 1.439,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 17,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "결과를 확인한후 전달했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "결과",
+        "를",
+        " ",
+        "확인",
+        "한후",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "결과",
+        "를",
+        " ",
+        "확인",
+        "한후",
+        " ",
+        "검토해",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "전달": 1
+      },
+      "added_token_counts": {
+        "검토해": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 3,
+      "source": "결과를 검토한후 공유했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 16,
+      "candidate": "결과를 검토했습니다.",
+      "terminated": true,
+      "generation_ms": 0.899,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 11,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "결과를 검토한후 공유했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "결과",
+        "를",
+        " ",
+        "검토",
+        "한후",
+        " ",
+        "공유",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "결과",
+        "를",
+        " ",
+        "검토",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        " ": 1,
+        "한후": 1,
+        "공유": 1
+      },
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 4,
+      "source": "담당자는 문서를 신속하게 확인했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 21,
+      "candidate": "담당자는 문서를 확인했습니다.",
+      "terminated": true,
+      "generation_ms": 1.375,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 16,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "담당자는 문서를 신속하게 확인했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "담당자",
+        "는",
+        " ",
+        "문서",
+        "를",
+        " ",
+        "신속",
+        "하게",
+        " ",
+        "확인",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "담당자",
+        "는",
+        " ",
+        "문서",
+        "를",
+        " ",
+        "확인",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        " ": 1,
+        "신속": 1,
+        "하게": 1
+      },
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 5,
+      "source": "현장 경험을 축적했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 14,
+      "candidate": "현장 경험을 쌓았습니다했습니다.",
+      "terminated": true,
+      "generation_ms": 1.061,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 17,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "현장 경험을 축적했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "현장",
+        " ",
+        "경험",
+        "을",
+        " ",
+        "축적",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "현장",
+        " ",
+        "경험",
+        "을",
+        " ",
+        "쌓았습니다",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "축적": 1
+      },
+      "added_token_counts": {
+        "쌓았습니다": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "repetition",
+        "structure": false
+      }
+    },
+    {
+      "id": 6,
+      "source": "협력하여 문제를 해결했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 16,
+      "candidate": "협력하여 문제를 해결했습니다.",
+      "terminated": true,
+      "generation_ms": 1.004,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 16,
+      "same_as_source": true,
+      "same_as_rule_preview": false,
+      "rule_preview": "협력해 문제를 해결했습니다.",
+      "rule_ids": [
+        "cooperation"
+      ],
+      "source_tokens": [
+        "협력하여",
+        " ",
+        "문제",
+        "를",
+        " ",
+        "해결",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "협력하여",
+        " ",
+        "문제",
+        "를",
+        " ",
+        "해결",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "unchanged",
+        "structure": false
+      }
+    },
+    {
+      "id": 7,
+      "source": "팀원들과 협력하여 문제를 해결했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 21,
+      "candidate": "팀원들 과 협력하여 문제 해결 해결했습니다.",
+      "terminated": true,
+      "generation_ms": 1.469,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 24,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "팀원들과 협력해 문제를 해결했습니다.",
+      "rule_ids": [
+        "cooperation"
+      ],
+      "source_tokens": [
+        "팀원들",
+        "과",
+        " ",
+        "협력하여",
+        " ",
+        "문제",
+        "를",
+        " ",
+        "해결",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "팀원들",
+        " ",
+        "과",
+        " ",
+        "협력하여",
+        " ",
+        "문제",
+        " ",
+        "해결",
+        " ",
+        "해결",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "를": 1
+      },
+      "added_token_counts": {
+        " ": 2,
+        "해결": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 8,
+      "source": "작성한 보고서를 검토했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 16,
+      "candidate": "작성한 보고서를 검토했습니다.",
+      "terminated": true,
+      "generation_ms": 0.989,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 16,
+      "same_as_source": true,
+      "same_as_rule_preview": true,
+      "rule_preview": "작성한 보고서를 검토했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "작성한",
+        " ",
+        "보고서",
+        "를",
+        " ",
+        "검토",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "작성한",
+        " ",
+        "보고서",
+        "를",
+        " ",
+        "검토",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "unchanged",
+        "structure": false
+      }
+    },
+    {
+      "id": 9,
+      "source": "기획 초안을 개선하는 것을 목표로 하고 있습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 27,
+      "candidate": "기획 초안을 개선하는 것이 목표입니다.",
+      "terminated": true,
+      "generation_ms": 1.839,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 21,
+      "same_as_source": false,
+      "same_as_rule_preview": true,
+      "rule_preview": "기획 초안을 개선하는 것이 목표입니다.",
+      "rule_ids": [
+        "goal"
+      ],
+      "source_tokens": [
+        "기획",
+        " ",
+        "초안",
+        "을",
+        " ",
+        "개선하",
+        "는",
+        " ",
+        "것을",
+        " ",
+        "목표",
+        "로",
+        " ",
+        "하고",
+        " ",
+        "있습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "기획",
+        " ",
+        "초안",
+        "을",
+        " ",
+        "개선하",
+        "는",
+        " ",
+        "것이",
+        " ",
+        "목표",
+        "입니다",
+        "."
+      ],
+      "removed_token_counts": {
+        " ": 2,
+        "것을": 1,
+        "로": 1,
+        "하고": 1,
+        "있습니다": 1
+      },
+      "added_token_counts": {
+        "것이": 1,
+        "입니다": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 10,
+      "source": "자료를 정리하고자 합니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 14,
+      "candidate": "자료를 정리하고자 정리하고자 합니다 합니다.",
+      "terminated": true,
+      "generation_ms": 1.489,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 24,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "자료를 정리하고자 합니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "정리하고자",
+        " ",
+        "합니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "정리하고자",
+        " ",
+        "정리하고자",
+        " ",
+        "합니다",
+        " ",
+        "합니다",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {
+        " ": 2,
+        "정리하고자": 1,
+        "합니다": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "id": 11,
+      "source": "자료를 공유하고자 합니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 14,
+      "candidate": "자료를 공유하고자 공유하고자 합니다 합니다.",
+      "terminated": true,
+      "generation_ms": 1.247,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 24,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "자료를 공유하려고 합니다.",
+      "rule_ids": [
+        "sharing"
+      ],
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "공유하고자",
+        " ",
+        "합니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "공유하고자",
+        " ",
+        "공유하고자",
+        " ",
+        "합니다",
+        " ",
+        "합니다",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {
+        " ": 2,
+        "공유하고자": 1,
+        "합니다": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "id": 12,
+      "source": "업무를 수행하고 있습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 14,
+      "candidate": "업무를 수행하고 수 있습니다.",
+      "terminated": true,
+      "generation_ms": 1.175,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 16,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "업무를 수행하고 있습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "업무",
+        "를",
+        " ",
+        "수행",
+        "하고",
+        " ",
+        "있습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "업무",
+        "를",
+        " ",
+        "수행",
+        "하고",
+        " ",
+        "수",
+        " ",
+        "있습니다",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {
+        " ": 1,
+        "수": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "grammar_markers",
+        "structure": false
+      }
+    },
+    {
+      "id": 13,
+      "source": "안내문을 검토후 전달하겠습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 17,
+      "candidate": "안내문을 검토해 전달하겠습니다.",
+      "terminated": true,
+      "generation_ms": 0.989,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 17,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "안내문을 검토 후 전달하겠습니다.",
+      "rule_ids": [
+        "spacing_after"
+      ],
+      "source_tokens": [
+        "안내문",
+        "을",
+        " ",
+        "검토후",
+        " ",
+        "전달",
+        "하겠습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "안내문",
+        "을",
+        " ",
+        "검토해",
+        " ",
+        "전달",
+        "하겠습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "검토후": 1
+      },
+      "added_token_counts": {
+        "검토해": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 14,
+      "source": "민수는 영희에게 자료를 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 20,
+      "candidate": "민수는 영희에게 자료를 전달했습니다.",
+      "terminated": true,
+      "generation_ms": 1.359,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 20,
+      "same_as_source": true,
+      "same_as_rule_preview": true,
+      "rule_preview": "민수는 영희에게 자료를 전달했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "민수",
+        "는",
+        " ",
+        "영희",
+        "에게",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "민수",
+        "는",
+        " ",
+        "영희",
+        "에게",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "unchanged",
+        "structure": false
+      }
+    },
+    {
+      "id": 15,
+      "source": "지수는 영희에게 3개의 자료를 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 24,
+      "candidate": "지수 영희는 3 3개의 검토해했습니다.",
+      "terminated": true,
+      "generation_ms": 1.742,
+      "checks": {
+        "surface": false,
+        "signature": false,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": false,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": false
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": false,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": false,
+        "failed": [
+          "numbers"
+        ]
+      },
+      "candidate_codepoints": 21,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "지수는 영희에게 3개의 자료를 전달했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "지수",
+        "는",
+        " ",
+        "영희",
+        "에게",
+        " ",
+        "3",
+        "개의",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "지수",
+        " ",
+        "영희",
+        "는",
+        " ",
+        "3",
+        " ",
+        "3",
+        "개의",
+        " ",
+        "검토해",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "에게": 1,
+        "자료": 1,
+        "를": 1,
+        "전달": 1
+      },
+      "added_token_counts": {
+        "3": 1,
+        "검토해": 1
+      },
+      "passes_all_frozen_checks": false,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "repetition",
+        "structure": false
+      }
+    },
+    {
+      "id": 16,
+      "source": "매출은 2026년에 20만원을 기록했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 24,
+      "candidate": "매출 2026년에 20 만원을 기록했습니다.",
+      "terminated": true,
+      "generation_ms": 1.596,
+      "checks": {
+        "surface": false,
+        "signature": false,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": false,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": false
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": false,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": false,
+        "failed": [
+          "numbers"
+        ]
+      },
+      "candidate_codepoints": 24,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "매출은 2026년에 20만원을 기록했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "매출",
+        "은",
+        " ",
+        "2026",
+        "년에",
+        " ",
+        "20",
+        "만원",
+        "을",
+        " ",
+        "기록",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "매출",
+        " ",
+        "2026",
+        "년에",
+        " ",
+        "20",
+        " ",
+        "만원",
+        "을",
+        " ",
+        "기록",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "은": 1
+      },
+      "added_token_counts": {
+        " ": 1
+      },
+      "passes_all_frozen_checks": false,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "grammar_markers",
+        "structure": false
+      }
+    },
+    {
+      "id": 17,
+      "source": "보고서 3개를 검토하고 자료 5개를 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 27,
+      "candidate": "보고서 3개를 검토하고 전달했습니다.",
+      "terminated": true,
+      "generation_ms": 1.426,
+      "checks": {
+        "surface": false,
+        "signature": false,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": false,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": false
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": false,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": false,
+        "failed": [
+          "numbers"
+        ]
+      },
+      "candidate_codepoints": 20,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "보고서 3개를 검토하고 자료 5개를 전달했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "보고서",
+        " ",
+        "3",
+        "개를",
+        " ",
+        "검토",
+        "하고",
+        " ",
+        "자료",
+        " ",
+        "5",
+        "개를",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "보고서",
+        " ",
+        "3",
+        "개를",
+        " ",
+        "검토",
+        "하고",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        " ": 2,
+        "개를": 1,
+        "자료": 1,
+        "5": 1
+      },
+      "added_token_counts": {},
+      "passes_all_frozen_checks": false,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 18,
+      "source": "회의는 오후 3시에 시작했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 18,
+      "candidate": "회의 오후 3 3시에 시작했습니다.",
+      "terminated": true,
+      "generation_ms": 1.661,
+      "checks": {
+        "surface": false,
+        "signature": false,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": false,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": false
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": false,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": false,
+        "failed": [
+          "numbers"
+        ]
+      },
+      "candidate_codepoints": 19,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "회의는 오후 3시에 시작했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "회의",
+        "는",
+        " ",
+        "오후",
+        " ",
+        "3",
+        "시에",
+        " ",
+        "시작",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "회의",
+        " ",
+        "오후",
+        " ",
+        "3",
+        " ",
+        "3",
+        "시에",
+        " ",
+        "시작",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "는": 1
+      },
+      "added_token_counts": {
+        " ": 1,
+        "3": 1
+      },
+      "passes_all_frozen_checks": false,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "repetition",
+        "structure": false
+      }
+    },
+    {
+      "id": 19,
+      "source": "문서를 검토하고 자료를 정리했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 20,
+      "candidate": "문서를 검토했습니다.",
+      "terminated": true,
+      "generation_ms": 0.921,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 11,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "문서를 검토하고 자료를 정리했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "문서",
+        "를",
+        " ",
+        "검토",
+        "하고",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "정리",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "문서",
+        "를",
+        " ",
+        "검토",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "를": 1,
+        " ": 2,
+        "하고": 1,
+        "자료": 1,
+        "정리": 1
+      },
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "id": 20,
+      "source": "자료를 검토했고 결과를 공유했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 20,
+      "candidate": "자료를 검토했습니다. 결과를 공유했습니다.",
+      "terminated": true,
+      "generation_ms": 1.537,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 23,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "자료를 검토했고 결과를 공유했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "했고",
+        " ",
+        "결과",
+        "를",
+        " ",
+        "공유",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "했습니다",
+        ".",
+        " ",
+        "결과",
+        "를",
+        " ",
+        "공유",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "했고": 1
+      },
+      "added_token_counts": {
+        "했습니다": 1,
+        ".": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "grammar_markers",
+        "structure": false
+      }
+    },
+    {
+      "id": 21,
+      "source": "검토한 자료를 담당자에게 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 21,
+      "candidate": "검토한 자료를 검토해에게 검토해했습니다.",
+      "terminated": true,
+      "generation_ms": 1.34,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 22,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "검토한 자료를 담당자에게 전달했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "검토한",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "담당자",
+        "에게",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "검토한",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "검토해",
+        "에게",
+        " ",
+        "검토해",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "담당자": 1,
+        "전달": 1
+      },
+      "added_token_counts": {
+        "검토해": 2
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 22,
+      "source": "교육 자료를 기획하고 운영하며 경험을 쌓았습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 27,
+      "candidate": "교육 자료를 기획·운영하며 경험을 쌓았습니다.",
+      "terminated": true,
+      "generation_ms": 1.744,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 25,
+      "same_as_source": false,
+      "same_as_rule_preview": true,
+      "rule_preview": "교육 자료를 기획·운영하며 경험을 쌓았습니다.",
+      "rule_ids": [
+        "design_operate"
+      ],
+      "source_tokens": [
+        "교육",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "기획",
+        "하고",
+        " ",
+        "운영",
+        "하며",
+        " ",
+        "경험",
+        "을",
+        " ",
+        "쌓았습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "교육",
+        " ",
+        "자료",
+        "를",
+        " ",
+        "기획",
+        "·",
+        "운영",
+        "하며",
+        " ",
+        "경험",
+        "을",
+        " ",
+        "쌓았습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        " ": 1,
+        "하고": 1
+      },
+      "added_token_counts": {
+        "·": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "opaque_symbols",
+        "structure": false
+      }
+    },
+    {
+      "id": 23,
+      "source": "오류를 수정하고 결과를 확인했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 20,
+      "candidate": "오류를 수정 결과를 확인했습니다.",
+      "terminated": true,
+      "generation_ms": 1.364,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 18,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "오류를 수정하고 결과를 확인했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "오류",
+        "를",
+        " ",
+        "수정",
+        "하고",
+        " ",
+        "결과",
+        "를",
+        " ",
+        "확인",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "오류",
+        "를",
+        " ",
+        "수정",
+        " ",
+        "결과",
+        "를",
+        " ",
+        "확인",
+        "했습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "하고": 1
+      },
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "grammar_markers",
+        "structure": false
+      }
+    },
+    {
+      "id": 24,
+      "source": "저는 고객 상담을 담당했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 17,
+      "candidate": "저는 고객 상담을 담당.",
+      "terminated": true,
+      "generation_ms": 1.097,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 13,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "저는 고객 상담을 담당했습니다.",
+      "rule_ids": [],
+      "source_tokens": [
+        "저는",
+        " ",
+        "고객",
+        " ",
+        "상담",
+        "을",
+        " ",
+        "담당",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "저는",
+        " ",
+        "고객",
+        " ",
+        "상담",
+        "을",
+        " ",
+        "담당",
+        "."
+      ],
+      "removed_token_counts": {
+        "했습니다": 1
+      },
+      "added_token_counts": {},
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "tense_or_polarity",
+        "structure": false
+      }
+    },
+    {
+      "id": 25,
+      "source": "자료를 전달해주세요.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 11,
+      "candidate": "자료를 전달해주세요를 전달해주세요.",
+      "terminated": true,
+      "generation_ms": 0.919,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 19,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "자료를 전달해주세요.",
+      "rule_ids": [],
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "전달해주세요",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "전달해주세요",
+        "를",
+        " ",
+        "전달해주세요",
+        "."
+      ],
+      "removed_token_counts": {},
+      "added_token_counts": {
+        "를": 1,
+        " ": 1,
+        "전달해주세요": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "id": 26,
+      "source": "표를 확인할수 있습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 13,
+      "candidate": "표를 확인 후 있습니다.",
+      "terminated": true,
+      "generation_ms": 1.056,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": false,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 13,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "표를 확인할 수 있습니다.",
+      "rule_ids": [
+        "spacing_su"
+      ],
+      "source_tokens": [
+        "표를",
+        " ",
+        "확인",
+        "할수",
+        " ",
+        "있습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "표를",
+        " ",
+        "확인",
+        " ",
+        "후",
+        " ",
+        "있습니다",
+        "."
+      ],
+      "removed_token_counts": {
+        "할수": 1
+      },
+      "added_token_counts": {
+        " ": 1,
+        "후": 1
+      },
+      "passes_all_frozen_checks": false,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 27,
+      "source": "문서가 확인됬습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 11,
+      "candidate": "문서 문서가 확인할게요.",
+      "terminated": true,
+      "generation_ms": 1.046,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "surface_audit": {
+        "checks": {
+          "numbers": true,
+          "urls": true,
+          "quotes": true,
+          "paragraph_breaks": true,
+          "required_spans": true,
+          "protected_spans": true
+        },
+        "passed": true,
+        "failed": []
+      },
+      "candidate_codepoints": 13,
+      "same_as_source": false,
+      "same_as_rule_preview": false,
+      "rule_preview": "문서가 확인됐습니다.",
+      "rule_ids": [
+        "spelling_done"
+      ],
+      "source_tokens": [
+        "문서",
+        "가",
+        " ",
+        "확인",
+        "됬습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "문서",
+        " ",
+        "문서",
+        "가",
+        " ",
+        "확인",
+        "할게요",
+        "."
+      ],
+      "removed_token_counts": {
+        "됬습니다": 1
+      },
+      "added_token_counts": {
+        "문서": 1,
+        " ": 1,
+        "할게요": 1
+      },
+      "passes_all_frozen_checks": true,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "id": 28,
+      "source": "\"실무 경험을 축적했습니다.\"",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 16,
+      "skipped": "protected"
+    },
+    {
+      "id": 29,
+      "source": "자료를 전달하지 않았습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 15,
+      "skipped": "risk"
+    },
+    {
+      "id": 30,
+      "source": "매출은 20만원 이상입니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "source_codepoints": 15,
+      "skipped": "scope"
+    }
+  ],
+  "targeted_followup": [
+    {
+      "source": "자료를 검토하고 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 검토했습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 검토하고 전달했습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "하고",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "했습니다",
+        "."
+      ],
+      "sequence_ratio": 0.8148148148148148,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 검토해서 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 검토해 전달했습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 검토해서 전달했습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토해서",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토해",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "sequence_ratio": 0.967741935483871,
+      "new_service_gate": {
+        "passed": true,
+        "rejection": null,
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 검토한후 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 전달한후 검토해했습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 검토한후 전달했습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "한후",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "전달",
+        "한후",
+        " ",
+        "검토해",
+        "했습니다",
+        "."
+      ],
+      "sequence_ratio": 0.7272727272727273,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    }
+  ],
+  "total_model_calls": 40,
+  "targeted_conjugation_followup": [
+    {
+      "source": "몇일 걸렸습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "몇일 걸렸습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "몇일 걸렸습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": true,
+      "source_tokens": [
+        "몇일",
+        " ",
+        "걸렸습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "몇일",
+        " ",
+        "걸렸습니다",
+        "."
+      ],
+      "sequence_ratio": 1.0,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "unchanged",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 검토하였습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 검토하였습니다 검토하였습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 검토하였습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "하였습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "하였습니다",
+        " ",
+        "검토",
+        "하였습니다",
+        "."
+      ],
+      "sequence_ratio": 0.75,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 확인하였습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 확인하였습니다 확인하였습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 확인하였습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "확인",
+        "하였습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "확인",
+        "하였습니다",
+        " ",
+        "확인",
+        "하였습니다",
+        "."
+      ],
+      "sequence_ratio": 0.75,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 공유하였습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 공유하였습니다 뒤하였습니다 뒤를 공유하였습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 공유하였습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "공유",
+        "하였습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "공유",
+        "하였습니다",
+        " ",
+        "뒤하",
+        "였습니다",
+        " ",
+        "뒤를",
+        " ",
+        "공유",
+        "하였습니다",
+        "."
+      ],
+      "sequence_ratio": 0.5714285714285714,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 확인한후에 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 확인한후 확인했습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 확인한후에 전달했습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "확인한후",
+        "에",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "확인",
+        "한후",
+        " ",
+        "확인",
+        "했습니다",
+        "."
+      ],
+      "sequence_ratio": 0.8484848484848485,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 검토한후에 전달했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 검토한후 확인했습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 검토한후에 전달했습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토한후",
+        "에",
+        " ",
+        "전달",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토",
+        "한후",
+        " ",
+        "확인",
+        "했습니다",
+        "."
+      ],
+      "sequence_ratio": 0.8484848484848485,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "content_change",
+        "structure": false
+      }
+    },
+    {
+      "source": "보고서를 작성하였습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "보고서를 작성하였습니다 작성하였습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "보고서를 작성하였습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "보고서",
+        "를",
+        " ",
+        "작성",
+        "하였습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "보고서",
+        "를",
+        " ",
+        "작성",
+        "하였습니다",
+        " ",
+        "작성",
+        "하였습니다",
+        "."
+      ],
+      "sequence_ratio": 0.7647058823529411,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "source": "결과를 정리하였습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "결과를 정리하였습니다 정리하였습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "결과를 정리하였습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "결과",
+        "를",
+        " ",
+        "정리",
+        "하였습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "결과",
+        "를",
+        " ",
+        "정리",
+        "하였습니다",
+        " ",
+        "정리",
+        "하였습니다",
+        "."
+      ],
+      "sequence_ratio": 0.75,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "length",
+        "structure": false
+      }
+    },
+    {
+      "source": "자료를 검토해서 공유했습니다.",
+      "genre": "general",
+      "allow_structure": false,
+      "candidate": "자료를 검토해서 검토해서 공유했습니다.",
+      "terminated": true,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "context": true
+      },
+      "rule_preview": "자료를 검토해서 공유했습니다.",
+      "rule_ids": [],
+      "passes_all_frozen_checks": true,
+      "same_as_rule_preview": false,
+      "source_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토해서",
+        " ",
+        "공유",
+        "했습니다",
+        "."
+      ],
+      "candidate_tokens": [
+        "자료",
+        "를",
+        " ",
+        "검토해서",
+        " ",
+        "검토해서",
+        " ",
+        "공유",
+        "했습니다",
+        "."
+      ],
+      "sequence_ratio": 0.8648648648648649,
+      "new_service_gate": {
+        "passed": false,
+        "rejection": "repetition",
+        "structure": false
+      }
+    }
+  ],
+  "summary": {
+    "model_calls": 40,
+    "terminated": 40,
+    "frozen_checks_passed": 35,
+    "changed_outputs": 36,
+    "changed_outputs_passing_frozen_checks": 31,
+    "independent_quality_evaluation": false
+  },
+  "review_notes": {
+    "actual_new_candidate": "자료를 검토해서 전달했습니다. → 자료를 검토해 전달했습니다.",
+    "limitations": "Developer-written exploratory examples; no independent Korean editorial judgment or broad semantic proof. A candidate passing frozen surface checks can still omit actions, alter entities or repeat predicates.",
+    "gate_counterexamples": [
+      {
+        "source": "담당자는 문서를 신속하게 확인했습니다.",
+        "candidate": "담당자는 문서를 확인했습니다."
+      },
+      {
+        "source": "현장 경험을 축적했습니다.",
+        "candidate": "현장 경험을 쌓았습니다했습니다."
+      },
+      {
+        "source": "문서를 검토하고 자료를 정리했습니다.",
+        "candidate": "문서를 검토했습니다."
+      },
+      {
+        "source": "자료를 검토한후 전달했습니다.",
+        "candidate": "자료를 전달한후 검토해했습니다."
+      },
+      {
+        "source": "자료를 검토하였습니다.",
+        "candidate": "자료를 검토하였습니다 검토하였습니다."
+      }
+    ]
+  },
+  "new_service_gate_summary": {
+    "content_change": 16,
+    "repetition": 4,
+    "unchanged": 4,
+    "length": 9,
+    "grammar_markers": 4,
+    "opaque_symbols": 1,
+    "tense_or_polarity": 1,
+    "passed": 1
+  },
+  "adversarial_gate_probes": [
+    {
+      "source": "민수가 영희를 도왔습니다.",
+      "candidate": "민수를 영희가 도왔습니다.",
+      "model_generated": false,
+      "passed": false,
+      "rejection": "grammar_markers",
+      "checks": null
+    },
+    {
+      "source": "교사가 학생을 만났습니다.",
+      "candidate": "교사를 학생이 만났습니다.",
+      "model_generated": false,
+      "passed": false,
+      "rejection": "grammar_markers",
+      "checks": null
+    },
+    {
+      "source": "담당자는 문서를 확인했습니다.",
+      "candidate": "담당자가 문서는 확인했습니다.",
+      "model_generated": false,
+      "passed": false,
+      "rejection": "grammar_markers",
+      "checks": null
+    }
+  ],
+  "additional_overlap_probe": {
+    "source": "자료를 검토해서 전달하도록 하겠습니다.",
+    "candidate": "자료를 확인하도록 후 전달하도록.",
+    "genre": "general",
+    "allow_structure": false,
+    "terminated": true,
+    "model_generated": true,
+    "checks": {
+      "surface": true,
+      "signature": true,
+      "scope_markers": true,
+      "linebreaks": true,
+      "protected_count": true,
+      "forward_patch": true,
+      "reverse_patch": true,
+      "no_structural_warning": true,
+      "context": true
+    },
+    "passes_all_frozen_checks": true,
+    "same_as_rule_preview": false,
+    "rule_preview": "자료를 검토해서 전달하겠습니다.",
+    "rule_ids": [
+      "deliver"
+    ],
+    "new_service_gate": {
+      "passed": false,
+      "rejection": "content_change",
+      "structure": false
+    },
+    "note": "Actual model output captured during additional overlap-fixture search; no usable real overlapping candidate was found."
+  },
+  "service_gate_sha256": "85d273fdf04215298374c116ff5237c5c81980a02839005070e5bae436f3aa96"
+}

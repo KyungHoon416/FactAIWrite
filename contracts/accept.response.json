@@ -1,0 +1,41 @@
+{
+  "status": "user_selected",
+  "output": "실무 경험을 쌓았습니다. 자료를 검토하여 전달했습니다.",
+  "edits": [
+    {
+      "start": 0,
+      "end": 13,
+      "original": "실무 경험을 축적했습니다",
+      "replacement": "실무 경험을 쌓았습니다",
+      "rule": "experience",
+      "reason": "제한된 문맥 편집: experience",
+      "priority": 2,
+      "structure": false,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true
+      },
+      "rank_score": 0.9917234778404236,
+      "unit": 0,
+      "paragraph": 0,
+      "id": "4e0c9a7443bf524b83dff60f",
+      "preview_start": 0,
+      "preview_end": 12
+    }
+  ],
+  "checks": {
+    "surface": true,
+    "signature": true,
+    "scope_markers": true,
+    "linebreaks": true,
+    "protected_count": true,
+    "forward_patch": true,
+    "reverse_patch": true,
+    "no_structural_warning": true,
+    "discourse_markers": true
+  },
+  "applied": true,
+  "semantic_equivalence_verified": false
+}

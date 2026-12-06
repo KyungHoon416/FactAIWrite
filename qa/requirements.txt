@@ -1,0 +1,2 @@
+# Optional browser QA only. Runtime dependencies are separate.
+playwright==1.58.0

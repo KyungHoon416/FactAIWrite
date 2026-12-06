@@ -1,0 +1,165 @@
+"""Bounded local ASGI ingress. No request bodies, addresses, or IDs are logged."""
+import asyncio
+from collections import deque
+from dataclasses import dataclass
+import ipaddress
+import time
+from urllib.parse import urlsplit
+
+from starlette.responses import JSONResponse
+
+
+@dataclass(frozen=True)
+class Limits:
+    max_body_bytes: int = 256 * 1024
+    body_timeout_seconds: float = 10.0
+    requests_per_window: int = 60
+    window_seconds: float = 60.0
+    engine_workers: int = 2
+    engine_timeout_seconds: float = 30.0
+
+
+SECURITY_HEADERS = {
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "DENY",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "content-security-policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self'; "
+        "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+}
+
+
+class LocalGateway:
+    def __init__(self, app, limits: Limits):
+        self.app = app
+        self.limits = limits
+        self.requests = deque()
+        # Includes incomplete POST bodies; never allow an unbounded upload queue.
+        self.reading = 0
+
+    @staticmethod
+    def local_peer(scope):
+        peer = scope.get("client")
+        if not peer:
+            return False
+        if peer[0] == "testclient":  # Starlette's in-process TestClient only.
+            return True
+        try:
+            return ipaddress.ip_address(peer[0]).is_loopback
+        except ValueError:
+            return False
+
+    @staticmethod
+    def valid_host(host, scope):
+        if not host or any(c in host for c in " /\\@?#\r\n\t"):
+            return False
+        try:
+            parsed = urlsplit("http://" + host)
+            port = parsed.port
+            allowed = {"127.0.0.1", "localhost", "::1"}
+            if scope.get("client", (None,))[0] == "testclient":
+                allowed.add("testserver")
+            return parsed.hostname in allowed and (port is None or 1 <= port <= 65535)
+        except ValueError:
+            return False
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        started = False
+
+        async def secure_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                headers = [(k, v) for k, v in message.get("headers", [])
+                           if k.decode("latin1").lower() not in SECURITY_HEADERS]
+                headers.extend((k.encode(), v.encode()) for k, v in SECURITY_HEADERS.items())
+                message = {**message, "headers": headers}
+            await send(message)
+
+        async def error(status, detail, retry=False):
+            headers = {"Retry-After": "60"} if retry else None
+            await JSONResponse({"detail": detail}, status_code=status, headers=headers)(scope, receive, secure_send)
+
+        raw_headers = scope.get("headers", [])
+        headers = {k.decode("latin1").lower(): v.decode("latin1") for k, v in raw_headers}
+        hosts = [v for k, v in raw_headers if k.lower() == b"host"]
+        if not self.local_peer(scope) or len(hosts) != 1 or not self.valid_host(headers.get("host", ""), scope):
+            return await error(403, "로컬 환경에서만 사용할 수 있습니다.")
+
+        if scope["method"] == "POST":
+            origin = headers.get("origin")
+            expected_origin = scope.get("scheme", "http") + "://" + headers["host"]
+            origins = [v for k, v in raw_headers if k.lower() == b"origin"]
+            if len(origins) > 1 or (origin is not None and origin != expected_origin) or headers.get("sec-fetch-site") == "cross-site":
+                return await error(403, "허용되지 않은 요청입니다.")
+            if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+                return await error(415, "JSON 요청만 허용합니다.")
+            lengths = [v for k, v in raw_headers if k.lower() == b"content-length"]
+            if len(lengths) > 1 or (lengths and "transfer-encoding" in headers):
+                return await error(400, "요청 형식을 확인해 주세요.")
+            if lengths:
+                value = headers["content-length"]
+                if not value.isascii() or not value.isdigit():
+                    return await error(400, "요청 형식을 확인해 주세요.")
+                if len(value) > 10 or int(value) > self.limits.max_body_bytes:
+                    return await error(413, "요청 크기가 허용 한도를 초과했습니다.")
+            now = time.monotonic()
+            while self.requests and self.requests[0] <= now - self.limits.window_seconds:
+                self.requests.popleft()
+            if len(self.requests) >= self.limits.requests_per_window:
+                return await error(429, "요청이 많습니다. 잠시 후 다시 시도해 주세요.", retry=True)
+            self.requests.append(now)
+            if self.reading >= self.limits.engine_workers * 2:
+                return await error(503, "처리 중인 요청이 많습니다. 잠시 후 다시 시도해 주세요.")
+            self.reading += 1
+            body = bytearray()
+            deadline = now + self.limits.body_timeout_seconds
+            try:
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise asyncio.TimeoutError
+                    part = await asyncio.wait_for(receive(), timeout=remaining)
+                    if part["type"] == "http.disconnect":
+                        return
+                    if part["type"] != "http.request":
+                        continue
+                    chunk = part.get("body", b"")
+                    if len(body) + len(chunk) > self.limits.max_body_bytes:
+                        return await error(413, "요청 크기가 허용 한도를 초과했습니다.")
+                    body.extend(chunk)
+                    if not part.get("more_body", False):
+                        break
+            except asyncio.TimeoutError:
+                return await error(408, "요청 수신 시간이 초과되었습니다. 다시 시도해 주세요.")
+            finally:
+                self.reading -= 1
+            if lengths and int(headers["content-length"]) != len(body):
+                return await error(400, "요청 형식을 확인해 주세요.")
+            payload = bytes(body)
+            del body
+            consumed = False
+
+            async def bounded_receive():
+                nonlocal consumed
+                if not consumed:
+                    consumed = True
+                    return {"type": "http.request", "body": payload, "more_body": False}
+                return await receive()
+
+            request_receive = bounded_receive
+        else:
+            request_receive = receive
+        try:
+            await self.app(scope, request_receive, secure_send)
+        except Exception:
+            # Never send exception values/tracebacks (which can contain document text).
+            if not started:
+                await error(500, "요청을 처리하지 못했습니다. 다시 시도해 주세요.")

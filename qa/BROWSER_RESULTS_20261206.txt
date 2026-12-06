@@ -1,0 +1,21 @@
+Chromium: 13/13 passed
+Date: 2026-12-06T14:28:12.676791+09:00
+Browser: 158.0.8127.108
+Seconds: 15.146
+PASSED [real_engine] desktop_real_review_partial_accept_clipboard (1.281s)
+PASSED [real_engine] no_suggestion_deselect_original_copy (1.366s)
+PASSED [real_engine] empty_overlength_required_protection (1.245s)
+PASSED [real_engine] emoji_newlines_literal_xss_offsets (0.97s)
+PASSED [real_engine] source_options_invalidate_selection (1.494s)
+PASSED [real_engine] structure_off_then_explicit_on (1.096s)
+PASSED [fault_then_real_engine] network_failure_and_real_retry (0.974s)
+PASSED [fault_real_response_fixtures] stale_review_preserves_new_busy_state (0.981s)
+PASSED [fault_real_response_fixtures] stale_accept_does_not_commit (1.133s)
+PASSED [fault_injection] rollback_original_and_copy_disabled (0.942s)
+PASSED [fault_after_real_accept] clipboard_denied_selects_result (0.969s)
+PASSED [real_engine] mobile_390_320_keyboard_clipboard (1.027s)
+PASSED [computed_styles] labels_landmarks_live_region_sampled_contrast (0.643s)
+Limitations:
+Chromium desktop automation only; Safari, iOS/Android and real screen readers not tested.
+Labels, landmarks, keyboard, widths and sampled contrast do not constitute WCAG conformance.
+Fault-injected failure, rollback and stale responses do not measure engine quality or production availability.

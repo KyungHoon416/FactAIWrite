@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-06",
+  "tests": 41,
+  "exit_code": 0,
+  "seconds": 2.681,
+  "javascript_syntax_exit_code": 0,
+  "engine_files_checked": 349,
+  "engine_mismatches": [],
+  "dependency_check": "pip check: No broken requirements found."
+}

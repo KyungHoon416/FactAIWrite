@@ -1,0 +1,18 @@
+{
+  "greeting": [
+    {"id":"hello", "text":"안녕하세요", "register":"polite", "contexts":["email","chat","neutral"]},
+    {"id":"formal_hello", "text":"안녕하십니까", "register":"formal", "contexts":["speech","formal"]},
+    {"id":"nice_to_meet", "text":"반갑습니다", "register":"polite", "contexts":["first_meeting"], "requires":"first_meeting"}
+  ],
+  "introduction": [
+    {"id":"plain", "template":"{name}입니다.", "contexts":["email","chat","neutral","formal","speech","first_meeting"]},
+    {"id":"spoken", "template":"{name}이라고 합니다.", "contexts":["first_meeting","speech"], "batchim":true},
+    {"id":"spoken_vowel", "template":"{name}라고 합니다.", "contexts":["first_meeting","speech"], "batchim":false},
+    {"id":"subject", "template":"저는 {name}입니다.", "contexts":["speech","first_meeting"]}
+  ],
+  "separators": [
+    {"text":". ","contexts":["formal","speech","first_meeting","neutral"]},
+    {"text":", ","contexts":["email","chat","neutral"]}
+  ],
+  "edges": {"greeting":["introduction"], "introduction":[]}
+}

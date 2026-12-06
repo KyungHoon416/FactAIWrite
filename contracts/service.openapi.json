@@ -1,0 +1,927 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HWT local editor",
+    "description": "로컬 비회원 문서 편집 API. 원문은 저장하거나 학습에 사용하지 않습니다.",
+    "version": "0.2.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8000",
+      "description": "로컬 기본 실행 주소"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "프로세스 생존 확인",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "로컬 peer/Host 또는 같은 출처 정책 위반",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "안전하게 정제한 서비스 처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/review": {
+      "post": {
+        "summary": "실제 엔진 편집 제안 검토",
+        "operationId": "do_review_api_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "모호하거나 잘못된 HTTP 본문 길이",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "로컬 peer/Host 또는 같은 출처 정책 위반",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "요청 본문 수신 시간 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "요청 본문 256 KiB 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "application/json 이외의 Content-Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력·원문 해시·선택 ID·구조 옵션 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "프로세스 전체 요청 빈도 초과; Retry-After: 60",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "안전하게 정제한 서비스 처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "엔진/모델 장애, 동시 처리 한도 또는 응답 대기 시간 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/accept": {
+      "post": {
+        "summary": "선택한 제안 재검증 및 적용",
+        "operationId": "do_accept_api_accept_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Accept"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "모호하거나 잘못된 HTTP 본문 길이",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "로컬 peer/Host 또는 같은 출처 정책 위반",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "요청 본문 수신 시간 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "요청 본문 256 KiB 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "application/json 이외의 Content-Type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "입력·원문 해시·선택 ID·구조 옵션 검증 실패",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "프로세스 전체 요청 빈도 초과; Retry-After: 60",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "안전하게 정제한 서비스 처리 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "엔진/모델 장애, 동시 처리 한도 또는 응답 대기 시간 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Accept": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "genre": {
+            "type": "string",
+            "enum": [
+              "resume",
+              "business",
+              "academic",
+              "general"
+            ],
+            "title": "Genre",
+            "default": "general"
+          },
+          "allow_structure": {
+            "type": "boolean",
+            "title": "Allow Structure",
+            "default": false
+          },
+          "generation_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest"
+            ],
+            "title": "Generation Mode",
+            "default": "off"
+          },
+          "required": {
+            "items": {
+              "type": "string",
+              "maxLength": 20000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Required"
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Sha256"
+          },
+          "selected_ids": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Selected Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "source_sha256",
+          "selected_ids"
+        ],
+        "title": "Accept"
+      },
+      "AcceptResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "user_selected",
+              "rolled_back"
+            ],
+            "title": "Status"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/EditResponse"
+            },
+            "type": "array",
+            "title": "Edits"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Checks"
+          },
+          "applied": {
+            "type": "boolean",
+            "title": "Applied"
+          },
+          "semantic_equivalence_verified": {
+            "type": "boolean",
+            "const": false,
+            "title": "Semantic Equivalence Verified"
+          },
+          "generation_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest"
+            ],
+            "title": "Generation Mode",
+            "default": "off"
+          },
+          "generation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "status",
+          "output",
+          "edits",
+          "checks",
+          "applied",
+          "semantic_equivalence_verified"
+        ],
+        "title": "AcceptResponse"
+      },
+      "EditResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start",
+            "description": "원문 Unicode code point 시작 인덱스"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End",
+            "description": "원문 Unicode code point 끝 인덱스(미포함)"
+          },
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "replacement": {
+            "type": "string",
+            "title": "Replacement"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "rule": {
+            "type": "string",
+            "title": "Rule"
+          },
+          "structure": {
+            "type": "boolean",
+            "title": "Structure"
+          },
+          "unit": {
+            "type": "integer",
+            "title": "Unit"
+          },
+          "paragraph": {
+            "type": "integer",
+            "title": "Paragraph"
+          },
+          "preview_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Start",
+            "description": "기본 미리보기 또는 적용 결과의 시작 위치; 미선택 생성 제안은 null"
+          },
+          "preview_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview End",
+            "description": "기본 미리보기 또는 적용 결과의 끝 위치; 미선택 생성 제안은 null"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "generator"
+            ],
+            "title": "Source"
+          },
+          "default_selected": {
+            "type": "boolean",
+            "title": "Default Selected"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "start",
+          "end",
+          "original",
+          "replacement",
+          "reason",
+          "rule",
+          "structure",
+          "unit",
+          "paragraph",
+          "preview_start",
+          "preview_end",
+          "source",
+          "default_selected"
+        ],
+        "title": "EditResponse"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "입력 본문을 포함하지 않는 안전한 한국어 오류 문구"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse"
+      },
+      "GenerationSummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "complete",
+              "partial",
+              "budget_exceeded",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest"
+            ],
+            "title": "Mode"
+          },
+          "attempted": {
+            "type": "integer",
+            "title": "Attempted"
+          },
+          "suggested": {
+            "type": "integer",
+            "title": "Suggested"
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "max_unit_chars": {
+            "type": "integer",
+            "title": "Max Unit Chars"
+          },
+          "budget_seconds": {
+            "type": "number",
+            "title": "Budget Seconds"
+          },
+          "call_timeout_seconds": {
+            "type": "number",
+            "title": "Call Timeout Seconds"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "model_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Sha256"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "timeout",
+                  "busy",
+                  "model_unavailable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "rejection_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Rejection Counts"
+          },
+          "skip_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Skip Counts"
+          },
+          "semantic_equivalence_verified": {
+            "type": "boolean",
+            "const": false,
+            "title": "Semantic Equivalence Verified"
+          },
+          "human_review_required": {
+            "type": "boolean",
+            "const": true,
+            "title": "Human Review Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "mode",
+          "attempted",
+          "suggested",
+          "rejected",
+          "skipped",
+          "limit",
+          "max_unit_chars",
+          "budget_seconds",
+          "call_timeout_seconds",
+          "model_version",
+          "model_sha256",
+          "failure",
+          "rejection_counts",
+          "skip_counts",
+          "semantic_equivalence_verified",
+          "human_review_required"
+        ],
+        "title": "GenerationSummary"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "service_version": {
+            "type": "string",
+            "title": "Service Version"
+          },
+          "mode": {
+            "type": "string",
+            "const": "local_demo",
+            "title": "Mode"
+          },
+          "document_storage": {
+            "type": "boolean",
+            "const": false,
+            "title": "Document Storage"
+          },
+          "feedback_collection": {
+            "type": "boolean",
+            "const": false,
+            "title": "Feedback Collection"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "engine_version",
+          "service_version",
+          "mode",
+          "document_storage",
+          "feedback_collection"
+        ],
+        "title": "HealthResponse"
+      },
+      "Review": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "genre": {
+            "type": "string",
+            "enum": [
+              "resume",
+              "business",
+              "academic",
+              "general"
+            ],
+            "title": "Genre",
+            "default": "general"
+          },
+          "allow_structure": {
+            "type": "boolean",
+            "title": "Allow Structure",
+            "default": false
+          },
+          "generation_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest"
+            ],
+            "title": "Generation Mode",
+            "default": "off"
+          },
+          "required": {
+            "items": {
+              "type": "string",
+              "maxLength": 20000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Required"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Review"
+      },
+      "ReviewResponse": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "service_version": {
+            "type": "string",
+            "title": "Service Version"
+          },
+          "generation_mode": {
+            "type": "string",
+            "enum": [
+              "off",
+              "suggest"
+            ],
+            "title": "Generation Mode"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/GenerationSummary"
+          },
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output",
+            "description": "검토 요청에서는 항상 원문"
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "미확정 제안 미리보기; 사용자가 적용하기 전 원문을 변경하지 않음"
+          },
+          "edits": {
+            "items": {
+              "$ref": "#/components/schemas/EditResponse"
+            },
+            "type": "array",
+            "title": "Edits"
+          },
+          "units": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Units"
+          },
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
+          },
+          "source_sha256": {
+            "type": "string",
+            "title": "Source Sha256"
+          },
+          "genre": {
+            "type": "string",
+            "title": "Genre"
+          },
+          "allow_structure": {
+            "type": "boolean",
+            "title": "Allow Structure"
+          },
+          "required": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Required"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Checks"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "review_required",
+              "unchanged",
+              "rolled_back"
+            ],
+            "title": "Status"
+          },
+          "applied": {
+            "type": "boolean",
+            "const": false,
+            "title": "Applied"
+          },
+          "semantic_equivalence_verified": {
+            "type": "boolean",
+            "const": false,
+            "title": "Semantic Equivalence Verified"
+          },
+          "offset_unit": {
+            "type": "string",
+            "const": "unicode_codepoint",
+            "title": "Offset Unit"
+          },
+          "changed_units": {
+            "type": "integer",
+            "title": "Changed Units"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "version",
+          "service_version",
+          "generation_mode",
+          "generation",
+          "original",
+          "output",
+          "preview",
+          "edits",
+          "units",
+          "context",
+          "source_sha256",
+          "genre",
+          "allow_structure",
+          "required",
+          "checks",
+          "status",
+          "applied",
+          "semantic_equivalence_verified",
+          "offset_unit",
+          "changed_units"
+        ],
+        "title": "ReviewResponse"
+      }
+    }
+  },
+  "x-hwt-local-limits": {
+    "max_body_bytes": 262144,
+    "body_timeout_seconds": 10.0,
+    "requests_per_window": 60,
+    "window_seconds": 60.0,
+    "engine_workers": 2,
+    "engine_timeout_seconds": 30.0
+  },
+  "x-hwt-policy": {
+    "loopback_only": true,
+    "document_storage": false,
+    "feedback_collection": false,
+    "use_router": false,
+    "use_generator": false,
+    "generation_mode": [
+      "off",
+      "suggest"
+    ],
+    "generation_default_selected": false,
+    "allow_structure_false_filters_all_structure_edits": true,
+    "timeout_does_not_terminate_running_python_thread": true
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "version": "5.0.0",
+  "original": "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다.",
+  "output": "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다.",
+  "preview": "실무 경험을 쌓았습니다. 자료를 검토해 전달했습니다.",
+  "edits": [
+    {
+      "start": 0,
+      "end": 13,
+      "original": "실무 경험을 축적했습니다",
+      "replacement": "실무 경험을 쌓았습니다",
+      "rule": "experience",
+      "reason": "제한된 문맥 편집: experience",
+      "priority": 2,
+      "structure": false,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true
+      },
+      "rank_score": 0.9917234778404236,
+      "unit": 0,
+      "paragraph": 0,
+      "id": "4e0c9a7443bf524b83dff60f",
+      "preview_start": 0,
+      "preview_end": 12
+    },
+    {
+      "start": 19,
+      "end": 23,
+      "original": "검토하여",
+      "replacement": "검토해",
+      "rule": "review_connective",
+      "reason": "연결어미 축약",
+      "priority": 1,
+      "structure": false,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true
+      },
+      "rank_score": 0.9716282486915588,
+      "unit": 1,
+      "paragraph": 0,
+      "id": "da66ca120e3b5c833e5555fb",
+      "preview_start": 18,
+      "preview_end": 21
+    }
+  ],
+  "units": [
+    {
+      "id": 0,
+      "paragraph": 0,
+      "start": 0,
+      "end": 14,
+      "text": "실무 경험을 축적했습니다.",
+      "protected": false,
+      "status": "review_required"
+    },
+    {
+      "id": 1,
+      "paragraph": 0,
+      "start": 15,
+      "end": 31,
+      "text": "자료를 검토하여 전달했습니다.",
+      "protected": false,
+      "status": "review_required"
+    }
+  ],
+  "context": {
+    "paragraphs": 1,
+    "units": 2,
+    "long_units": 0,
+    "protected_facts": [],
+    "diagnostics": {
+      "characters": 31,
+      "words": 6,
+      "repeated_surface_terms": [],
+      "nominal_action_count": 0,
+      "long_sentence_notice": false,
+      "specificity_note": "실적·수치·사례는 원문에 없으면 추가하지 않습니다."
+    },
+    "formal_endings": 2,
+    "specificity_questions": [
+      "원문에 명시된 실적·수치·사례가 있는지 확인하세요. 없는 성과는 추가하지 않습니다."
+    ],
+    "coreference_resolved": false,
+    "paragraph_units": {
+      "0": [
+        0,
+        1
+      ]
+    },
+    "surface_terms": [],
+    "explicit_discourse_cues": [],
+    "required_counts": {},
+    "contextual_entity_resolution": false,
+    "reference_and_mention_analysis": {
+      "paragraphs": [
+        {
+          "paragraph": 0,
+          "start": 0,
+          "end": 31,
+          "units": [
+            0,
+            1
+          ],
+          "topic_hints": []
+        }
+      ],
+      "mention_groups": [],
+      "references": [],
+      "discourse_links": [],
+      "repeated_sentences": [],
+      "style_endings": {
+        "formal_polite": [
+          0,
+          1
+        ]
+      },
+      "mixed_endings": false,
+      "protected_facts": [],
+      "offset_unit": "unicode_codepoint",
+      "coreference_resolved": false,
+      "semantic_equivalence_verified": false
+    }
+  },
+  "source_sha256": "4e70fbd158623562f19906bae0162d24b5477be3f099956294fab6a0d58788be",
+  "genre": "resume",
+  "allow_structure": false,
+  "required": [],
+  "use_router": false,
+  "use_generator": false,
+  "generator_calls": 0,
+  "generator_matches": 0,
+  "checks": {
+    "surface": true,
+    "signature": true,
+    "scope_markers": true,
+    "linebreaks": true,
+    "protected_count": true,
+    "forward_patch": true,
+    "reverse_patch": true,
+    "no_structural_warning": true,
+    "discourse_markers": true
+  },
+  "status": "review_required",
+  "applied": false,
+  "semantic_equivalence_verified": false,
+  "external_api_calls": 0,
+  "offset_unit": "unicode_codepoint",
+  "candidate_count": 2,
+  "router_calls": 0,
+  "changed_units": 2,
+  "unmatched_delimiter": false
+}

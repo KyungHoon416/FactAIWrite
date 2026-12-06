@@ -1,0 +1,194 @@
+{
+  "at": "2026-12-06T14:28:12.676791+09:00",
+  "base_url": "http://127.0.0.1:8000",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "tests": [
+    {
+      "name": "desktop_real_review_partial_accept_clipboard",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.281,
+      "suggestions": 2,
+      "accepted": 1,
+      "clipboard": "read matched accepted output",
+      "screenshot": "artifacts/desktop.png"
+    },
+    {
+      "name": "no_suggestion_deselect_original_copy",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.366
+    },
+    {
+      "name": "empty_overlength_required_protection",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.245
+    },
+    {
+      "name": "emoji_newlines_literal_xss_offsets",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 0.97
+    },
+    {
+      "name": "source_options_invalidate_selection",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.494
+    },
+    {
+      "name": "structure_off_then_explicit_on",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.096
+    },
+    {
+      "name": "network_failure_and_real_retry",
+      "kind": "fault_then_real_engine",
+      "status": "passed",
+      "seconds": 0.974
+    },
+    {
+      "name": "stale_review_preserves_new_busy_state",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 0.981,
+      "injection": "abort disabled; older review arrives during newer review"
+    },
+    {
+      "name": "stale_accept_does_not_commit",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 1.133,
+      "injection": "old accept arrives during new review; current busy state retained"
+    },
+    {
+      "name": "rollback_original_and_copy_disabled",
+      "kind": "fault_injection",
+      "status": "passed",
+      "seconds": 0.942
+    },
+    {
+      "name": "clipboard_denied_selects_result",
+      "kind": "fault_after_real_accept",
+      "status": "passed",
+      "seconds": 0.969
+    },
+    {
+      "name": "mobile_390_320_keyboard_clipboard",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.027,
+      "widths": [
+        390,
+        320
+      ],
+      "screenshot": "artifacts/mobile.png",
+      "keyboard": "skip/input/analyze/checkbox/apply/copy verified"
+    },
+    {
+      "name": "labels_landmarks_live_region_sampled_contrast",
+      "kind": "computed_styles",
+      "status": "passed",
+      "seconds": 0.643,
+      "language": "ko",
+      "main": 1,
+      "h1": 1,
+      "live_region": "polite",
+      "unnamed_controls": [],
+      "contrasts": [
+        {
+          "selector": ".intro-copy",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 4.61,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#count",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": false
+        },
+        {
+          "selector": ".preview.empty",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": true
+        },
+        {
+          "selector": ".preview.empty small",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": true
+        },
+        {
+          "selector": ".empty-list",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": false
+        },
+        {
+          "selector": ".guide p",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 4.61,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#status",
+          "foreground": "rgb(32, 94, 71)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 7.15,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#source::placeholder",
+          "ratio": 4.92
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Chromium desktop automation only; Safari, iOS/Android and real screen readers not tested.",
+    "Labels, landmarks, keyboard, widths and sampled contrast do not constitute WCAG conformance.",
+    "Fault-injected failure, rollback and stale responses do not measure engine quality or production availability."
+  ],
+  "browser": "158.0.8127.108",
+  "seconds": 15.146,
+  "passed": 13,
+  "failed": 0
+}

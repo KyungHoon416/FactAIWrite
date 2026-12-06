@@ -1,0 +1,49 @@
+{
+  "at": "2026-12-06T15:42:33.851958+09:00",
+  "service_version": "0.2.0",
+  "engine_version": "5.0.0",
+  "service_tests": {
+    "passed": 59,
+    "failed": 0,
+    "seconds": 2.18,
+    "existing": 41,
+    "generation": 18,
+    "log": "GENERATION_TEST_RESULTS_20261206.txt"
+  },
+  "browser_tests": {
+    "passed": 19,
+    "failed": 0,
+    "seconds": 48.13,
+    "report": "GENERATION_BROWSER_RESULTS_20261206.json"
+  },
+  "server_restart_report": "GENERATION_RESTART_SMOKE_20261206.json",
+  "javascript_syntax": "passed",
+  "openapi_matches_runtime": true,
+  "frozen_engine_integrity": {
+    "checked": 349,
+    "unchanged": 349,
+    "mismatches": []
+  },
+  "engine_tests": {
+    "baseline_passed": 569,
+    "rerun_for_generation": false,
+    "reason": "All 349 frozen engine files match original manifest."
+  },
+  "package_report": "GENERATION_RELEASE_RESULTS_20261206.json",
+  "zip_sha256": "23552f4ded0af0b290e2b431c02d7e6d199703d6b826b666b1a65d478618e5fc",
+  "source_sha256": {
+    "web_starter/app.py": "da99f65df0251f4b44bcfa201b0de0feaedcc1dffecd3cf9c9c8ab2790f4cab1",
+    "web_starter/generation.py": "85d273fdf04215298374c116ff5237c5c81980a02839005070e5bae436f3aa96",
+    "web_starter/static/app.js": "4079c6f4da9ea33b4b8b9662d86a61a2bd3ebf0cf5184dce7ffc4359ff66ffe2",
+    "web_starter/static/index.html": "4a5f5dcc76fafb225235c4285dc135fb0ceb9497b1b2ad946287ad9d0e9d1c8b",
+    "web_starter/static/style.css": "25e1cda61a64524428ba15a0d0cb38a8baf339eb1aea36eb9aed3bf034fe042b",
+    "contracts/service.openapi.json": "b8029331ccad158286f6628381a4d0ac14e0e010ca841b21799c86c08d28cde2"
+  },
+  "limitations": [
+    "Synthetic functional and exploratory cases, not independent quality evaluation.",
+    "Only 1 of 40 exploratory raw generation calls yielded an allowed new candidate; the rest were unchanged or blocked.",
+    "No new training or weight changes; generated proposals require explicit selection.",
+    "Chrome automation only; no actual mobile-device, Safari or screen-reader evaluation.",
+    "Previous 0.1.0 timing measurements do not measure generation performance."
+  ]
+}

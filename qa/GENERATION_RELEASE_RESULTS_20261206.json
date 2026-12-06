@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-06T15:41:48.464336+09:00",
+  "service_version": "0.2.0",
+  "file_count": 40,
+  "manifest_files_verified": 39,
+  "zip_crc_ok": true,
+  "isolated_extracted_zip_smoke": {
+    "generator_off_edits": 0,
+    "generator_on_edits": 1,
+    "default_selected": false,
+    "generated_output": "자료를 검토해 전달했습니다.",
+    "mixed_rule_edits": 2,
+    "mixed_generator_edits": 1,
+    "mixed_accept": true,
+    "training_modules_imported": false
+  },
+  "zip": "dist/hwt-local-0.2.0.zip",
+  "zip_bytes": 916271,
+  "zip_sha256": "23552f4ded0af0b290e2b431c02d7e6d199703d6b826b666b1a65d478618e5fc",
+  "previous_0_1_0_zip_unchanged": true
+}

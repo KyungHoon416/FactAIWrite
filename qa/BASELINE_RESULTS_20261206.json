@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-06",
+  "python": "3.11.14 (main, Oct  9 2025, 16:16:55) [Clang 17.0.0 (clang-1700.0.13.3)]",
+  "executable": "/Users/kimkyunghoon/Desktop/factAIwirte/.venv/bin/python",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "service_source": "/private/tmp/hwt-baseline-20261206",
+  "handoff_integrity_before_changes": {
+    "files_checked": 376,
+    "mismatches": [],
+    "engine_files_checked": 349,
+    "engine_mismatches": [],
+    "snapshot": "/private/tmp/hwt-baseline-20261206"
+  },
+  "dependencies": {
+    "torch": "2.10.0",
+    "fastapi": "0.128.2",
+    "uvicorn": "0.48.0",
+    "httpx": "0.28.1",
+    "pydantic": "2.14.4",
+    "starlette": "0.50.0"
+  },
+  "tests": [
+    {
+      "name": "handoff_web",
+      "exit_code": 0,
+      "seconds": 4.028,
+      "tests": 11,
+      "passed": true
+    },
+    {
+      "name": "frozen_engine",
+      "exit_code": 0,
+      "seconds": 3.02,
+      "tests": 569,
+      "passed": true
+    }
+  ],
+  "integrity_after_tests": {
+    "files_checked": 376,
+    "mismatches": [
+      "web_starter/app.py"
+    ],
+    "engine_files_checked": 349,
+    "engine_mismatches": []
+  }
+}

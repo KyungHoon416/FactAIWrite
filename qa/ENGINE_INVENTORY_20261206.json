@@ -1,0 +1,712 @@
+{
+  "date": "2026-12-06",
+  "rule_unit": "unique named rewrite ID on current v5 review path",
+  "rules_total": 41,
+  "structure_rules": 4,
+  "genre_counts": {
+    "resume": {
+      "structure_off": 37,
+      "structure_on": 41
+    },
+    "business": {
+      "structure_off": 37,
+      "structure_on": 41
+    },
+    "general": {
+      "structure_off": 37,
+      "structure_on": 41
+    },
+    "academic": {
+      "structure_off": 8,
+      "structure_on": 10
+    }
+  },
+  "model_checkpoint_files": 36,
+  "pytorch_checkpoint_files": 35,
+  "unique_weight_sets_verified": 34,
+  "web_active_model_files": 1,
+  "web_active_model_parameters": 74313,
+  "rules": [
+    {
+      "id": "direct_predicate",
+      "reason": "명사형 동작과 진행 동사를 하나로 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 26
+    },
+    {
+      "id": "direct_implementation",
+      "reason": "동작 명사와 수행 동사의 중복 완화",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 27
+    },
+    {
+      "id": "conclude",
+      "reason": "관용적인 직접 표현",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 28
+    },
+    {
+      "id": "direction",
+      "reason": "추상적인 명사형 표현을 직접적인 동사로 변경",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 29
+    },
+    {
+      "id": "importance",
+      "reason": "간결한 서술 표현",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 30
+    },
+    {
+      "id": "importance_end",
+      "reason": "간결한 서술 표현",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 31
+    },
+    {
+      "id": "collaboration",
+      "reason": "연결어미 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 32
+    },
+    {
+      "id": "review_connective",
+      "reason": "연결어미 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 33
+    },
+    {
+      "id": "analyze_connective",
+      "reason": "연결어미 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 34
+    },
+    {
+      "id": "consider_connective",
+      "reason": "연결어미 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 35
+    },
+    {
+      "id": "acquired",
+      "reason": "동일한 과거 종결 표현 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 36
+    },
+    {
+      "id": "accumulated",
+      "reason": "일반적인 어휘 선택",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 37
+    },
+    {
+      "id": "business_result",
+      "reason": "불필요한 접미 표현 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 38
+    },
+    {
+      "id": "requirements",
+      "reason": "명사 수식 구조 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 39
+    },
+    {
+      "id": "continuous",
+      "reason": "문맥에 한정한 일반어 표현",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 40
+    },
+    {
+      "id": "design_operate",
+      "reason": "병렬 동작 표현 간결화",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 41
+    },
+    {
+      "id": "repeat",
+      "reason": "쉬운 어휘로 변경",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 42
+    },
+    {
+      "id": "future_share",
+      "reason": "중복된 의지 표현 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 43
+    },
+    {
+      "id": "deliver",
+      "reason": "중복된 의지 표현 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 44
+    },
+    {
+      "id": "notify",
+      "reason": "중복된 의지 표현 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 45
+    },
+    {
+      "id": "review_sequence",
+      "reason": "시간 순서 표현 축약",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 46
+    },
+    {
+      "id": "spelling_dwae",
+      "reason": "맞춤법 교정",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 47
+    },
+    {
+      "id": "spelling_future",
+      "reason": "맞춤법 교정",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 48
+    },
+    {
+      "id": "spelling_done",
+      "reason": "맞춤법 교정",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 49
+    },
+    {
+      "id": "spacing_su",
+      "reason": "의존 명사 띄어쓰기",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 50
+    },
+    {
+      "id": "spacing_after",
+      "reason": "시간 연결 표현 띄어쓰기",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 51
+    },
+    {
+      "id": "split_coordination",
+      "reason": "두 개의 완료 행위를 별도 문장으로 분리",
+      "structure": true,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/style_core.py",
+      "line": 52
+    },
+    {
+      "id": "experience",
+      "replacement": "실무 경험을 쌓았습니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 23
+    },
+    {
+      "id": "goal",
+      "replacement": "것이 목표입니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 24
+    },
+    {
+      "id": "direct_role",
+      "replacement": "역할을 맡고 싶습니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 25
+    },
+    {
+      "id": "cooperation",
+      "replacement": "협력해",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 26
+    },
+    {
+      "id": "review_result",
+      "replacement": "검토 결과를 바탕으로",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 27
+    },
+    {
+      "id": "experience_based",
+      "replacement": "경험을 바탕으로",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 28
+    },
+    {
+      "id": "planning_stage",
+      "replacement": "기획할 때",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 29
+    },
+    {
+      "id": "request_delivery",
+      "replacement": "요청 사항을 전달하겠습니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 30
+    },
+    {
+      "id": "sharing",
+      "replacement": "공유하려고 합니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 31
+    },
+    {
+      "id": "keep",
+      "replacement": "유지하는 일을 중요하게 여깁니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 32
+    },
+    {
+      "id": "reviewing",
+      "replacement": "검토했습니다",
+      "structure": false,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 33
+    },
+    {
+      "id": "review_frame",
+      "structure": true,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 54
+    },
+    {
+      "id": "nominal_frame",
+      "structure": true,
+      "genres": [
+        "resume",
+        "business",
+        "academic",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 59
+    },
+    {
+      "id": "time_fronting",
+      "structure": true,
+      "genres": [
+        "resume",
+        "business",
+        "general"
+      ],
+      "source": "clre/unified_editorial.py",
+      "line": 62
+    }
+  ],
+  "model_files": [
+    {
+      "file": "models/adaptive_42_v27/weights.pt",
+      "sha256": "7a474e28ba0d14f68a7a1fd806bc240e337274fd6a72117e7a9a28c36d8d593d",
+      "active_in_web": false
+    },
+    {
+      "file": "models/adaptive_73_v27/weights.pt",
+      "sha256": "94e627b4e4bcfbddb66f9f1b51cc76ddf7e16183f38b78570f63666995f849e1",
+      "active_in_web": false
+    },
+    {
+      "file": "models/attention_aug_73_v23/weights.pt",
+      "sha256": "055f3ac2fef950f1c05908edca05aab20a05d9e576258474b7838365abc406d4",
+      "active_in_web": false
+    },
+    {
+      "file": "models/attention_base_42_v23/weights.pt",
+      "sha256": "2a84c18bf64112aa81a067de603a246fb7f7d021a48f7ff1d65ef5142bf58e6d",
+      "active_in_web": false
+    },
+    {
+      "file": "models/attention_editor_v23/weights.pt",
+      "sha256": "964286e297bb883529c1f1595e5be924d8ac907ad24d8efe6d36b8f64fa197dd",
+      "active_in_web": false
+    },
+    {
+      "file": "models/baseline_42_v26/weights.pt",
+      "sha256": "aac9e8ff858fb4cce1009d6930067b27719583ef71bdd96800a2d74dbdbeec65",
+      "active_in_web": false
+    },
+    {
+      "file": "models/baseline_73_v26/weights.pt",
+      "sha256": "380f5900076cb1dc03b3d3ab2619cab1f2e521c19474c95c6f04173d9da47847",
+      "active_in_web": false
+    },
+    {
+      "file": "models/combined_73_v26/weights.pt",
+      "sha256": "b76853dca52e3bd17be1feaa731df9f72f60f0c0bb454b04f6cf3d80f8e4fa5d",
+      "active_in_web": false
+    },
+    {
+      "file": "models/constrained_editor_v26/weights.pt",
+      "sha256": "ae6ddb0b0850458a43bd1cd8ea1d69a5c7d19fc9b9935c5991e00c002959c8a9",
+      "active_in_web": false
+    },
+    {
+      "file": "models/control_42_v31/weights.pt",
+      "sha256": "d3c072d876551a19a6fc4fce9c3ab6eae2811376aa05130957dcccee87965257",
+      "active_in_web": false
+    },
+    {
+      "file": "models/control_73_v31/weights.pt",
+      "sha256": "4ecf31f5bdc597c7fb650dfeb8a24d7ea07c9aed4d7f2587f15772fa4524ac45",
+      "active_in_web": false
+    },
+    {
+      "file": "models/copy_42_v27/weights.pt",
+      "sha256": "7a3d6a37da0ba88b5a9402011dee7e3543cfd33fbc6c8de851b8857f70e2d8c5",
+      "active_in_web": false
+    },
+    {
+      "file": "models/coverage_42_v31/weights.pt",
+      "sha256": "bd019ab279e1f3bc2bfbc6255f0a2e32fa681785cbf68787f5881df6e4fbc560",
+      "active_in_web": false
+    },
+    {
+      "file": "models/coverage_73_v31/weights.pt",
+      "sha256": "6282e3c51c6cdf30a4b9e7e2ae79238707128f4e9281bc92b799ea6a367383fe",
+      "active_in_web": false
+    },
+    {
+      "file": "models/edit_router_v32/weights.pt",
+      "sha256": "3622029cb38f861550455e7ad809ef1ddfe48740727c92dcd578bca37351e644",
+      "active_in_web": false
+    },
+    {
+      "file": "models/editorial_rank_v50/weights.pt",
+      "sha256": "dd938711cb4c8851ee477a50b87d1a3d8cfefa55a8e5a6d44b5c3165bcdd3b09",
+      "active_in_web": true
+    },
+    {
+      "file": "models/extended_42_v28/weights.pt",
+      "sha256": "c317d3029ca795a520e9d123518a655916c8ff1ad5a0a1af0ad67d16f6985f57",
+      "active_in_web": false
+    },
+    {
+      "file": "models/extended_73_v28/weights.pt",
+      "sha256": "ea6ccc97ca9205ecee615b23ad16735acf24e4c883b2dd60d39fad981fad0115",
+      "active_in_web": false
+    },
+    {
+      "file": "models/gap_42_v29/weights.pt",
+      "sha256": "75eb0598cc8f16c2e2f9047b90439eb113b3e0641953e0059566d89cc5d38882",
+      "active_in_web": false
+    },
+    {
+      "file": "models/gap_73_v29/weights.pt",
+      "sha256": "00028d0421993e96a5991a22ca5789655d9e4cb72b05885b4b9226a271448196",
+      "active_in_web": false
+    },
+    {
+      "file": "models/grammar_42_v27/weights.pt",
+      "sha256": "912c383a63029f13a2175bd667602fbea01f9874c678fa38d378defaad64ead3",
+      "active_in_web": false
+    },
+    {
+      "file": "models/jamo_aug_42_v23/weights.pt",
+      "sha256": "aac9e8ff858fb4cce1009d6930067b27719583ef71bdd96800a2d74dbdbeec65",
+      "active_in_web": false
+    },
+    {
+      "file": "models/jamo_aug_73_v23/weights.pt",
+      "sha256": "380f5900076cb1dc03b3d3ab2619cab1f2e521c19474c95c6f04173d9da47847",
+      "active_in_web": false
+    },
+    {
+      "file": "models/jamo_base_42_v23/weights.pt",
+      "sha256": "d1215c03d24a12f667c48fdfc5f9cd463e505b04b3d28b6bb808c1c2efff8f94",
+      "active_in_web": false
+    },
+    {
+      "file": "models/morph_ablation_character_v22/weights.pt",
+      "sha256": "37a4346e59bbb415c6339f641adda70655d15df93c80c94be282dc7a6663d446",
+      "active_in_web": false
+    },
+    {
+      "file": "models/morph_ablation_jamo_v22/weights.pt",
+      "sha256": "f84edbb2bd209e482c0b6725707333d2c3d2c06e6f924902ba05cf33989a0caf",
+      "active_in_web": false
+    },
+    {
+      "file": "models/morph_editor_v22/weights.pt",
+      "sha256": "3b5830b16ad1d40e5204c204aa518762535dfda23c30c73961a6090c479b624e",
+      "active_in_web": false
+    },
+    {
+      "file": "models/neural_editor_v20/weights.pt",
+      "sha256": "090fde4ebf906b36d0e34f401190ff55d7bee223341646eabd5df9bfa8eec3f5",
+      "active_in_web": false
+    },
+    {
+      "file": "models/pointer_42_v30/weights.pt",
+      "sha256": "23276a43e34e486c5bc994dedb270feebee467541e67418e8187deb00bc3ec3f",
+      "active_in_web": false
+    },
+    {
+      "file": "models/pointer_73_v30/weights.pt",
+      "sha256": "007f83054822d4d4d1a209d446afc48e77f5c2b2fcde4e811a1d1f47ad5a0bea",
+      "active_in_web": false
+    },
+    {
+      "file": "models/semantic_features_42_v24/weights.pt",
+      "sha256": "547d6a1e6cd0ca3c974601e7edc7bc004ac97076148834ac3c75ac9f804fbbcf",
+      "active_in_web": false
+    },
+    {
+      "file": "models/semantic_pair_73_v24/weights.pt",
+      "sha256": "1ac1258716e08252857cd6214a0c58230d65263a72ad763fb568c3ea2d3eb6cf",
+      "active_in_web": false
+    },
+    {
+      "file": "models/semantic_pair_v24/weights.pt",
+      "sha256": "a581bd50aba331e64a1092a4b7987a96e9ca37d2fce31089bdd5ff3de60963ab",
+      "active_in_web": false
+    },
+    {
+      "file": "models/structural_42_v27/weights.pt",
+      "sha256": "57ffdd3fe8aa1a19d7ec66bf7a1e0b8eed64d5d0d0461b5977def9589e42ed57",
+      "active_in_web": false
+    },
+    {
+      "file": "models/style_generator_v50/weights.pt",
+      "sha256": "780871f22d84e73a451f6f2a346885f8dc8859e13c8318cf86b1e64a179d5e30",
+      "active_in_web": false
+    },
+    {
+      "file": "models/editorial_ranker.json",
+      "sha256": "6f70592fe00f3bee07da6bdbbb3cf0fbc4f878420c7a75c106037cd2e452861b",
+      "active_in_web": false
+    }
+  ]
+}

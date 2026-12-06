@@ -1,0 +1,50 @@
+{
+  "at": "2026-12-06T15:41:51.857825+09:00",
+  "base_url": "http://127.0.0.1:8000",
+  "server_pid_reported_by_coordinator": 26758,
+  "tests": [
+    {
+      "name": "real_generation_select_accept_copy",
+      "status": "passed",
+      "seconds": 1.43,
+      "rule_edits": 0,
+      "generator_edits": 1,
+      "output": "자료를 검토해 전달했습니다.",
+      "generation_status": "complete",
+      "model_sha256": "0a44cf8dda664d4fe6bf6ebb60afe95581bc5596341d978db1c28ca893312540",
+      "clipboard_matches_accepted_output": true
+    },
+    {
+      "name": "real_mixed_rules_generation_accept_copy",
+      "status": "passed",
+      "seconds": 0.859,
+      "rule_edits": 2,
+      "generator_edits": 1,
+      "output": "자료를 검토해 전달했습니다. 실무 경험을 쌓았습니다. 자료를 검토해 전달했습니다.",
+      "generation_status": "complete",
+      "model_sha256": "0a44cf8dda664d4fe6bf6ebb60afe95581bc5596341d978db1c28ca893312540",
+      "clipboard_matches_accepted_output": true
+    }
+  ],
+  "source_sha256": {
+    "web_starter/app.py": "da99f65df0251f4b44bcfa201b0de0feaedcc1dffecd3cf9c9c8ab2790f4cab1",
+    "web_starter/generation.py": "85d273fdf04215298374c116ff5237c5c81980a02839005070e5bae436f3aa96",
+    "web_starter/static/app.js": "4079c6f4da9ea33b4b8b9662d86a61a2bd3ebf0cf5184dce7ffc4359ff66ffe2"
+  },
+  "limitations": [
+    "Two targeted Chromium checks after final backend restart; prior 19-case report preserved.",
+    "Synthetic examples and browser functionality do not establish general editing quality."
+  ],
+  "browser": "158.0.8127.108",
+  "health": {
+    "status": "ok",
+    "engine_version": "5.0.0",
+    "service_version": "0.2.0",
+    "mode": "local_demo",
+    "document_storage": false,
+    "feedback_collection": false
+  },
+  "seconds": 3.074,
+  "passed": 2,
+  "failed": 0
+}
