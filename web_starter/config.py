@@ -17,6 +17,7 @@ class Deployment:
     hosted: bool = False
     allowed_hosts: frozenset = frozenset()
     allowed_origins: frozenset = frozenset()
+    accounts: bool = False
 
     @property
     def mode(self):
@@ -25,9 +26,12 @@ class Deployment:
 
 def load_deployment(environ=None):
     environ = os.environ if environ is None else environ
+    accounts = environ.get("HWT_ACCOUNTS", "off").strip().lower()
+    if accounts not in ("off", "firebase"):
+        raise ValueError("HWT_ACCOUNTS must be 'off' or 'firebase'")
     mode = environ.get("HWT_DEPLOYMENT", "local").strip().lower()
     if mode == "local":
-        return Deployment()
+        return Deployment(accounts=accounts == "firebase")
     if mode != "hosted":
         raise ValueError("HWT_DEPLOYMENT must be 'local' or 'hosted'")
     hosts = _split(environ.get("HWT_ALLOWED_HOSTS", ""))
@@ -37,4 +41,5 @@ def load_deployment(environ=None):
         raise ValueError("hosted mode requires HWT_ALLOWED_HOSTS and HWT_ALLOWED_ORIGINS")
     if any(not origin.startswith("https://") for origin in origins):
         raise ValueError("hosted origins must be https")
-    return Deployment(hosted=True, allowed_hosts=hosts, allowed_origins=origins)
+    return Deployment(hosted=True, allowed_hosts=hosts, allowed_origins=origins,
+                      accounts=accounts == "firebase")

@@ -40,6 +40,8 @@ REQUIRED_FILES = (
 # Only these service modules may be added without revisiting the package policy.
 OPTIONAL_FILES = (
     "web_starter/__init__.py", "web_starter/security.py", "web_starter/config.py",
+    # Firebase accounts (session/profile/plans only; mounted with HWT_ACCOUNTS=firebase).
+    "web_starter/accounts.py", "web_starter/static/auth.js",
 )
 
 

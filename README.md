@@ -16,7 +16,7 @@ python3.11 -m venv .venv
 
 ## 온라인 배포 (Firebase Hosting + Cloud Run)
 
-화면은 Firebase Hosting(`factaiwrite`)이 제공하고, `/api/**`는 Cloud Run 서비스 `hwt-api`(`asia-northeast3`)로 전달됩니다. Cloud Run은 `HWT_DEPLOYMENT=hosted`로 실행되며, 허용한 Host와 `https://factaiwrite.web.app`·`https://factaiwrite.firebaseapp.com` Origin의 POST만 받습니다. 원문 저장·피드백 수집·회원 기능은 온라인에서도 꺼져 있습니다.
+화면은 Firebase Hosting(`factaiwrite`)이 제공하고, `/api/**`는 Cloud Run 서비스 `hwt-api`(`asia-northeast3`)로 전달됩니다. Cloud Run은 `HWT_DEPLOYMENT=hosted`로 실행되며, 허용한 Host와 `https://factaiwrite.web.app`·`https://factaiwrite.firebaseapp.com` Origin의 POST만 받습니다. 원문 저장·피드백 수집은 온라인에서도 꺼져 있습니다. 온라인에서는 `HWT_ACCOUNTS=firebase`로 **Firebase Auth 로그인(이메일/비밀번호, Google)**과 Firestore `users`·`plans`가 동작합니다. 문서 이력·사용량·결제는 아직 탭 메모리 체험입니다. 요금제 데이터는 `scripts/seed_plans.py`, 보안 규칙은 `firebase deploy --only firestore`로 반영합니다.
 
 ```sh
 CLOUDSDK_PYTHON=python3.11 ./deploy/cloudrun/deploy.sh   # API: 해시 검증한 런타임 번들만 빌드

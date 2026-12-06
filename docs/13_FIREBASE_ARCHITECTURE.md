@@ -1,6 +1,19 @@
 # Firebase 배포 형태와 데이터 모델 (초안)
 
-작성일: 2026-12-06 (Asia/Seoul). 상태: **배포 형태 1절은 2026-12-06 구현·배포 완료(Hosting + Cloud Run `hwt-api`). 2절 이후 Auth·Firestore는 미구현.** 결정 사항은 Firebase 사용이다. 이 문서는 [운영·회원·구독 설계](06_SERVICE_OPERATIONS.md)와 [프론트 확장의 후속 백엔드 계약](12_FRONTEND_EXPANSION.md#후속-백엔드-연동-계약--제안-이번-단계-미구현)을 Firebase 기준으로 구체화한다. 기존 `/api/health`, `/api/review`, `/api/accept` 계약과 동결 엔진 5.0.0은 바꾸지 않는다.
+작성일: 2026-12-06 (Asia/Seoul). 상태 (2026-12-06):
+- **구현·배포:** 1절 배포 형태. Firebase Auth 로그인(이메일/비밀번호, Google), `users/{uid}` 생성·로그인 기록, `plans` 카탈로그(예시 가격), Firestore 보안 규칙과 인덱스.
+- **미구현:** 사용량 쿼터(`usage`, `usageReservations`, `entitlements`), 문서 서버 저장(`documents`), 구독·결제, 동의 기록, 관리자 API. 문서 이력·사용량·결제 화면은 아직 탭 메모리 체험이다.
+
+### 구현된 계정 API (`HWT_ACCOUNTS=firebase`일 때만 마운트)
+
+| 경로 | 인증 | 동작 |
+|---|---|---|
+| `POST /api/session` `{display_name?}` | Bearer ID 토큰 | 토큰 검증(폐기 여부 포함) → `users/{uid}` 없으면 생성, 있으면 `lastLoginAt` 갱신. 이름이 비어 있을 때만 `display_name`으로 채움. 역할은 custom claims(`member`/`admin` 외 값은 `member`). `status != active`면 403 |
+| `POST /api/account/profile` `{display_name}` | Bearer | 1~40자 이름 변경 (Firestore + Auth 프로필) |
+| `POST /api/auth/logout` `{}` | Bearer | refresh token 폐기 (모든 기기 로그아웃) |
+| `GET /api/plans` | 없음 | `active` 플랜을 `sortOrder` 순으로. 60초 캐시 |
+
+로컬 기본 실행(`HWT_ACCOUNTS` 미설정)에는 이 경로가 없고 `/api/health`의 `accounts`는 `off`다. 브라우저는 `/api/health`가 `accounts: "firebase"`일 때만 Hosting 예약 경로(`/__/firebase/12.6.0/`)에서 SDK를 불러온다. 로그인 상태는 Firebase 기본 설정대로 브라우저(IndexedDB)에 유지된다. 요금제는 `scripts/seed_plans.py`로 넣으며 모두 `example: true`다. 결정 사항은 Firebase 사용이다. 이 문서는 [운영·회원·구독 설계](06_SERVICE_OPERATIONS.md)와 [프론트 확장의 후속 백엔드 계약](12_FRONTEND_EXPANSION.md#후속-백엔드-연동-계약--제안-이번-단계-미구현)을 Firebase 기준으로 구체화한다. 기존 `/api/health`, `/api/review`, `/api/accept` 계약과 동결 엔진 5.0.0은 바꾸지 않는다.
 
 ## 1. 배포 형태
 

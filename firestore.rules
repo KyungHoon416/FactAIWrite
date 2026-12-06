@@ -1,0 +1,50 @@
+rules_version = '2';
+// Clients read only their own data and public plans. Every write except the
+// display name goes through the Cloud Run API (Admin SDK bypasses these rules,
+// so the server enforces ownership itself). See docs/13_FIREBASE_ARCHITECTURE.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /plans/{planCode} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if isSelf(uid);
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.trim().size() > 0
+        && request.resource.data.displayName.size() <= 40
+        && request.resource.data.updatedAt == request.time;
+      allow create, delete: if false;
+
+      match /documents/{docId} {
+        allow read: if isSelf(uid);
+        allow write: if false;
+      }
+      match /usage/{period} {
+        allow read: if isSelf(uid);
+        allow write: if false;
+      }
+    }
+
+    match /entitlements/{uid} {
+      allow read: if isSelf(uid);
+      allow write: if false;
+    }
+    match /subscriptions/{uid} {
+      allow read: if isSelf(uid);
+      allow write: if false;
+    }
+
+    // usageReservations, billingEvents, consentEvents, adminAuditLogs and
+    // anything not listed above: server only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -16,6 +16,7 @@
   const titles = {editor: '문서 편집실', login: '로그인 화면 체험', signup: '회원가입 화면 체험',
     pricing: '플랜 둘러보기', billing: '플랜 관리', usage: '사용량', history: '문서 이력',
     account: '내 체험 계정'};
+  const realTitles = {login: '로그인', signup: '회원가입', account: '내 계정'};
   const state = {account:null, plan:'free', cycle:'monthly', cancelled:false, pricingCycle:'monthly',
     documents:[], requests:[], reviewCount:0, characters:0, suggestions:0, startedAt:Date.now(),
     query:'', genre:'all', sort:'recent'};
@@ -137,9 +138,10 @@
   function updateHeader() {
     const account = document.getElementById('account-link');
     if (account) {
-      account.textContent = state.account ? '내 체험 계정' : '로그인 체험';
+      const real = realAuth();
+      account.textContent = state.account ? (real ? '내 계정' : '내 체험 계정') : (real ? '로그인' : '로그인 체험');
       account.href = state.account ? '#account' : '#login';
-      account.setAttribute('aria-label', state.account ? '내 체험 계정' : '로그인 화면 체험');
+      account.setAttribute('aria-label', account.textContent);
       if (['account','login','signup'].includes(routeName)) account.setAttribute('aria-current','page');
       else account.removeAttribute('aria-current');
     }
@@ -259,6 +261,171 @@
       button('입력 없이 체험 시작', () => startDemo(), 'secondary portal-full', {id:'start-demo'}),
       link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout,story,panel); portal.append(layout);
+  }
+
+  const realAuth = () => !!window.HWTAuth?.available;
+  const realProfile = () => realAuth() ? window.HWTAuth.profile : null;
+  function adoptRealProfile() {
+    const profile = realProfile();
+    if (profile) {
+      const email = profile.email || '';
+      if (state.account && state.account.real && state.account.uid !== profile.uid) resetWorkspace();
+      state.account = {email, name: profile.display_name || email.split('@')[0] || '회원',
+        startedAt: state.account?.uid === profile.uid ? state.account.startedAt : Date.now(), real: true, uid: profile.uid};
+    } else if (state.account?.real) {
+      resetWorkspace();
+    }
+  }
+  function busyForm(form, busy) {
+    form.querySelectorAll('button, input').forEach(element => { element.disabled = busy; });
+    form.setAttribute('aria-busy', String(busy));
+  }
+  function renderRealAuth(signup) {
+    if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
+    if (realProfile()) { navigate('account'); return; }
+    const layout = node('div', null, 'portal-auth-layout');
+    const story = add(node('aside', null, 'portal-auth-story'),
+      node('p', 'YOUR WORDS, YOUR SPACE', 'eyebrow'),
+      node('h2', '좋은 문장은,\n다시 쓰는 순간부터.'),
+      node('p', '편집한 문서를 살펴보고,\n당신에게 맞는 작업 흐름을 찾아보세요.'),
+      add(node('ol', null, 'portal-auth-points'),
+        node('li', '원문을 지키는 선택형 편집'),
+        node('li', '직접 저장한 문서만 이력에'),
+        node('li', '사용량과 플랜을 한눈에')),
+      node('small', '로그인 정보는 Firebase Authentication이 처리합니다. 문서 원문은 계정에 저장하지 않습니다.'));
+    const panel = card();
+    add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
+      node('h1', signup ? '나만의 작업 공간을\n만들어 보세요.' : '다시 만나 반가워요.', 'portal-title',
+        {id:'portal-heading', tabindex:'-1'}));
+    const tabs = add(node('div', null, 'portal-auth-tabs'), link('로그인','login'), link('회원가입','signup'));
+    tabs.children[signup ? 1 : 0].setAttribute('aria-current','page'); panel.append(tabs);
+    const form = node('form', null, 'portal-form'); form.noValidate = true;
+    const fields = {};
+    if (signup) {
+      fields.name = inputField('이름', 'auth-name', {placeholder:'화면에 표시할 이름', maxLength:40,
+        attributes:{autocomplete:'name'}});
+      form.append(fields.name.wrap);
+    }
+    fields.email = inputField('이메일', 'auth-email', {type:'email', maxLength:120,
+      attributes:{autocomplete:'email'}});
+    fields.password = inputField('비밀번호', 'auth-password', {type:'password', maxLength:128,
+      placeholder: signup ? '8자 이상' : '', attributes:{autocomplete: signup ? 'new-password' : 'current-password'}});
+    add(form, fields.email.wrap, fields.password.wrap);
+    if (signup) {
+      fields.confirm = inputField('비밀번호 확인', 'auth-confirm-password', {type:'password', maxLength:128,
+        attributes:{autocomplete:'new-password'}});
+      form.append(fields.confirm.wrap);
+    }
+    const error = node('p', window.HWTAuth.error || '', 'portal-form-error', {id:'auth-error', role:'alert'});
+    const submit = node('button', signup ? '회원가입' : '로그인', 'portal-full', {type:'submit', id:'auth-submit'});
+    add(form, error, submit);
+    const fail = (field, message) => {
+      error.textContent = message;
+      if (field) { field.input.setAttribute('aria-invalid','true'); field.input.setAttribute('aria-describedby','auth-error'); field.input.focus(); }
+    };
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); error.textContent = '';
+      Object.values(fields).forEach(field => field.input.removeAttribute('aria-invalid'));
+      const email = fields.email.input.value.trim();
+      const password = fields.password.input.value;
+      const name = signup ? fields.name.input.value.trim() : '';
+      if (signup && !name) return fail(fields.name, '이름을 입력해 주세요.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(fields.email, '이메일 형식을 확인해 주세요.');
+      if (!password) return fail(fields.password, '비밀번호를 입력해 주세요.');
+      if (signup && Array.from(password).length < 8) return fail(fields.password, '비밀번호를 8자 이상 입력해 주세요.');
+      if (signup && password !== fields.confirm.input.value) return fail(fields.confirm, '입력한 두 비밀번호가 다릅니다.');
+      busyForm(form, true);
+      try {
+        if (signup) await window.HWTAuth.signUp(name, email, password);
+        else await window.HWTAuth.signIn(email, password);
+        notify(signup ? '가입했습니다. 이메일로 보낸 인증 링크를 확인해 주세요.' : '로그인했습니다.');
+      } catch (failure) {
+        busyForm(form, false); fail(null, failure.message);
+      } finally {
+        fields.password.input.value = ''; if (fields.confirm) fields.confirm.input.value = '';
+      }
+    });
+    const google = button('Google로 계속', async () => {
+      google.disabled = true;
+      try { await window.HWTAuth.signInWithGoogle(); notify('로그인했습니다.'); }
+      catch (failure) { error.textContent = failure.message; google.disabled = false; }
+    }, 'secondary portal-full', {id:'auth-google'});
+    add(panel, form, node('p', '또는', 'portal-divider-copy'), google);
+    if (!signup) {
+      panel.append(button('비밀번호 재설정 메일 받기', async () => {
+        const email = fields.email.input.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(fields.email, '재설정 메일을 받을 이메일을 입력해 주세요.');
+        try { await window.HWTAuth.resetPassword(email); notify('가입된 이메일이라면 재설정 메일이 발송됩니다.'); }
+        catch (failure) { fail(null, failure.message); }
+      }, 'portal-link-button', {id:'auth-reset'}));
+    }
+    panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
+    add(layout, story, panel); portal.append(layout);
+  }
+  function renderRealAccount() {
+    const profile = realProfile();
+    if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
+    if (!profile) { navigate('login'); return; }
+    portal.append(heading('YOUR WORKSPACE','내 계정.', '로그인한 계정의 프로필과 이용 상태입니다.'));
+    if (!profile.email_verified && profile.sign_in_provider === 'password') {
+      const verify = add(node('div', null, 'portal-notice', {id:'verify-notice'}), node('span', '이메일 인증', 'portal-pill'),
+        node('p', '이메일 인증이 아직 완료되지 않았습니다. 받은 편지함의 인증 링크를 눌러 주세요.'));
+      add(verify, actions(
+        button('인증 메일 다시 받기', async () => {
+          try { await window.HWTAuth.resendVerification(); notify('인증 메일을 다시 보냈습니다.'); }
+          catch (failure) { notify(failure.message, true); }
+        }, 'secondary', {id:'resend-verification'}),
+        button('인증 완료 확인', async () => {
+          try { await window.HWTAuth.refresh(); }
+          catch (failure) { notify(failure.message, true); }
+        }, 'secondary', {id:'refresh-verification'})));
+      portal.append(verify);
+    }
+    const grid = node('div', null, 'portal-two-columns'), info = card('프로필'), workspace = card('작업 공간');
+    const name = profile.display_name || state.account?.name || '회원';
+    add(info, add(node('div', null, 'portal-profile'), node('span', Array.from(name)[0] || 'H', 'portal-avatar', {'aria-hidden':'true'}),
+      add(node('div'), node('h2', name, '', {id:'account-name'}), node('p', profile.email || '', 'portal-muted', {id:'account-email'}))),
+      add(node('dl', null, 'portal-summary'),
+        node('dt','로그인 방식'), node('dd', profile.sign_in_provider === 'google.com' ? 'Google' : '이메일'),
+        node('dt','이메일 인증'), node('dd', profile.email_verified ? '완료' : '대기'),
+        node('dt','권한'), node('dd', profile.role === 'admin' ? '관리자' : '회원')),
+      actions(button('이름 변경', () => {
+        openModal('표시 이름 변경', '화면에 보이는 이름을 바꿉니다.', (body, dialog) => {
+          const field = inputField('이름', 'rename-account', {value:name, maxLength:40});
+          const form = add(node('form', null, 'portal-form'), field.wrap);
+          const error = node('p', '', 'portal-form-error', {role:'alert'});
+          add(form, error, node('button', '저장', '', {type:'submit'}));
+          form.addEventListener('submit', async event => {
+            event.preventDefault();
+            const value = field.input.value.trim();
+            if (!value) { error.textContent = '이름을 입력해 주세요.'; return; }
+            busyForm(form, true);
+            try { await window.HWTAuth.updateName(value); dialog.close(); notify('이름을 변경했습니다.'); }
+            catch (failure) { busyForm(form, false); error.textContent = failure.message; }
+          });
+          body.append(form);
+        });
+      }, 'secondary', {id:'rename-account-open'})));
+    add(workspace, add(node('dl', null, 'portal-summary'),
+      node('dt','현재 플랜'), node('dd', (plans[profile.plan_code] || plans.free).name),
+      node('dt','이 탭에 저장한 문서'), node('dd', state.documents.length + ' / 20개'),
+      node('dt','이 탭에서 성공한 분석'), node('dd', state.reviewCount + '회')),
+      node('p', '문서 이력·사용량·결제는 아직 이 탭의 체험 화면입니다. 서버 저장은 다음 단계에서 연결합니다.', 'portal-muted'),
+      actions(link('플랜 보기','pricing'), link('문서 이력','history'), link('사용량 보기','usage')));
+    add(grid, info, workspace); portal.append(grid);
+    add(portal, add(card('로그아웃'),
+      node('p', '로그아웃하면 이 탭에 보관한 문서와 사용량, 편집기 입력이 지워집니다.', 'portal-muted'),
+      actions(
+        button('로그아웃', () => confirmAction('로그아웃할까요?', '이 탭의 문서·사용량·편집기 입력을 지웁니다. 필요한 문서는 먼저 TXT로 내려받으세요.',
+          '로그아웃', 'confirm-real-logout', async () => {
+            try { await window.HWTAuth.signOut(false); navigate('editor'); notify('로그아웃했습니다.'); }
+            catch (failure) { notify(failure.message, true); }
+          }, true), 'portal-danger-quiet', {id:'logout-session'}),
+        button('모든 기기에서 로그아웃', () => confirmAction('모든 기기에서 로그아웃할까요?', '다른 기기의 로그인도 1시간 안에 만료됩니다.',
+          '모두 로그아웃', 'confirm-real-logout-all', async () => {
+            try { await window.HWTAuth.signOut(true); navigate('editor'); notify('모든 기기에서 로그아웃했습니다.'); }
+            catch (failure) { notify(failure.message, true); }
+          }, true), 'portal-danger-quiet', {id:'logout-everywhere'}))));
   }
 
   function renderPricing() {
@@ -514,8 +681,8 @@
       button('체험 종료·초기화',logout,'portal-danger-quiet',{id:'logout-session'})));
   }
 
-  const renderers={login:()=>renderAuth(false),signup:()=>renderAuth(true),pricing:renderPricing,billing:renderBilling,
-    usage:renderUsage,history:renderHistory,account:renderAccount};
+  const renderers={login:()=>realAuth()?renderRealAuth(false):renderAuth(false),signup:()=>realAuth()?renderRealAuth(true):renderAuth(true),pricing:renderPricing,billing:renderBilling,
+    usage:renderUsage,history:renderHistory,account:()=>realAuth()?renderRealAccount():renderAccount()};
   function renderRoute(focus = true) {
     let hash=location.hash.slice(1).split('?')[0];
     if(hash==='admin'){
@@ -525,7 +692,7 @@
     routeName=Object.hasOwn(titles,hash)?hash:'editor';
     if(activeDialog){activeDialog.dataset.replacing='true';activeDialog.close();activeDialog.remove();activeDialog=null;}
     editor.hidden=routeName!=='editor';portal.hidden=routeName==='editor';
-    portal.replaceChildren();updateHeader();document.title=titles[routeName]+' · FactAIwrite';
+    portal.replaceChildren();updateHeader();document.title=(realAuth()&&realTitles[routeName]||titles[routeName])+' · FactAIwrite';
     if(routeName!=='editor')renderers[routeName]();
     if(!focus)return;
     requestAnimationFrame(()=>{
@@ -551,5 +718,9 @@
   }
   window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate});
   window.addEventListener('hashchange',()=>renderRoute(true));
+  window.HWTAuth?.onChange(()=>{
+    adoptRealProfile();updateHeader();
+    if(['login','signup','account'].includes(routeName))renderRoute(false);
+  });
   renderRoute(false);
 })();

@@ -144,9 +144,10 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     engine_version: str
     service_version: str
-    mode: Literal["local_demo"]
+    mode: Literal["local_demo", "hosted_demo"]
     document_storage: Literal[False]
     feedback_collection: Literal[False]
+    accounts: Literal["off", "firebase"]
 
 
 ERROR_DESCRIPTIONS = {
@@ -263,7 +264,7 @@ class EngineRunner:
             raise HTTPException(503, "편집 엔진을 사용할 수 없습니다.") from None
 
 
-def create_app(limits=None, deployment=None):
+def create_app(limits=None, deployment=None, account_router=None):
     limits = limits or Limits()
     deployment = deployment or load_deployment()
     application = FastAPI(title="HWT local editor", version=SERVICE_VERSION,
@@ -285,7 +286,8 @@ def create_app(limits=None, deployment=None):
     def health():
         # Process liveness only. A real review additionally verifies model loading.
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
-                "mode": deployment.mode, "document_storage": False, "feedback_collection": False}
+                "mode": deployment.mode, "document_storage": False, "feedback_collection": False,
+                "accounts": "firebase" if deployment.accounts else "off"}
 
     @application.post("/api/review", summary="실제 엔진 편집 제안 검토",
                       responses={200: {"model": ReviewResponse}, **POST_ERRORS})
@@ -297,6 +299,11 @@ def create_app(limits=None, deployment=None):
     async def do_accept(req: Accept):
         return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
                                 req.allow_structure, req.required, False, False, req.generation_mode)
+
+    if deployment.accounts:
+        # Imported lazily: local mode needs neither firebase-admin nor credentials.
+        from web_starter.accounts import build_router
+        application.include_router(account_router or build_router())
 
     application.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="ui")
     application.openapi()["x-hwt-local-limits"] = asdict(limits)

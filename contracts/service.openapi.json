@@ -688,7 +688,10 @@
           },
           "mode": {
             "type": "string",
-            "const": "local_demo",
+            "enum": [
+              "local_demo",
+              "hosted_demo"
+            ],
             "title": "Mode"
           },
           "document_storage": {
@@ -700,6 +703,14 @@
             "type": "boolean",
             "const": false,
             "title": "Feedback Collection"
+          },
+          "accounts": {
+            "type": "string",
+            "enum": [
+              "off",
+              "firebase"
+            ],
+            "title": "Accounts"
           }
         },
         "type": "object",
@@ -709,7 +720,8 @@
           "service_version",
           "mode",
           "document_storage",
-          "feedback_collection"
+          "feedback_collection",
+          "accounts"
         ],
         "title": "HealthResponse"
       },
