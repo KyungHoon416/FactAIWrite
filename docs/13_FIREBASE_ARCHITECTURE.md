@@ -12,6 +12,15 @@
 | `POST /api/account/profile` `{display_name}` | Bearer | 1~40자 이름 변경 (Firestore + Auth 프로필) |
 | `POST /api/auth/logout` `{}` | Bearer | refresh token 폐기 (모든 기기 로그아웃) |
 | `GET /api/plans` | 없음 | `active` 플랜을 `sortOrder` 순으로. 60초 캐시 |
+| `POST /api/account/password-changed` `{}` | Bearer | 회원이 비밀번호를 바꾼 뒤 `mustChangePassword` 해제 |
+| `GET /api/admin/accounts?q=` | Bearer + `role=admin` claim | 아이디 접두어 검색(비우면 최근 가입 20명). 비밀번호·내부 이메일 미포함 |
+| `POST /api/admin/accounts/{uid}/password-reset` `{reason}` | Bearer + `role=admin` claim | 12자 임시 비밀번호 생성·적용 → 대상의 refresh token 폐기 → `mustChangePassword=true` → `adminAuditLogs`에 `{actorUid, targetUid, action, reason, at}` 기록(비밀번호 제외). 임시 비밀번호는 응답으로 한 번만 반환. 본인 대상은 400 |
+
+### 관리자 비밀번호 재설정
+
+- 관리자 화면: **https://factaiwrite-admin.web.app** (`admin_starter/static`, `firebase.admin.json`). 같은 `hwt-api`를 `/api/**`로 연결한다. 관리자 로그인은 탭을 닫으면 끝난다(session persistence).
+- 관리자 권한은 Auth custom claim `role=admin`으로만 부여한다: `CLOUDSDK_PYTHON=python3.11 .venv/bin/python scripts/set_role.py --project factaiwrite --id <아이디> --role admin`(해제는 `--role member`). 부여 후 다시 로그인해야 적용된다. 화면에서 권한을 숨기는 것은 편의일 뿐이고, 모든 관리자 API가 서버에서 claim을 확인한다.
+- 회원은 임시 비밀번호로 로그인하면 내 계정 화면으로 이동해 변경 안내를 받는다. 비밀번호 변경은 현재(임시) 비밀번호로 재인증한 뒤 진행한다.
 
 로컬 기본 실행(`HWT_ACCOUNTS` 미설정)에는 이 경로가 없고 `/api/health`의 `accounts`는 `off`다. 브라우저는 `/api/health`가 `accounts: "firebase"`일 때만 Hosting 예약 경로(`/__/firebase/12.6.0/`)에서 SDK를 불러온다. 로그인 상태는 Firebase 기본 설정대로 브라우저(IndexedDB)에 유지된다. 아이디 계정은 이메일이 없어 비밀번호 재설정 메일을 보낼 수 없다. 재설정은 관리자 기능(미구현)으로 처리한다. Google 로그인 코드는 `auth.js`에 남아 있지만 화면에서는 숨겼다. `/api/session` 응답의 `username`이 아이디이며, 내부 이메일은 응답에 포함하지 않는다. 요금제는 `scripts/seed_plans.py`로 넣으며 모두 `example: true`다. 결정 사항은 Firebase 사용이다. 이 문서는 [운영·회원·구독 설계](06_SERVICE_OPERATIONS.md)와 [프론트 확장의 후속 백엔드 계약](12_FRONTEND_EXPANSION.md#후속-백엔드-연동-계약--제안-이번-단계-미구현)을 Firebase 기준으로 구체화한다. 기존 `/api/health`, `/api/review`, `/api/accept` 계약과 동결 엔진 5.0.0은 바꾸지 않는다.
 

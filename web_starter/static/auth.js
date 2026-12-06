@@ -28,6 +28,7 @@
     'auth/cancelled-popup-request': '로그인 창이 닫혔습니다.',
     'auth/popup-blocked': '브라우저가 로그인 창을 막았습니다. 팝업을 허용해 주세요.',
     'auth/operation-not-allowed': '이 로그인 방식은 아직 사용할 수 없습니다.',
+    'auth/requires-recent-login': '보안을 위해 다시 로그인한 뒤 변경해 주세요.',
     'auth/configuration-not-found': '로그인 기능을 준비 중입니다. 잠시 후 다시 시도해 주세요.',
     'auth/user-disabled': '이용이 제한된 계정입니다.',
     'auth/account-exists-with-different-credential': '같은 이메일로 다른 방식으로 가입한 계정이 있습니다.',
@@ -133,6 +134,15 @@
     updateName: name => guarded(async () => {
       profile = await api('/api/account/profile', {display_name: name});
       await auth.currentUser.updateProfile({displayName: name});
+      emit();
+    }),
+    changePassword: (current, next) => guarded(async () => {
+      const user = auth.currentUser;
+      if (!user) throw {detail: '로그인이 필요합니다.'};
+      const credential = window.firebase.auth.EmailAuthProvider.credential(user.email, current);
+      await user.reauthenticateWithCredential(credential);
+      await user.updatePassword(next);
+      profile = await api('/api/account/password-changed', {});
       emit();
     }),
     signOut: everywhere => guarded(async () => {

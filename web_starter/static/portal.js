@@ -356,6 +356,11 @@
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
     if (!profile) { navigate('login'); return; }
     portal.append(heading('YOUR WORKSPACE','내 계정.', '로그인한 계정의 프로필과 이용 상태입니다.'));
+    if (profile.must_change_password) {
+      portal.append(add(node('div', null, 'portal-notice', {id:'must-change-notice', role:'alert'}),
+        node('span', '비밀번호 변경 필요', 'portal-pill'),
+        node('p', '관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.')));
+    }
     const grid = node('div', null, 'portal-two-columns'), info = card('프로필'), workspace = card('작업 공간');
     const name = profile.display_name || state.account?.name || '회원';
     add(info, add(node('div', null, 'portal-profile'), node('span', Array.from(name)[0] || 'H', 'portal-avatar', {'aria-hidden':'true'}),
@@ -387,6 +392,36 @@
       node('p', '문서 이력·사용량·결제는 아직 이 탭의 체험 화면입니다. 서버 저장은 다음 단계에서 연결합니다.', 'portal-muted'),
       actions(link('플랜 보기','pricing'), link('문서 이력','history'), link('사용량 보기','usage')));
     add(grid, info, workspace); portal.append(grid);
+    if (profile.username) {
+      const box = card('비밀번호 변경');
+      const form = node('form', null, 'portal-form', {id:'change-password-form'}); form.noValidate = true;
+      const current = inputField(profile.must_change_password ? '임시 비밀번호' : '현재 비밀번호', 'current-password',
+        {type:'password', maxLength:128, attributes:{autocomplete:'current-password'}});
+      const next = inputField('새 비밀번호', 'new-password', {type:'password', maxLength:128, placeholder:'8자 이상',
+        attributes:{autocomplete:'new-password'}});
+      const again = inputField('새 비밀번호 확인', 'new-password-confirm', {type:'password', maxLength:128,
+        attributes:{autocomplete:'new-password'}});
+      const error = node('p', '', 'portal-form-error', {id:'change-password-error', role:'alert'});
+      add(form, current.wrap, next.wrap, again.wrap, error, node('button', '비밀번호 변경', '', {type:'submit', id:'change-password-submit'}));
+      form.addEventListener('submit', async event => {
+        event.preventDefault(); error.textContent = '';
+        const fail = (field, message) => { error.textContent = message; field?.input.focus(); };
+        if (!current.input.value) return fail(current, '현재 비밀번호를 입력해 주세요.');
+        if (Array.from(next.input.value).length < 8) return fail(next, '새 비밀번호를 8자 이상 입력해 주세요.');
+        if (next.input.value !== again.input.value) return fail(again, '입력한 두 새 비밀번호가 다릅니다.');
+        if (next.input.value === current.input.value) return fail(next, '현재와 다른 비밀번호를 입력해 주세요.');
+        busyForm(form, true);
+        try {
+          await window.HWTAuth.changePassword(current.input.value, next.input.value);
+          notify('비밀번호를 변경했습니다.');
+        } catch (failure) {
+          busyForm(form, false); fail(null, failure.message);
+        } finally {
+          current.input.value = ''; next.input.value = ''; again.input.value = '';
+        }
+      });
+      add(box, form); portal.append(box);
+    }
     add(portal, add(card('로그아웃'),
       node('p', '로그아웃하면 이 탭에 보관한 문서와 사용량, 편집기 입력이 지워집니다.', 'portal-muted'),
       actions(
@@ -694,6 +729,7 @@
   window.addEventListener('hashchange',()=>renderRoute(true));
   window.HWTAuth?.onChange(()=>{
     adoptRealProfile();updateHeader();
+    if(realProfile()?.must_change_password&&['login','signup'].includes(routeName)){navigate('account');return;}
     if(['login','signup','account'].includes(routeName))renderRoute(false);
   });
   renderRoute(false);

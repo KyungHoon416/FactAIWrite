@@ -7,11 +7,13 @@ or Firestore fields. No document text is stored here.
 """
 from __future__ import annotations
 
+import re
+import secrets
 import threading
 import time
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 
 DISPLAY_NAME_MAX = 40
@@ -19,6 +21,22 @@ DISPLAY_NAME_MAX = 40
 ID_DOMAIN = "id.factaiwrite.web.app"
 
 ROLES = ("member", "admin")
+TEMP_PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+UID_PATTERN = r"^[A-Za-z0-9]{1,128}$"
+SEARCH_PATTERN = re.compile(r"^[a-z0-9_]{0,20}$")
+
+
+def temporary_password(length=12):
+    """Readable one-time password with at least one lowercase, uppercase and digit."""
+    while True:
+        value = "".join(secrets.choice(TEMP_PASSWORD_ALPHABET) for _ in range(length))
+        if (any(c.islower() for c in value) and any(c.isupper() for c in value)
+                and any(c.isdigit() for c in value)):
+            return value
+
+
+class NotFound(Exception):
+    pass
 PLAN_CACHE_SECONDS = 60
 
 
@@ -96,6 +114,40 @@ class FirebaseBackend:
     def plans(self):
         return [{"code": doc.id, **(doc.to_dict() or {})} for doc in self._db.collection("plans").stream()]
 
+    def password_changed(self, uid):
+        ref = self._db.collection("users").document(uid)
+        ref.update({"mustChangePassword": False, "updatedAt": self._server_time})
+        return ref.get().to_dict() or {}
+
+    def search_users(self, prefix, limit):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        users = self._db.collection("users")
+        if prefix:
+            query = (users.where(filter=FieldFilter("username", ">=", prefix))
+                     .where(filter=FieldFilter("username", "<", prefix + "\uf8ff"))
+                     .order_by("username"))
+        else:
+            from google.cloud import firestore
+            query = users.order_by("createdAt", direction=firestore.Query.DESCENDING)
+        return [{"uid": doc.id, **(doc.to_dict() or {})} for doc in query.limit(limit).stream()]
+
+    def reset_password(self, actor_uid, target_uid, password, reason):
+        ref = self._db.collection("users").document(target_uid)
+        snapshot = ref.get()
+        if not snapshot.exists:
+            raise NotFound
+        self._auth.update_user(target_uid, password=password)
+        self._auth.revoke_refresh_tokens(target_uid)
+        now = self._server_time
+        batch = self._db.batch()
+        batch.update(ref, {"mustChangePassword": True, "passwordResetAt": now, "updatedAt": now})
+        # The password itself is never written anywhere.
+        batch.set(self._db.collection("adminAuditLogs").document(), {
+            "actorUid": actor_uid, "targetUid": target_uid, "action": "password_reset",
+            "reason": reason, "at": now})
+        batch.commit()
+        return snapshot.to_dict() or {}
+
 
 class SessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -127,6 +179,31 @@ class EmptyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class ResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    reason: StrictStr = Field(min_length=1, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def not_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("blank")
+        return value
+
+
+def _timestamp(value):
+    return value.isoformat() if hasattr(value, "isoformat") else None
+
+
+def _admin_row(data):
+    return {"uid": data["uid"], "username": data.get("username"), "display_name": data.get("displayName") or "",
+            "status": data.get("status") or "active", "role": data.get("roleMirror") or "member",
+            "plan_code": data.get("planCode") or "free",
+            "must_change_password": bool(data.get("mustChangePassword")),
+            "created_at": _timestamp(data.get("createdAt")), "last_login_at": _timestamp(data.get("lastLoginAt"))}
+
+
 def _profile(claims, data, created=False):
     role = claims.get("role") if claims.get("role") in ROLES else "member"
     username, real_email = split_identity(claims.get("email"))
@@ -142,6 +219,7 @@ def _profile(claims, data, created=False):
         "status": data.get("status") or "active",
         "created": created,
         "sign_in_provider": (claims.get("firebase") or {}).get("sign_in_provider"),
+        "must_change_password": bool(data.get("mustChangePassword")),
     }
 
 
@@ -205,6 +283,51 @@ def build_router(backend_factory=FirebaseBackend):
         except Exception:
             raise HTTPException(503, "계정 서비스를 사용할 수 없습니다.") from None
         return {"signed_out": True}
+
+    @router.post("/api/account/password-changed", summary="임시 비밀번호 변경 완료 표시")
+    def password_changed(req: EmptyRequest, token=Depends(claims)):
+        try:
+            data = backend().password_changed(token["uid"])
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "계정 서비스를 사용할 수 없습니다.") from None
+        return active(_profile(token, data))
+
+    def admin(token=Depends(claims)):
+        # Only the verified custom claim grants admin; Firestore roleMirror is display-only.
+        if token.get("role") != "admin":
+            raise HTTPException(403, "관리자 권한이 필요합니다.")
+        return token
+
+    @router.get("/api/admin/accounts", summary="회원 검색 (관리자)")
+    def admin_accounts(q: str = Query(default="", max_length=20), token=Depends(admin)):
+        prefix = q.strip().lower()
+        if not SEARCH_PATTERN.match(prefix):
+            raise HTTPException(422, "아이디는 영문 소문자·숫자·밑줄로 검색해 주세요.")
+        try:
+            rows = backend().search_users(prefix, 20)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "회원 정보를 불러오지 못했습니다.") from None
+        return {"accounts": [_admin_row(row) for row in rows]}
+
+    @router.post("/api/admin/accounts/{uid}/password-reset", summary="임시 비밀번호 발급 (관리자)")
+    def admin_reset(req: ResetRequest, uid: str = Path(pattern=UID_PATTERN), token=Depends(admin)):
+        if uid == token["uid"]:
+            raise HTTPException(400, "본인 비밀번호는 내 계정 화면에서 변경해 주세요.")
+        password = temporary_password()
+        try:
+            data = backend().reset_password(token["uid"], uid, password, req.reason)
+        except NotFound:
+            raise HTTPException(404, "회원을 찾을 수 없습니다.") from None
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "비밀번호를 재설정하지 못했습니다.") from None
+        return {"uid": uid, "username": data.get("username"), "temporary_password": password,
+                "must_change_password": True, "sessions_revoked": True}
 
     @router.get("/api/plans", summary="요금제 목록")
     def plans():

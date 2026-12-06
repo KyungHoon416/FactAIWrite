@@ -177,3 +177,98 @@ class AccountsOffByDefault(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdminRoutes(unittest.TestCase):
+    """Admin search/reset with the fake backend; the role claim gates every call."""
+
+    def setUp(self):
+        self.backend = FakeBackend()
+        self.backend.tokens["member2"] = {"uid": "u5", "email": "reader@id.factaiwrite.web.app"}
+        self.backend.audit = []
+        self.backend.passwords = {}
+
+        def search_users(prefix, limit):
+            rows = [{"uid": uid, **data} for uid, data in self.backend.users.items()
+                    if (data.get("username") or "").startswith(prefix)]
+            return rows[:limit]
+
+        def reset_password(actor, target, password, reason):
+            from web_starter.accounts import NotFound
+            if target not in self.backend.users:
+                raise NotFound
+            self.backend.passwords[target] = password
+            self.backend.revoked.append(target)
+            self.backend.users[target]["mustChangePassword"] = True
+            self.backend.audit.append({"actor": actor, "target": target, "reason": reason})
+            return dict(self.backend.users[target])
+
+        def password_changed(uid):
+            self.backend.users[uid]["mustChangePassword"] = False
+            return dict(self.backend.users[uid])
+
+        self.backend.search_users = search_users
+        self.backend.reset_password = reset_password
+        self.backend.password_changed = password_changed
+        deployment = Deployment(hosted=True, allowed_hosts=frozenset({HOST}),
+                                allowed_origins=frozenset({ORIGIN}), accounts=True)
+        self.app = service.create_app(deployment=deployment, account_router=build_router(lambda: self.backend))
+        self.client = TestClient(self.app, client=("203.0.113.7", 5000))
+        for token in ("id-user", "member2", "admin"):
+            self.call("POST", "/api/session", token, {})
+
+    def tearDown(self):
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def call(self, method, path, token, body=None):
+        headers = {"host": HOST, "origin": ORIGIN}
+        if token:
+            headers["authorization"] = "Bearer " + token
+        if method == "GET":
+            return self.client.get(path, headers=headers)
+        return self.client.post(path, json=body, headers=headers)
+
+    def test_member_and_anonymous_are_rejected(self):
+        self.assertEqual(self.call("GET", "/api/admin/accounts", None).status_code, 401)
+        self.assertEqual(self.call("GET", "/api/admin/accounts", "id-user").status_code, 403)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/u5/password-reset", "forged-role",
+                                   {"reason": "x"}).status_code, 403)
+        self.assertEqual(self.backend.passwords, {})
+
+    def test_search_by_id_prefix(self):
+        r = self.call("GET", "/api/admin/accounts?q=writ", "admin")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual([a["username"] for a in r.json()["accounts"]], ["writer_01"])
+        self.assertNotIn("password", r.text.lower().replace("must_change_password", ""))
+        self.assertEqual(self.call("GET", "/api/admin/accounts?q=a%27b", "admin").status_code, 422)
+
+    def test_reset_issues_one_time_password_revokes_and_audits(self):
+        r = self.call("POST", "/api/admin/accounts/u4/password-reset", "admin", {"reason": "  회원 요청  "})
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        password = body["temporary_password"]
+        self.assertEqual(len(password), 12)
+        self.assertTrue(any(c.isdigit() for c in password) and any(c.isupper() for c in password))
+        self.assertEqual(self.backend.passwords["u4"], password)
+        self.assertIn("u4", self.backend.revoked)
+        self.assertEqual(self.backend.audit, [{"actor": "u2", "target": "u4", "reason": "회원 요청"}])
+        self.assertNotIn(password, json.dumps(self.backend.audit))
+        session = self.call("POST", "/api/session", "id-user", {}).json()
+        self.assertTrue(session["must_change_password"])
+        cleared = self.call("POST", "/api/account/password-changed", "id-user", {}).json()
+        self.assertFalse(cleared["must_change_password"])
+
+    def test_reset_validation(self):
+        self.assertEqual(self.call("POST", "/api/admin/accounts/u4/password-reset", "admin", {"reason": " "}).status_code, 422)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/u4/password-reset", "admin", {}).status_code, 422)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/nope/password-reset", "admin", {"reason": "x"}).status_code, 404)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/u2/password-reset", "admin", {"reason": "x"}).status_code, 400)
+        self.assertIn(self.call("POST", "/api/admin/accounts/bad%2Fid/password-reset", "admin", {"reason": "x"}).status_code, (404, 405))
+        self.assertEqual(self.call("POST", "/api/admin/accounts/bad-id/password-reset", "admin", {"reason": "x"}).status_code, 422)
+        self.assertEqual(self.backend.passwords, {})
+
+    def test_reset_requires_origin(self):
+        r = self.client.post("/api/admin/accounts/u4/password-reset", json={"reason": "x"},
+                             headers={"host": HOST, "authorization": "Bearer admin"})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.backend.passwords, {})

@@ -17,8 +17,8 @@ NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 # keep the deterministic host too. Empty on the very first deploy: redeploy once.
 LEGACY_HOST="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
   --format='value(status.url)' 2>/dev/null | sed 's#^https://##' || true)"
-HOSTS="$SERVICE-$NUMBER.$REGION.run.app,${LEGACY_HOST:+$LEGACY_HOST,}factaiwrite.web.app,factaiwrite.firebaseapp.com${EXTRA_HOSTS:+,$EXTRA_HOSTS}"
-ORIGINS="https://factaiwrite.web.app,https://factaiwrite.firebaseapp.com"
+HOSTS="$SERVICE-$NUMBER.$REGION.run.app,${LEGACY_HOST:+$LEGACY_HOST,}factaiwrite.web.app,factaiwrite.firebaseapp.com,factaiwrite-admin.web.app,factaiwrite-admin.firebaseapp.com${EXTRA_HOSTS:+,$EXTRA_HOSTS}"
+ORIGINS="https://factaiwrite.web.app,https://factaiwrite.firebaseapp.com,https://factaiwrite-admin.web.app,https://factaiwrite-admin.firebaseapp.com"
 
 gcloud run deploy "$SERVICE" \
   --project "$PROJECT" --region "$REGION" --source "$BUILD_DIR" \

@@ -1,0 +1,172 @@
+/* FactAIwrite admin console. The admin claim is checked by the server on every
+ * call; hiding UI here is convenience only. Temporary passwords are shown once
+ * and never stored in the page beyond the open dialog. */
+(() => {
+  'use strict';
+  const SDK = '/__/firebase/12.6.0/';
+  const ID_DOMAIN = 'id.factaiwrite.web.app';
+  const ID_PATTERN = /^[a-z][a-z0-9_]{3,19}$/;
+  const $ = id => document.getElementById(id);
+  let auth = null, target = null;
+
+  const authMessages = {
+    'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
+    'auth/invalid-login-credentials': '아이디 또는 비밀번호가 올바르지 않습니다.',
+    'auth/too-many-requests': '시도가 많아 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.',
+    'auth/network-request-failed': '네트워크 연결을 확인해 주세요.',
+    'auth/user-disabled': '이용이 제한된 계정입니다.',
+  };
+
+  function status(text) { $('admin-status').textContent = text; }
+  function show(view) {
+    $('login-view').hidden = view !== 'login';
+    $('console-view').hidden = view !== 'console';
+    const signedIn = view === 'console';
+    $('admin-logout').hidden = !signedIn && !auth?.currentUser;
+    $('admin-who').hidden = !auth?.currentUser;
+  }
+  function load(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src; script.onload = resolve; script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+  async function api(path, options = {}) {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(path, {...options, headers: {'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + token, ...(options.headers || {})}});
+    let data = null;
+    try { data = await response.json(); } catch (_) { data = null; }
+    if (!response.ok) throw {status: response.status, detail: data?.detail || '요청을 처리하지 못했습니다.'};
+    return data;
+  }
+  const when = value => value ? new Intl.DateTimeFormat('ko-KR', {dateStyle: 'medium', timeStyle: 'short',
+    timeZone: 'Asia/Seoul'}).format(new Date(value)) : '—';
+  function cell(text, className) {
+    const td = document.createElement('td');
+    if (className) { const span = document.createElement('span'); span.className = className; span.textContent = text; td.append(span); }
+    else td.textContent = text;
+    return td;
+  }
+
+  async function search(prefix) {
+    $('search-error').textContent = '';
+    const body = $('accounts-body');
+    try {
+      const data = await api('/api/admin/accounts?q=' + encodeURIComponent(prefix), {method: 'GET'});
+      body.replaceChildren();
+      for (const account of data.accounts) {
+        const row = document.createElement('tr');
+        const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
+        row.append(cell(account.username || '(아이디 없음)'), cell(account.display_name || '—'),
+          cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(when(account.last_login_at)));
+        const actionCell = document.createElement('td');
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'quiet'; button.textContent = '비밀번호 재설정';
+        button.setAttribute('aria-label', (account.username || '회원') + ' 비밀번호 재설정');
+        button.disabled = account.uid === auth.currentUser.uid;
+        if (button.disabled) button.title = '본인 비밀번호는 사용자 사이트의 내 계정에서 변경합니다.';
+        button.addEventListener('click', () => openReset(account));
+        actionCell.append(button); row.append(actionCell); body.append(row);
+      }
+      $('accounts-table').hidden = !data.accounts.length;
+      $('accounts-empty').hidden = !!data.accounts.length;
+    } catch (error) {
+      $('search-error').textContent = error.detail || '회원 정보를 불러오지 못했습니다.';
+    }
+  }
+
+  function openReset(account) {
+    target = account;
+    $('reset-target').textContent = `대상: ${account.username || account.uid} · ${account.display_name || '이름 없음'}`;
+    $('reset-reason').value = ''; $('reset-error').textContent = '';
+    $('reset-form').hidden = false; $('reset-result').hidden = true;
+    $('reset-submit').disabled = false;
+    $('reset-dialog').showModal(); $('reset-reason').focus();
+  }
+  function closeReset() {
+    $('reset-password').textContent = '';
+    target = null; $('reset-dialog').close();
+  }
+
+  async function refreshAdmin(user) {
+    if (!user) { $('admin-who').textContent = ''; show('login'); status('관리자 아이디로 로그인하세요.'); return; }
+    const local = (user.email || '').endsWith('@' + ID_DOMAIN) ? user.email.split('@')[0] : (user.email || '');
+    $('admin-who').textContent = local + ' 로그인';
+    const token = await user.getIdTokenResult(true);
+    if (token.claims.role !== 'admin') {
+      show('login'); $('admin-logout').hidden = false;
+      status('이 계정에는 관리자 권한이 없습니다. 다른 아이디로 로그인하세요.');
+      return;
+    }
+    show('console'); status('관리자 권한을 확인했습니다.');
+    search('');
+  }
+
+  async function init() {
+    try {
+      const config = await fetch('/__/firebase/init.json').then(r => r.ok ? r.json() : null);
+      if (!config?.apiKey) throw new Error('config');
+      await load(SDK + 'firebase-app-compat.js');
+      await load(SDK + 'firebase-auth-compat.js');
+      window.firebase.initializeApp(config);
+      auth = window.firebase.auth();
+      // Admin sessions end with the tab.
+      await auth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION);
+      auth.onAuthStateChanged(user => { refreshAdmin(user).catch(() => status('권한을 확인하지 못했습니다. 새로고침해 주세요.')); });
+    } catch (_) {
+      status('관리자 로그인을 불러오지 못했습니다.');
+    }
+  }
+
+  $('login-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = $('login-id').value.trim().toLowerCase();
+    const password = $('login-password').value;
+    $('login-error').textContent = '';
+    if (!ID_PATTERN.test(id) || !password) { $('login-error').textContent = '아이디와 비밀번호를 확인해 주세요.'; return; }
+    $('login-submit').disabled = true;
+    try {
+      if (auth.currentUser) await auth.signOut();
+      await auth.signInWithEmailAndPassword(id + '@' + ID_DOMAIN, password);
+    } catch (error) {
+      $('login-error').textContent = authMessages[error.code] || '로그인하지 못했습니다.';
+    } finally {
+      $('login-password').value = ''; $('login-submit').disabled = false;
+    }
+  });
+  $('admin-logout').addEventListener('click', () => auth?.signOut());
+  $('search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const prefix = $('search-id').value.trim().toLowerCase();
+    if (prefix && !/^[a-z0-9_]{1,20}$/.test(prefix)) { $('search-error').textContent = '아이디는 영문 소문자·숫자·밑줄로 검색해 주세요.'; return; }
+    search(prefix);
+  });
+  $('reset-cancel').addEventListener('click', closeReset);
+  $('reset-done').addEventListener('click', () => { closeReset(); search($('search-id').value.trim().toLowerCase()); });
+  $('reset-dialog').addEventListener('close', () => { $('reset-password').textContent = ''; });
+  $('reset-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('reset-password').textContent); $('reset-copy').textContent = '복사됨'; }
+    catch (_) { $('reset-copy').textContent = '직접 선택해 복사하세요'; }
+  });
+  $('reset-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const reason = $('reset-reason').value.trim();
+    if (!reason) { $('reset-error').textContent = '사유를 입력해 주세요.'; $('reset-reason').focus(); return; }
+    if (!target) return;
+    $('reset-submit').disabled = true;
+    try {
+      const data = await api(`/api/admin/accounts/${encodeURIComponent(target.uid)}/password-reset`,
+        {method: 'POST', body: JSON.stringify({reason})});
+      $('reset-password').textContent = data.temporary_password;
+      $('reset-copy').textContent = '복사';
+      $('reset-form').hidden = true; $('reset-result').hidden = false; $('reset-done').focus();
+    } catch (error) {
+      $('reset-error').textContent = error.detail || '재설정하지 못했습니다.';
+      $('reset-submit').disabled = false;
+    }
+  });
+
+  init();
+})();
