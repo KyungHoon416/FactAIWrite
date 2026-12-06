@@ -33,7 +33,7 @@ def main():
     started = time.perf_counter()
     results = {"at": datetime.now(ZoneInfo("Asia/Seoul")).isoformat(), "base_url": args.url,
                "platform": platform.platform(), "tests": [], "limitations": [
-                   "Account, signup, subscription, payment and admin interactions are local UI demonstrations.",
+                   "Account, signup, subscription, payment interactions are local UI demonstrations.",
                    "Actual review/accept requests use the frozen engine; no real authentication or payment is performed.",
                    "Chromium desktop/mobile viewports only; no claim of full WCAG or real mobile-device compliance."]}
     records = {"requests": [], "external_attempts": [], "password_sent": False,
@@ -129,7 +129,7 @@ def main():
         def routes():
             page, errors = fresh()
             checked = []
-            for route in ("login", "signup", "pricing", "billing", "usage", "history", "admin", "account", "editor"):
+            for route in ("login", "signup", "pricing", "billing", "usage", "history", "account", "editor"):
                 navigate(page, route)
                 expect(page.get_by_role("heading", level=1)).to_have_count(1)
                 checked.append(route)
@@ -325,49 +325,23 @@ def main():
             return {"injection": "real review response delivered after confirmed session reset; AbortController cancellation disabled",
                     "stale_review_did_not_restore_document_or_usage": True}
 
-        def admin():
+        def admin_removed():
             page, errors = fresh("admin")
-            expect(page.locator("#portal-view")).to_contain_text(re.compile("예시|샘플|미리보기"))
-            original = page.locator("[data-member-id]").count()
-            assert original >= 2
-            page.locator("#admin-search").fill("not-a-demo-member")
-            expect(page.locator("[data-member-id]")).to_have_count(0)
-            page.locator("#admin-search").fill("")
-            expect(page.locator("[data-member-id]")).to_have_count(original)
-            options = page.locator("#admin-role option").evaluate_all("nodes=>nodes.map(node=>node.value)")
-            if len(options) > 1:
-                page.locator("#admin-role").select_option(options[1])
-                assert 0 < page.locator("[data-member-id]").count() <= original
-                page.locator("#admin-role").select_option(options[0])
-            page.locator("#admin-status").select_option("paused")
-            assert 0 < page.locator("[data-member-id]").count() < original
-            page.locator("#admin-status").select_option("all")
-            page.screenshot(path=str(artifacts / "portal-admin.png"), full_page=True)
-            page.locator("[data-member-id]").first.get_by_role("button").first.click()
-            status_options = page.locator("#member-status option").evaluate_all("nodes=>nodes.map(node=>node.value)")
-            old_status = page.locator("#member-status").input_value()
-            target = next(value for value in status_options if value != old_status)
-            page.locator("#member-status").select_option(target)
-            role_options = page.locator("#member-role option").evaluate_all("nodes=>nodes.map(node=>node.value)")
-            old_role = page.locator("#member-role").input_value()
-            new_role = next(value for value in role_options if value != old_role)
-            page.locator("#member-role").select_option(new_role)
-            page.locator("#save-member").click()
-            expect(page.locator("#portal-dialog[open]")).to_contain_text(re.compile("예시|체험|미리보기"))
-            page.locator("#confirm-member-change").click()
-            page.locator("[data-member-id]").first.get_by_role("button").first.click()
-            expect(page.locator("#member-status")).to_have_value(target)
-            expect(page.locator("#member-role")).to_have_value(new_role)
+            expect(page).to_have_url(re.compile(r"#editor$"))
+            expect(page.locator("#editor-view")).to_be_visible()
+            expect(page.locator('a[href="#admin"]')).to_have_count(0)
+            expect(page.locator("#admin-search, [data-member-id]")).to_have_count(0)
+            script = context.request.get(args.url + "/portal.js").text()
+            assert "function renderAdmin" not in script
+            assert "yunseo@example.test" not in script
             assert not errors, errors
-            return {"sample_members": original, "sample_status_change": [old_status, target],
-                    "sample_role_change": [old_role, new_role], "status_filter": "paused",
-                    "real_admin_mutation": False, "screenshot": "artifacts/portal-admin.png", "storage": storage_empty(page)}
+            return {"old_admin_route_redirects_to_editor": True, "admin_menu_and_sample_code_removed": True}
 
         def mobile():
             page, errors = fresh("login")
             for width in (390, 320):
                 page.set_viewport_size({"width": width, "height": 844})
-                for route in ("login", "signup", "pricing", "billing", "usage", "history", "admin", "account", "editor"):
+                for route in ("login", "signup", "pricing", "billing", "usage", "history", "account", "editor"):
                     navigate(page, route)
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, route)
             page.set_viewport_size({"width": 390, "height": 844}); navigate(page, "pricing")
@@ -379,7 +353,7 @@ def main():
             unnamed = page.evaluate("() => [...document.querySelectorAll('button,input,select,textarea')].filter(e=>e.getClientRects().length).filter(e=>!e.getAttribute('aria-label')&&!(e.labels&&e.labels.length)&&!e.textContent.trim()).map(e=>e.id)")
             assert not unnamed, unnamed
             assert not errors, errors
-            return {"widths": [390, 320], "routes_checked": 9, "keyboard_cycle_selection": True,
+            return {"widths": [390, 320], "routes_checked": 8, "keyboard_cycle_selection": True,
                     "unnamed_visible_controls": unnamed, "screenshot": "artifacts/portal-mobile.png"}
 
         run("all_portal_routes_visible_heading_back_forward", "local_ui", routes)
@@ -390,7 +364,7 @@ def main():
         run("logout_clears_editor_history_usage", "local_session", logout)
         run("first_demo_preserves_guest_account_switch_requires_clear_confirmation", "local_session", account_switch)
         run("late_review_after_session_reset_keeps_empty_editor_and_usage", "fault_real_response_fixture", late_review_reset)
-        run("admin_sample_filter_confirmed_status_change", "sample_admin_ui", admin)
+        run("admin_preview_removed_and_old_route_redirects", "user_site_boundary", admin_removed)
         if not args.functional_only:
             run("mobile_routes_320_390_keyboard_labels", "viewport_and_keyboard", mobile)
         results["network"] = records

@@ -11,25 +11,14 @@
     plus: {name: 'Plus', tagline: '매일 쓰는 문서에 조금 더 여유를', monthly: 9900, yearly: 94800, quota: 300,
       features: ['월 300회 한도 설계 예시', '플랜 변경·해지 화면 체험', '실제 편집 기능은 Free와 동일']},
     team: {name: 'Team', tagline: '함께 쓰는 작업 공간의 다음 모습', monthly: 29900, yearly: 286800, quota: 1200,
-      features: ['월 1,200회 한도 설계 예시', '관리자 화면은 합성 데이터로 체험', '팀 초대·공유 기능은 미연결']}
+      features: ['월 1,200회 한도 설계 예시', '팀 운영 기능은 별도 준비 중', '팀 초대·공유 기능은 미연결']}
   };
   const titles = {editor: '문서 편집실', login: '로그인 화면 체험', signup: '회원가입 화면 체험',
     pricing: '플랜 둘러보기', billing: '플랜 관리', usage: '사용량', history: '문서 이력',
-    admin: '관리자 미리보기', account: '내 체험 계정'};
-  const samples = [
-    {id:'sample-01', name:'윤서', email:'yunseo@example.test', role:'owner', plan:'team', status:'active', usage:184},
-    {id:'sample-02', name:'지안', email:'jian@example.test', role:'admin', plan:'team', status:'active', usage:127},
-    {id:'sample-03', name:'도현', email:'dohyun@example.test', role:'member', plan:'plus', status:'active', usage:86},
-    {id:'sample-04', name:'서우', email:'seowoo@example.test', role:'member', plan:'free', status:'active', usage:12},
-    {id:'sample-05', name:'하린', email:'harin@example.test', role:'member', plan:'plus', status:'paused', usage:43},
-    {id:'sample-06', name:'이준', email:'ijun@example.test', role:'member', plan:'free', status:'invited', usage:0}
-  ];
-  const roles = {owner:'소유자', admin:'관리자', member:'멤버'};
-  const statuses = {active:'이용 중', paused:'일시 정지', invited:'초대 대기'};
+    account: '내 체험 계정'};
   const state = {account:null, plan:'free', cycle:'monthly', cancelled:false, pricingCycle:'monthly',
     documents:[], requests:[], reviewCount:0, characters:0, suggestions:0, startedAt:Date.now(),
-    members:samples.map(member => ({...member})), query:'', genre:'all', sort:'recent',
-    adminQuery:'', adminRole:'all', adminStatus:'all'};
+    query:'', genre:'all', sort:'recent'};
   let sequence = 0, routeName = 'editor', activeDialog = null, noticeTimer = null;
   const money = value => value.toLocaleString('ko-KR') + '원';
   const number = value => value.toLocaleString('ko-KR');
@@ -166,9 +155,7 @@
     state.reviewCount = 0; state.characters = 0; state.suggestions = 0;
     state.plan = 'free'; state.cycle = 'monthly'; state.cancelled = false;
     state.pricingCycle = 'monthly'; state.startedAt = Date.now();
-    state.members = samples.map(member => ({...member}));
     state.query = ''; state.genre = 'all'; state.sort = 'recent';
-    state.adminQuery = ''; state.adminRole = 'all'; state.adminStatus = 'all';
     window.HWTEditor?.clear();
   }
   function startDemo(email = 'demo@example.test', name = '체험 사용자') {
@@ -527,74 +514,14 @@
       button('체험 종료·초기화',logout,'portal-danger-quiet',{id:'logout-session'})));
   }
 
-  function renderAdmin() {
-    portal.append(heading('OPERATIONS PREVIEW','작업 공간을 살피는 시선.',
-      '회원 관리의 다음 흐름을 합성 데이터로 살펴보세요.',node('span','관리자 화면 체험','portal-pill')));
-    portal.append(banner('항상 접근 가능한 관리자 UI 미리보기입니다. 아래 회원·지표는 모두 합성 예시이며 실제 사용자 정보·운영 권한·접근 제어와 연결되어 있지 않습니다.','warm'));
-    const stats=node('div',null,'portal-stats');
-    add(stats,stat('예시 회원',state.members.length+'명','이 탭의 체험 계정과 별개'),
-      stat('예시 이용 중',state.members.filter(m=>m.status==='active').length+'명','아래 예시 상태를 바꾸면 갱신'),
-      stat('예시 누적 분석',number(state.members.reduce((sum,m)=>sum+m.usage,0))+'회','합성 데이터 · 실제 운영 수치 아님'));
-    portal.append(stats);
-    const toolbar=node('div',null,'portal-filterbar is-admin');
-    const search=inputField('예시 회원 검색','admin-search',{type:'search',value:state.adminQuery,placeholder:'이름 또는 예시 이메일'});
-    const role=selectField('역할','admin-role',{all:'모든 역할',...roles},state.adminRole);
-    const accountStatus=selectField('이용 상태','admin-status',{all:'모든 상태',...statuses},state.adminStatus);
-    add(toolbar,search.wrap,role.wrap,accountStatus.wrap,button('필터 초기화',()=>{
-      state.adminQuery='';state.adminRole='all';state.adminStatus='all';
-      search.input.value='';role.input.value='all';accountStatus.input.value='all';update();
-    },'text-button',{id:'reset-admin-filters'}));portal.append(toolbar);
-    const results=node('div',null,'portal-admin-results',{id:'admin-results'});portal.append(results);
-    function update() {
-      results.replaceChildren();const query=state.adminQuery.trim().toLowerCase();
-      const members=state.members.filter(member=>(state.adminRole==='all'||member.role===state.adminRole)&&
-        (state.adminStatus==='all'||member.status===state.adminStatus)&&
-        (!query||(member.name+' '+member.email).toLowerCase().includes(query)));
-      results.append(node('p',members.length+'명의 합성 예시 회원','portal-results-count',{role:'status','aria-live':'polite'}));
-      if(!members.length){results.append(empty('조건에 맞는 예시 회원이 없습니다.','검색어나 역할 필터를 바꿔 보세요.'));return;}
-      const wrap=node('div',null,'portal-table-wrap'),table=node('table',null,'portal-table portal-members');
-      const head=node('tr');['예시 회원','역할','플랜','상태','관리'].forEach(text=>head.append(node('th',text,'',{scope:'col'})));
-      table.append(add(node('thead'),head));const body=node('tbody');
-      members.forEach(member=>add(body,add(node('tr',null,'',{'data-member-id':member.id}),
-        add(node('td'),node('strong',member.name),node('small',member.email,'portal-member-email')),
-        node('td',roles[member.role]),node('td',plans[member.plan].name),
-        add(node('td'),node('span',statuses[member.status],'portal-pill '+(member.status==='active'?'':'is-neutral'))),
-        add(node('td'),button('상세',()=>memberDetail(member.id),'secondary',{'data-action':'open-member','aria-label':member.name+' 예시 회원 상세'})))));
-      add(table,body);add(wrap,table);results.append(wrap);
-    }
-    search.input.addEventListener('input',()=>{state.adminQuery=search.input.value;update();});
-    role.input.addEventListener('change',()=>{state.adminRole=role.input.value;update();});
-    accountStatus.input.addEventListener('change',()=>{state.adminStatus=accountStatus.input.value;update();});update();
-    const foot=card('운영 연결 전 확인할 항목');
-    add(foot,node('p','실제 회원 관리에는 서버 인증, 역할별 권한 검사, 변경 감사 기록, 개인정보 처리 정책이 필요합니다. 이 화면의 선택은 합성 예시만 바꿉니다.','portal-muted'),
-      button('합성 예시 초기화',()=>confirmAction('관리자 예시를 초기화할까요?','이 화면에서 변경한 예시 회원의 플랜과 상태를 처음 값으로 되돌립니다.','예시 초기화','confirm-admin-reset',()=>{
-        state.members=samples.map(member=>({...member}));renderRoute(false);notify('관리자 합성 예시를 초기화했습니다.');
-      }),'text-button'));
-    portal.append(foot);
-  }
-  function memberDetail(memberId) {
-    const member=state.members.find(item=>item.id===memberId);if(!member)return;
-    openModal(member.name+' · 예시 회원','합성 예시 데이터입니다. 이 변경은 실제 회원이나 내 체험 플랜에 영향을 주지 않습니다.',(content,dialog)=>{
-      const info=node('dl',null,'portal-summary');
-      add(info,node('dt','예시 이메일'),node('dd',member.email),node('dt','역할'),node('dd',roles[member.role]),
-        node('dt','예시 분석 횟수'),node('dd',member.usage+'회'));
-      const role=selectField('예시 역할','member-role',roles,member.role);
-      const plan=selectField('예시 플랜','member-plan',{free:'Free',plus:'Plus',team:'Team'},member.plan);
-      const status=selectField('예시 이용 상태','member-status',statuses,member.status);
-      add(content,info,add(node('div',null,'portal-two-columns'),role.wrap,plan.wrap,status.wrap),
-        actions(button('닫기',()=>dialog.close()),button('예시 변경 확인',()=>{
-          const nextPlan=plan.input.value,nextStatus=status.input.value,nextRole=role.input.value;
-          if(nextPlan===member.plan&&nextStatus===member.status&&nextRole===member.role){notify('변경한 항목이 없습니다.');return;}
-          confirmAction('예시 회원 정보를 바꿀까요?',member.name+' · '+roles[member.role]+' → '+roles[nextRole]+' / '+plans[member.plan].name+' → '+plans[nextPlan].name+' / '+statuses[member.status]+' → '+statuses[nextStatus]+' · 실제 계정 변경 없음',
-            '예시에 적용','confirm-member-change',()=>{member.plan=nextPlan;member.status=nextStatus;member.role=nextRole;renderRoute(false);notify('합성 예시 회원 정보를 바꿨습니다.');});
-        },'',{id:'save-member'})));
-    });
-  }
-
   const renderers={login:()=>renderAuth(false),signup:()=>renderAuth(true),pricing:renderPricing,billing:renderBilling,
-    usage:renderUsage,history:renderHistory,account:renderAccount,admin:renderAdmin};
+    usage:renderUsage,history:renderHistory,account:renderAccount};
   function renderRoute(focus = true) {
-    const hash=location.hash.slice(1).split('?')[0];
+    let hash=location.hash.slice(1).split('?')[0];
+    if(hash==='admin'){
+      history.replaceState(null,'',location.pathname+location.search+'#editor');
+      hash='editor';
+    }
     routeName=Object.hasOwn(titles,hash)?hash:'editor';
     if(activeDialog){activeDialog.dataset.replacing='true';activeDialog.close();activeDialog.remove();activeDialog=null;}
     editor.hidden=routeName!=='editor';portal.hidden=routeName==='editor';
