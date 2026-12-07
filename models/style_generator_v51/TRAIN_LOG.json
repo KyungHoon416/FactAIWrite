@@ -1,0 +1,64 @@
+{
+ "version": "style_generator_v51",
+ "embedding": 128,
+ "hidden": 192,
+ "data_sha256": "d47325116aec4143815a5458e5b0c763916279fe70c18c775b51f7d8e4935eb1",
+ "train_n": 85336,
+ "valid_n": 2000,
+ "seed": 51,
+ "epochs": 8,
+ "objective": "house-style non-structure edits + copy",
+ "parameters": 1852182,
+ "vocab_size": 661,
+ "history": [
+  {
+   "epoch": 1,
+   "train_loss": 0.7617118720124396,
+   "valid_loss": 0.02116690797265619,
+   "seconds": 252.2
+  },
+  {
+   "epoch": 2,
+   "train_loss": 0.03235200664611998,
+   "valid_loss": 0.004343947133747861,
+   "seconds": 260.3
+  },
+  {
+   "epoch": 3,
+   "train_loss": 0.010944984152615859,
+   "valid_loss": 0.0004979811237717513,
+   "seconds": 226.9
+  },
+  {
+   "epoch": 4,
+   "train_loss": 0.006521268730260647,
+   "valid_loss": 0.0002303782775925356,
+   "seconds": 225.2
+  },
+  {
+   "epoch": 5,
+   "train_loss": 0.003531828621731208,
+   "valid_loss": 0.000573758754399023,
+   "seconds": 220.4
+  },
+  {
+   "epoch": 6,
+   "train_loss": 0.002496947776868357,
+   "valid_loss": 9.76222420376871e-05,
+   "seconds": 238.9
+  },
+  {
+   "epoch": 7,
+   "train_loss": 0.0015070899454405588,
+   "valid_loss": 7.184456251252413e-05,
+   "seconds": 236.1
+  },
+  {
+   "epoch": 8,
+   "train_loss": 0.0010503134737949733,
+   "valid_loss": 5.225690830457097e-05,
+   "seconds": 231.0
+  }
+ ],
+ "device": "mps"
+}

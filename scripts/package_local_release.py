@@ -46,6 +46,9 @@ OPTIONAL_FILES = (
     "web_starter/__init__.py", "web_starter/security.py", "web_starter/config.py",
     # Firebase accounts (session/profile/plans only; mounted with HWT_ACCOUNTS=firebase).
     "web_starter/accounts.py", "web_starter/members.py", "web_starter/static/auth.js",
+    # v51 generator runtime and weights (selected with HWT_GENERATOR=v51).
+    "web_starter/generator_v51.py", "models/style_generator_v51/weights.pt",
+    "models/style_generator_v51/metadata.json",
 )
 
 

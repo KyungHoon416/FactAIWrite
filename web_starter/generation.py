@@ -9,13 +9,21 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import threading
 import time
 
-MODEL_VERSION = "style_generator_v50"
-MODEL_DIR = Path(__file__).resolve().parents[1] / "hwt_engine_v50/models" / MODEL_VERSION
+# HWT_GENERATOR selects the model: v50 (frozen handoff, default) or v51
+# (character pointer-generator, training/generator_v51). Switch only after the
+# v51 evaluation gate in docs/15_GENERATOR_RETRAINING.md passes.
+GENERATOR = os.environ.get("HWT_GENERATOR", "v50").strip().lower()
+if GENERATOR not in ("v50", "v51"):
+    raise ValueError("HWT_GENERATOR must be 'v50' or 'v51'")
+MODEL_VERSION = "style_generator_" + GENERATOR
+MODEL_DIR = (Path(__file__).resolve().parents[1] / "hwt_engine_v50/models" / MODEL_VERSION if GENERATOR == "v50"
+             else Path(__file__).resolve().parents[1] / "models" / MODEL_VERSION)
 MAX_UNITS = 12
 MAX_CHARS = 180
 REQUEST_BUDGET_SECONDS = 6.0
@@ -40,11 +48,15 @@ def model_digest():
 
 @lru_cache(maxsize=1)
 def load_generator(digest):
-    # Import the runtime directly; importing a train module is unnecessary.
-    from clre.pointer_editor import PointerEditor
     if model_digest() != digest:
         raise GenerationUnavailable("model changed")
-    editor = PointerEditor.load(MODEL_DIR)
+    if GENERATOR == "v51":
+        from web_starter.generator_v51 import CharEditor
+        editor = CharEditor.load(MODEL_DIR)
+    else:
+        # Import the runtime directly; importing a train module is unnecessary.
+        from clre.pointer_editor import PointerEditor
+        editor = PointerEditor.load(MODEL_DIR)
     if model_digest() != digest:
         raise GenerationUnavailable("model changed")
     return editor
@@ -89,6 +101,26 @@ TEMPORAL = re.compile(r"이후에|이전에|한\s*뒤|한\s*후|(?<=[가-힣])�
 RELATIONS = re.compile(r"하기 위해|기 위해|때문에|지만|거나|더라도|면(?=\s)|고서|면서|이므로|으므로")
 CONNECTIVE = re.compile(r"(?P<stem>[가-힣]+?)(?P<ending>했으며|하고서|하면서|하고|하며|했고|해서|하여|해)(?=\s)")
 BAD_ENDING = re.compile(r"(?:습니다|합니다|입니다|해요)(?=[가-힣])|(?:을을|를를|은은|는는)")
+
+
+# 하였/되었 and 했/됐 are the same word in two spellings. The frozen engine's
+# tense detector misses 였, so compare grammar on a contracted view only.
+CONTRACTIONS = ((re.compile(r"하였"), "했"), (re.compile(r"되었"), "됐"))
+
+
+def contracted(text):
+    for pattern, value in CONTRACTIONS:
+        text = pattern.sub(value, text)
+    return text
+
+
+# Idioms that contain 없/아니 but are not negation. Only these are exempt from the
+# engine's character-level risk patterns; real negation (않, 못, 아니다…) stays blocked.
+NON_NEGATION_IDIOMS = re.compile(r"끊임없|어김없|틀림없|빈틈없|뿐만\s*아니라|뿐\s*아니라")
+
+
+def risk_view(text):
+    return NON_NEGATION_IDIOMS.sub(lambda m: "□" * len(m.group()), text)
 
 
 def content_anchors(text):
@@ -141,7 +173,7 @@ def candidate_checks(source, candidate, required, allow_structure):
         return None, "opaque_symbols", False
     if re.findall(r"[.!?]+$", source) != re.findall(r"[.!?]+$", candidate):
         return None, "sentence_ending", False
-    if PROTECTED.search(candidate) or RISK.search(candidate) or SCOPE.search(candidate):
+    if PROTECTED.search(candidate) or RISK.search(risk_view(candidate)) or SCOPE.search(candidate):
         return None, "protected_or_risk", False
     if len(BAD_ENDING.findall(candidate)) > len(BAD_ENDING.findall(source)):
         return None, "repetition", False
@@ -154,11 +186,12 @@ def candidate_checks(source, candidate, required, allow_structure):
     source_content, target_content = content_anchors(source), content_anchors(candidate)
     if Counter(source_content) != Counter(target_content):
         return None, "content_change", False
-    if grammatical_trace(source) != grammatical_trace(candidate):
+    view_source, view_candidate = contracted(source), contracted(candidate)
+    if grammatical_trace(view_source) != grammatical_trace(view_candidate):
         return None, "grammar_markers", False
     if temporal_trace(source) != temporal_trace(candidate) or RELATIONS.findall(source) != RELATIONS.findall(candidate):
         return None, "relation_change", False
-    if _modality(source) != _modality(candidate):
+    if _modality(view_source) != _modality(view_candidate):
         return None, "tense_or_polarity", False
     structure = source_content != target_content or re.findall(r"[.!?]", source) != re.findall(r"[.!?]", candidate)
     if structure and not allow_structure:
@@ -230,7 +263,7 @@ def augment(report, mode, service_version):
         if unit["protected"] or PROTECTED.search(source):
             skipped["protected"] += 1
             continue
-        if RISK.search(source) or SCOPE.search(source):
+        if RISK.search(risk_view(source)) or SCOPE.search(source):
             skipped["risk_or_scope"] += 1
             continue
         if any(term in source for term in report["required"]):
