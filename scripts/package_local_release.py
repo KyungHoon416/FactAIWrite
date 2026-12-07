@@ -29,6 +29,7 @@ REQUIRED_FILES = (
     "web_starter/static/pdf/LICENSE",
     "web_starter/static/pdf/pdf.min.mjs",
     "web_starter/static/pdf/pdf.worker.min.mjs",
+    "web_starter/static/editor-api.js",
     "web_starter/static/app.js",
     "web_starter/static/style.css",
     "web_starter/static/portal.js",

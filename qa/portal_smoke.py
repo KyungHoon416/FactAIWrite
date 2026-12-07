@@ -46,6 +46,11 @@ def main():
                                       permissions=["clipboard-read", "clipboard-write"],
                                       accept_downloads=True, reduced_motion="reduce")
         context.set_default_timeout(15000)
+        health = context.request.get(args.url.rstrip('/') + '/api/health')
+        if health.status != 200 or health.json().get('accounts') != 'off':
+            context.close(); browser.close()
+            raise SystemExit('This legacy portal suite requires accounts=off; real account/payment writes are not authorized.')
+        results['health'] = health.json()
 
         def route_network(route):
             request = route.request
@@ -377,7 +382,8 @@ def main():
     results["source_sha256"] = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
                                 for path in (ROOT / "web_starter/static/portal.js", ROOT / "web_starter/static/portal.css",
                                              ROOT / "web_starter/static/index.html", ROOT / "web_starter/static/app.js")}
-    path = args.output / "FRONTEND_BROWSER_RESULTS_20261206.json"
+    run_date = results["at"][:10].replace("-", "")
+    path = args.output / ("FRONTEND_BROWSER_RESULTS_" + run_date + ".json")
     path.write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
     print(f"{results['passed']}/{len(results['tests'])} passed; network invariants {results['network_invariants_passed']}; {path}")
     return 0 if not results["failed"] and results["network_invariants_passed"] else 1

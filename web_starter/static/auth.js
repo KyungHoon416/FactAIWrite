@@ -12,7 +12,7 @@
   const normalizeId = value => String(value || '').trim().toLowerCase();
   const idToEmail = id => normalizeId(id) + '@' + ID_DOMAIN;
   const listeners = new Set();
-  let betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
+  let localDemo = false, betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
   const messages = {
     'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -71,16 +71,21 @@
     }
   }
 
-  async function init() {
+  async function init(retry = false) {
+    ready = false;
     try {
-      const health = await fetch('/api/health').then(r => r.ok ? r.json() : null);
+      const health = retry
+        ? (await window.HWTEditingAPI.createClient().health()).data
+        : await window.HWTServiceHealth;
+      localDemo = health?.accounts === 'off' && health.mode === 'local_demo' &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
       betaFree = health?.beta_free === true;
       if (health?.accounts !== 'firebase') return;
       const config = await fetch('/__/firebase/init.json').then(r => r.ok ? r.json() : null);
       if (!config?.apiKey) return;
-      await load(SDK + 'firebase-app-compat.js');
-      await load(SDK + 'firebase-auth-compat.js');
-      window.firebase.initializeApp(config);
+      if (!window.firebase?.initializeApp) await load(SDK + 'firebase-app-compat.js');
+      if (!window.firebase.auth) await load(SDK + 'firebase-auth-compat.js');
+      if (!window.firebase.apps.length) window.firebase.initializeApp(config);
       auth = window.firebase.auth();
       auth.languageCode = 'ko';
       available = true;
@@ -104,6 +109,8 @@
 
   window.HWTAuth = Object.freeze({
     api,
+    retryInit: () => ready && !available && !localDemo ? init(true) : Promise.resolve(),
+    get localDemo() { return localDemo; },
     get betaFree() { return betaFree; },
     reauthenticate: password => guarded(async () => {
       const user = auth?.currentUser;

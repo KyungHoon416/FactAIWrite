@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-07T19:44:20.534277+09:00",
+  "command": "node qa/member_ui_smoke.cjs",
+  "exit_code": 0,
+  "status": "passed",
+  "stdout": "PASS member UI mock: preferences, quota, review, accept, feedback, CRUD, consents, support, navigation, sign-out\n",
+  "stderr": "",
+  "kind": "offline VM DOM and member API fixtures; no network or accounts",
+  "source_sha256": {
+    "index.html": "b0d3edf537f0e228b7e7a3af01e3da7645a37688dad4c6a17b768e8c62f3e6a9",
+    "editor-api.js": "46a91b244701cba5f61d48b196098f5beef677ecc5927b97580ee777008cdc03",
+    "app.js": "ea83e4bb6491f2de89193f2c98abb173e0296bf7cf8e5bdcaafa9b85443d4224",
+    "portal.js": "67e5b426bf7adfa1ff0092730351f285e8f4878c420de0553540de4259acc8f2",
+    "import.js": "ac10fa7de551ca9b3710b60aa5a3bcb9ced4d7a97126eab1dd11e8796fd3f808"
+  },
+  "harness_sha256": "cecf377031ddd3eee6727b3ce1984b97fb74f2d1d0e2e3349df11b691a708bc4"
+}

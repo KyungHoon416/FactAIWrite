@@ -1,0 +1,1 @@
+PASS member UI mock: preferences, quota, review, accept, feedback, CRUD, consents, support, navigation, sign-out

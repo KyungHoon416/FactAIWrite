@@ -1,0 +1,18 @@
+Chromium 11/11 passed
+Date: 2026-12-07T19:43:18.668921+09:00
+PASSED [real_browser] public_routes_aliases_history_input_preservation
+PASSED [real_engine] unicode_location_accept_restore_revalidate_copy
+PASSED [real_engine] models_show_real_summary_and_unprovided_fields
+PASSED [fault_real_response_fixture] invalid_review_contracts_are_rejected
+PASSED [fault_after_real_review] unrelated_accept_output_is_never_committed
+PASSED [fault_then_real_engine] http_json_network_errors_preserve_input_and_retry
+PASSED [real_engine] long_document_last_location_and_original_copy
+PASSED [real_engine_keyboard] keyboard_skip_location_restore_and_faq
+PASSED [real_engine_emulated_viewports] public_mobile_320_390_and_real_edit
+PASSED [storage_network_observation] no_persistent_document_or_external_member_payment_request
+PASSED [fault_health_then_real_retry] account_unavailability_never_falls_back_to_fake_demo
+Limitations:
+Chromium desktop automation and emulated 320/390px viewports; no physical mobile, Safari, Firefox or screen reader test.
+No production deployment, real member signup/login, billing, PG or operational data was changed.
+Fault responses verify frontend safety; they do not measure engine language quality or outage resilience.
+Keyboard, labels and computed contrast samples are partial accessibility checks, not WCAG certification.

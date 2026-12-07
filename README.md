@@ -1,6 +1,6 @@
 # FactAIwrite 문서 편집실
 
-한국어 문서의 실제 편집 제안을 검토하고 선택 적용하는 **회원·비회원 문서 편집 서비스**입니다. 로컬에서 실행하거나, 온라인 체험판 **https://factaiwrite.web.app** 에서 사용할 수 있습니다. 엔진은 인수인계본 HWT **5.0.0 (RC1)**으로 고정했으며 서비스 버전은 **0.2.0**입니다. 기존 문장 생성 모델의 결과를 검토용 제안으로 연결했습니다.
+한국어 문서의 실제 편집 제안을 검토하고 선택 적용하는 **회원·비회원 문서 편집 서비스**입니다. 로컬에서 실행하거나, [온라인 체험판](https://factaiwrite.web.app)에서 사용할 수 있습니다. 엔진은 인수인계본 HWT **5.0.0 (RC1)**으로 고정했으며 서비스 버전은 **0.2.0**입니다. 기존 문장 생성 모델의 결과를 검토용 제안으로 연결했습니다.
 
 ## 실행
 
@@ -20,12 +20,12 @@ python3.11 -m venv .venv
 
 ```sh
 CLOUDSDK_PYTHON=python3.11 ./deploy/cloudrun/deploy.sh   # API: 해시 검증한 런타임 번들만 빌드
-firebase deploy --only hosting:factaiwrite             # 화면과 /api 연결
+firebase deploy --only hosting --config firebase.json --project factaiwrite  # 사용자 Hosting
 ```
 
 새 환경에 처음 배포할 때는 Hosting이 사용하는 Cloud Run 기본 주소가 아직 없어 허용 목록에 들어가지 않습니다. `deploy.sh`를 한 번 더 실행하세요. 요청 빈도 제한은 인스턴스마다 적용되며(최대 2대), 회원 분석은 서버에서 집계합니다. 무료 베타에서는 월별 분석 한도를 적용하지 않으며 문서 보관 한도는 유지합니다. 데이터 모델과 다음 단계는 [Firebase 설계](docs/13_FIREBASE_ARCHITECTURE.md)를 참고하세요. 배포본 확인: `.venv/bin/python qa/browser_smoke.py --url https://factaiwrite.web.app --generation --output <새 폴더>`
 
-1. 문서를 붙여넣거나 **파일 열기** 또는 **예문으로 시작**을 누릅니다.
+1. 홈페이지에서 **편집실**을 열고 문서를 붙여넣거나 **파일 열기** 또는 **예문으로 시작**을 누릅니다.
 2. 유형과 보호할 표현을 지정하고 **문서 분석**을 누릅니다.
 3. 원문·밑줄 미리보기·변경 이유를 비교합니다. 제안의 체크를 해제하면 해당 변경을 제외합니다.
 4. **선택한 수정 적용**으로 서버 재검증을 거친 후 **결과 복사**를 누릅니다. 선택이 없으면 **원문 유지 확인**을 거쳐 원문을 복사할 수 있습니다.
@@ -45,11 +45,18 @@ firebase deploy --only hosting:factaiwrite             # 화면과 /api 연결
 - 회원의 편집 설정, 문서 이력, 사용량, 문의, 탈퇴 및 선택 통계가 회원 API에 연결됩니다. 실제 결제와 구독 처리는 이번 작업에서 제외했습니다.
 - 제한적인 수치·보호 표현·패치 검사는 완전한 의미 보존을 증명하지 않습니다. 실제 사용자 평가와 상용 출시 검증은 완료되지 않았습니다.
 
+## 사용자 화면
+
+[홈페이지](https://factaiwrite.web.app/)에서 시작하거나 [편집실](https://factaiwrite.web.app/#editor)로 바로 이동할 수 있습니다. [신경망 정보](https://factaiwrite.web.app/#models)는 서버가 제공하는 실행 정보와 아직 제공하지 않는 지표를 구분합니다. 편집실에서 제안의 원문 위치로 이동하고, 변경 전후를 비교하고, 원문을 복원할 수 있습니다. 사용자 홈페이지에는 관리자 미리보기가 없습니다.
+
+[프론트엔드 인계 및 실행 가이드](docs/FRONTEND_HANDOFF.md) · [설계와 구성도](docs/FRONTEND_ARCHITECTURE.md) · [화면 명세](docs/UI_UX_SPECIFICATION.md) · [디자인 시스템](docs/DESIGN_SYSTEM.md) · [컴포넌트](docs/FRONTEND_COMPONENT_MAP.md) · [백엔드 요청사항](docs/FRONTEND_API_REQUIREMENTS.md) · [테스트 결과](docs/FRONTEND_TEST_REPORT.md)
+
 ## 검증과 패키지
 
 ```sh
 .venv/bin/python -m unittest discover -s qa -v
-node --check web_starter/static/app.js
+node --test qa/editor-api.test.cjs
+node qa/member_ui_smoke.cjs
 .venv/bin/python -m pip install -r qa/requirements.txt
 .venv/bin/python qa/browser_smoke.py --generation
 .venv/bin/python qa/portal_smoke.py

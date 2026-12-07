@@ -1,0 +1,243 @@
+{
+  "at": "2026-12-07T19:43:28.381314+09:00",
+  "base_url": "http://127.0.0.1:8765",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "tests": [
+    {
+      "name": "all_portal_routes_visible_heading_back_forward",
+      "kind": "local_ui",
+      "status": "passed",
+      "seconds": 1.421,
+      "routes": [
+        "login",
+        "signup",
+        "pricing",
+        "billing",
+        "usage",
+        "history",
+        "account",
+        "editor"
+      ],
+      "history_back_forward": true,
+      "storage": {
+        "local": [],
+        "session": []
+      }
+    },
+    {
+      "name": "login_validation_password_toggle_demo_only",
+      "kind": "local_account_demo",
+      "status": "passed",
+      "seconds": 1.537,
+      "storage": {
+        "local": [],
+        "session": []
+      },
+      "real_authentication": false,
+      "password_empty_after_reload": true
+    },
+    {
+      "name": "signup_confirmation_consent_demo_only",
+      "kind": "local_account_demo",
+      "status": "passed",
+      "seconds": 0.947,
+      "password_match_and_consent_required": true,
+      "storage": {
+        "local": [],
+        "session": []
+      },
+      "real_account_created": false
+    },
+    {
+      "name": "monthly_yearly_plan_confirmation_cancel",
+      "kind": "local_payment_demo",
+      "status": "passed",
+      "seconds": 1.328,
+      "cycle_selection": [
+        "monthly",
+        "yearly"
+      ],
+      "cancel_status": "해지 예약 체험",
+      "real_payment": false,
+      "screenshot": "artifacts/portal-pricing.png",
+      "storage": {
+        "local": [],
+        "session": []
+      }
+    },
+    {
+      "name": "real_review_usage_explicit_history_crud_download_refresh",
+      "kind": "real_engine_and_memory_ui",
+      "status": "passed",
+      "seconds": 3.125,
+      "review_usage_count": 1,
+      "accept_added_usage": 0,
+      "explicit_saved_documents": 2,
+      "download_verified": true,
+      "reopen_requires_review": true,
+      "refresh_clears_documents_and_usage": true,
+      "screenshot": "artifacts/portal-history.png"
+    },
+    {
+      "name": "logout_clears_editor_history_usage",
+      "kind": "local_session",
+      "status": "passed",
+      "seconds": 1.5,
+      "logout_resets_tab_session": true,
+      "storage": {
+        "local": [],
+        "session": []
+      }
+    },
+    {
+      "name": "first_demo_preserves_guest_account_switch_requires_clear_confirmation",
+      "kind": "local_session",
+      "status": "passed",
+      "seconds": 1.73,
+      "guest_to_first_demo_preserves_documents": true,
+      "switch_requires_confirmation": true,
+      "cancel_keeps_previous_session": true,
+      "approved_switch_clears_previous_documents_and_usage": true,
+      "storage": {
+        "local": [],
+        "session": []
+      }
+    },
+    {
+      "name": "late_review_after_session_reset_keeps_empty_editor_and_usage",
+      "kind": "fault_real_response_fixture",
+      "status": "passed",
+      "seconds": 1.05,
+      "injection": "real review response delivered after confirmed session reset; AbortController cancellation disabled",
+      "stale_review_did_not_restore_document_or_usage": true
+    },
+    {
+      "name": "admin_preview_removed_and_old_route_redirects",
+      "kind": "user_site_boundary",
+      "status": "passed",
+      "seconds": 0.678,
+      "old_admin_route_redirects_to_editor": true,
+      "admin_menu_and_sample_code_removed": true
+    },
+    {
+      "name": "mobile_routes_320_390_keyboard_labels",
+      "kind": "viewport_and_keyboard",
+      "status": "passed",
+      "seconds": 1.619,
+      "widths": [
+        390,
+        320
+      ],
+      "routes_checked": 8,
+      "keyboard_cycle_selection": true,
+      "unnamed_visible_controls": [],
+      "screenshot": "artifacts/portal-mobile.png"
+    }
+  ],
+  "limitations": [
+    "Account, signup, subscription, payment interactions are local UI demonstrations.",
+    "Actual review/accept requests use the frozen engine; no real authentication or payment is performed.",
+    "Chromium desktop/mobile viewports only; no claim of full WCAG or real mobile-device compliance."
+  ],
+  "browser": "158.0.8127.108",
+  "health": {
+    "status": "ok",
+    "engine_version": "5.0.0",
+    "service_version": "0.2.0",
+    "mode": "local_demo",
+    "document_storage": false,
+    "feedback_collection": false,
+    "accounts": "off",
+    "beta_free": false
+  },
+  "network": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      }
+    ],
+    "external_attempts": [],
+    "password_sent": false,
+    "unknown_api_paths": []
+  },
+  "network_invariants_passed": true,
+  "seconds": 15.609,
+  "passed": 10,
+  "failed": 0,
+  "functional_only": false,
+  "source_sha256": {
+    "web_starter/static/portal.js": "67e5b426bf7adfa1ff0092730351f285e8f4878c420de0553540de4259acc8f2",
+    "web_starter/static/portal.css": "213b52aefce785c678229b9047f53c4384b712e88bcfba4d0c5ce7c63e2db427",
+    "web_starter/static/index.html": "b0d3edf537f0e228b7e7a3af01e3da7645a37688dad4c6a17b768e8c62f3e6a9",
+    "web_starter/static/app.js": "ea83e4bb6491f2de89193f2c98abb173e0296bf7cf8e5bdcaafa9b85443d4224"
+  }
+}

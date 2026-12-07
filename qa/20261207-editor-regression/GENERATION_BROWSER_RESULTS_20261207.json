@@ -1,0 +1,268 @@
+{
+  "at": "2026-12-07T19:43:50.680798+09:00",
+  "base_url": "http://127.0.0.1:8765",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "source_sha256_start": {
+    "index.html": "b0d3edf537f0e228b7e7a3af01e3da7645a37688dad4c6a17b768e8c62f3e6a9",
+    "style.css": "9a6574e2fb42df27f58231bec934f5dbd86d14b5f15106df0ccf6675059ba876",
+    "portal.css": "213b52aefce785c678229b9047f53c4384b712e88bcfba4d0c5ce7c63e2db427",
+    "app.js": "ea83e4bb6491f2de89193f2c98abb173e0296bf7cf8e5bdcaafa9b85443d4224",
+    "editor-api.js": "46a91b244701cba5f61d48b196098f5beef677ecc5927b97580ee777008cdc03",
+    "portal.js": "67e5b426bf7adfa1ff0092730351f285e8f4878c420de0553540de4259acc8f2",
+    "auth.js": "5093ba1ebd46f5d026cfbb0bcfe362223205d2ca2dcfb9e78cbc5ce306fa044b",
+    "import.js": "ac10fa7de551ca9b3710b60aa5a3bcb9ced4d7a97126eab1dd11e8796fd3f808"
+  },
+  "tests": [
+    {
+      "name": "desktop_real_review_partial_accept_clipboard",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.321,
+      "suggestions": 2,
+      "accepted": 1,
+      "clipboard": "read matched accepted output",
+      "screenshot": "artifacts/generation-baseline-desktop.png"
+    },
+    {
+      "name": "no_suggestion_deselect_original_copy",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.337
+    },
+    {
+      "name": "empty_overlength_required_protection",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.014
+    },
+    {
+      "name": "emoji_newlines_literal_xss_offsets",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 0.887
+    },
+    {
+      "name": "source_options_invalidate_selection",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.496
+    },
+    {
+      "name": "structure_off_then_explicit_on",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.116
+    },
+    {
+      "name": "network_failure_and_real_retry",
+      "kind": "fault_then_real_engine",
+      "status": "passed",
+      "seconds": 0.986
+    },
+    {
+      "name": "stale_review_preserves_new_busy_state",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 1.02,
+      "injection": "abort disabled; older review arrives during newer review"
+    },
+    {
+      "name": "stale_accept_does_not_commit",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 1.04,
+      "injection": "old accept arrives during new review; current busy state retained"
+    },
+    {
+      "name": "rollback_original_and_copy_disabled",
+      "kind": "fault_injection",
+      "status": "passed",
+      "seconds": 0.98
+    },
+    {
+      "name": "clipboard_denied_selects_result",
+      "kind": "fault_after_real_accept",
+      "status": "passed",
+      "seconds": 0.994
+    },
+    {
+      "name": "mobile_390_320_keyboard_clipboard",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.07,
+      "widths": [
+        390,
+        320
+      ],
+      "screenshot": "artifacts/generation-baseline-mobile.png",
+      "keyboard": "skip/input/analyze/checkbox/apply/copy verified"
+    },
+    {
+      "name": "labels_landmarks_live_region_sampled_contrast",
+      "kind": "computed_styles",
+      "status": "passed",
+      "seconds": 0.668,
+      "language": "ko",
+      "main": 1,
+      "h1": 1,
+      "live_region": "polite",
+      "unnamed_controls": [],
+      "contrasts": [
+        {
+          "selector": ".intro-copy",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 4.61,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#count",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": false
+        },
+        {
+          "selector": ".preview.empty",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": true
+        },
+        {
+          "selector": ".preview.empty small",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": true
+        },
+        {
+          "selector": ".empty-list",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            255,
+            255,
+            255
+          ],
+          "ratio": 4.92,
+          "gradient_approximation": false
+        },
+        {
+          "selector": ".guide p",
+          "foreground": "rgb(101, 116, 109)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 4.61,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#status",
+          "foreground": "rgb(32, 94, 71)",
+          "background": [
+            247,
+            248,
+            243
+          ],
+          "ratio": 7.15,
+          "gradient_approximation": false
+        },
+        {
+          "selector": "#source::placeholder",
+          "ratio": 4.92
+        }
+      ]
+    },
+    {
+      "name": "generator_default_on_real_candidate_select_accept_copy",
+      "kind": "real_generator",
+      "status": "passed",
+      "seconds": 0.959,
+      "actual_generator_output": "자료를 검토해 전달했습니다.",
+      "default_selected": false,
+      "clipboard": "matched real accept output",
+      "screenshot": "artifacts/generation-desktop.png"
+    },
+    {
+      "name": "generator_rule_overlap_exclusive_and_rules_only_select_all",
+      "kind": "fault_real_generation_response_fixture",
+      "status": "passed",
+      "seconds": 0.939,
+      "injection": "real generated response + synthetic same-span rule; no accept performed"
+    },
+    {
+      "name": "generation_mode_change_ignores_stale_response",
+      "kind": "fault_real_response_fixtures",
+      "status": "passed",
+      "seconds": 0.973,
+      "injection": "real on/off response fixtures, aborted request deliberately allowed to finish"
+    },
+    {
+      "name": "missing_generator_message_keeps_rule_suggestions",
+      "kind": "fault_real_rule_response_fixture",
+      "status": "passed",
+      "seconds": 0.813,
+      "injection": "model-unavailable metadata on real rule response; physical model files untouched"
+    },
+    {
+      "name": "generation_mobile_keyboard_390_320_copy",
+      "kind": "real_generator",
+      "status": "passed",
+      "seconds": 1.013,
+      "widths": [
+        390,
+        320
+      ],
+      "screenshot": "artifacts/generation-mobile.png",
+      "keyboard": "real neural checkbox/apply/copy verified"
+    },
+    {
+      "name": "mixed_real_rules_and_generator_select_accept_copy",
+      "kind": "real_generator_and_rules",
+      "status": "passed",
+      "seconds": 1.036,
+      "real_rule_edits": 2,
+      "real_generator_edits": 1,
+      "accepted": 3,
+      "output": "자료를 검토해 전달했습니다. 실무 경험을 쌓았습니다. 자료를 검토해 전달했습니다."
+    }
+  ],
+  "limitations": [
+    "Chromium desktop automation only; Safari, iOS/Android and real screen readers not tested.",
+    "Labels, landmarks, keyboard, widths and sampled contrast do not constitute WCAG conformance.",
+    "Fault-injected failure, rollback and stale responses do not measure engine quality or production availability."
+  ],
+  "browser": "158.0.8127.108",
+  "seconds": 20.382,
+  "source_sha256_end": {
+    "index.html": "b0d3edf537f0e228b7e7a3af01e3da7645a37688dad4c6a17b768e8c62f3e6a9",
+    "style.css": "9a6574e2fb42df27f58231bec934f5dbd86d14b5f15106df0ccf6675059ba876",
+    "portal.css": "213b52aefce785c678229b9047f53c4384b712e88bcfba4d0c5ce7c63e2db427",
+    "app.js": "ea83e4bb6491f2de89193f2c98abb173e0296bf7cf8e5bdcaafa9b85443d4224",
+    "editor-api.js": "46a91b244701cba5f61d48b196098f5beef677ecc5927b97580ee777008cdc03",
+    "portal.js": "67e5b426bf7adfa1ff0092730351f285e8f4878c420de0553540de4259acc8f2",
+    "auth.js": "5093ba1ebd46f5d026cfbb0bcfe362223205d2ca2dcfb9e78cbc5ce306fa044b",
+    "import.js": "ac10fa7de551ca9b3710b60aa5a3bcb9ced4d7a97126eab1dd11e8796fd3f808"
+  },
+  "source_unchanged_during_run": true,
+  "passed": 19,
+  "failed": 0
+}

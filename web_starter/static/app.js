@@ -5,6 +5,15 @@ const cp = text => Array.from(text), length = text => cp(text).length;
 const EXAMPLE = '실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다.';
 let report = null, request = null, selected = new Set(), busy = false;
 let committed = false, committedText = '', epoch = 0, controller = null;
+let focusedEditId = null, committedGeneratedCount = 0;
+const editingAPI = window.HWTEditingAPI;
+const client = editingAPI.createClient({getMember: () => window.HWTAuth?.user || null,
+  onMemberLimit: () => window.HWTPortal?.syncUsage()});
+let insights = {state: 'idle', engineVersion: null, serviceVersion: null, engineVersionSource: null,
+  review: null, accept: null, generation: null, checks: [],
+  selection: {selected: 0, total: 0}, result: {confirmed: false, changed: false, generatedApplied: 0}};
+let lastInsights = '';
+window.HWTInsights = Object.freeze({read: () => JSON.parse(JSON.stringify(insights))});
 const generated = edit => edit.source === 'generator';
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 const defaultChoices = edits => new Set(edits.filter(edit => !generated(edit) && edit.default_selected !== false).map(edit => edit.id));
@@ -36,11 +45,184 @@ function generationStatus(data = null) {
   else if (g.skipped > 0) target.textContent += ' 길이·보호 조건 또는 처리 한도로 일부 문장은 생략했습니다.';
 }
 
+// Engine diagnostics: shown exactly as the engine computed them (context), never rewritten.
+const STYLE_NAMES = {formal_polite: '합니다체', polite: '해요체', plain: '-다체'};
+function clearDiagnostics() {
+  $('diagnostics').hidden = true;
+  $('diagnostics-body').replaceChildren();
+}
+function selectOccurrence(term, button) {
+  const text = src.value;
+  const from = Number(button.dataset.next || 0);
+  let index = text.indexOf(term, from);
+  if (index < 0) index = text.indexOf(term);
+  if (index < 0) { status('원문에서 해당 표현을 찾지 못했습니다.', true); return; }
+  button.dataset.next = String(index + term.length);
+  src.focus();
+  src.setSelectionRange(index, index + term.length);
+  status(`원문에서 '${term}' 위치를 선택했습니다. 고치면 다시 분석해 주세요.`);
+}
+function diagnosticCard(title, value, detail) {
+  const card = element('div', undefined, 'diagnostic');
+  card.append(element('h3', title));
+  if (value !== undefined) card.append(element('strong', value));
+  if (detail) card.append(detail instanceof Node ? detail : element('p', detail));
+  return card;
+}
+function renderDiagnostics(data) {
+  clearDiagnostics();
+  const context = data?.context;
+  if (!context) return;
+  const diag = context.diagnostics || {};
+  const analysis = context.reference_and_mention_analysis || {};
+  const body = $('diagnostics-body');
+  const repeated = Array.isArray(diag.repeated_surface_terms) ? diag.repeated_surface_terms : [];
+  if (repeated.length) {
+    const chips = element('div', undefined, 'diagnostic-chips');
+    for (const item of repeated) {
+      const chip = element('button', `${item.term} ${item.count}회`, 'diagnostic-chip');
+      chip.type = 'button';
+      chip.setAttribute('aria-label', `원문에서 '${item.term}' 위치 선택 (${item.count}회)`);
+      chip.addEventListener('click', () => selectOccurrence(item.term, chip));
+      chips.append(chip);
+    }
+    const card = diagnosticCard('반복 표현', `${repeated.length}개`, chips);
+    card.classList.add('wide');
+    card.append(element('p', '세 글자 이상 같은 표현이 두 번 이상 나온 곳입니다. 다른 표현으로 바꿀지 검토해 보세요.'));
+    body.append(card);
+  }
+  const sentences = Array.isArray(analysis.repeated_sentences) ? analysis.repeated_sentences : [];
+  if (sentences.length) {
+    const list = element('ul');
+    for (const item of sentences) list.append(element('li', `${item.text} (${item.units.length}회)`));
+    body.append(diagnosticCard('반복 문장', `${sentences.length}개`, list));
+  }
+  const styles = analysis.style_endings || {};
+  const styleParts = Object.entries(styles).filter(([, units]) => Array.isArray(units) && units.length)
+    .map(([kind, units]) => `${STYLE_NAMES[kind] || kind} ${units.length}문장`);
+  if (styleParts.length) {
+    body.append(diagnosticCard('문장 끝 문체', analysis.mixed_endings ? '섞여 있음' : '일관됨',
+      analysis.mixed_endings ? `${styleParts.join(' · ')} — 한 문체로 맞추는 것을 검토해 보세요.` : styleParts.join(' · ')));
+  }
+  if (typeof context.units === 'number') {
+    const long = Number(context.long_units || 0);
+    body.append(diagnosticCard('문장 길이', long ? `100자 넘는 문장 ${long}개` : '100자 넘는 문장 없음',
+      `전체 ${context.units}문장 · ${(diag.characters || 0).toLocaleString('ko-KR')}자`));
+  }
+  if (typeof diag.nominal_action_count === 'number') {
+    body.append(diagnosticCard("'~을/를 진행·수행' 표현", `${diag.nominal_action_count}개`,
+      diag.nominal_action_count ? '동작을 \'진행·수행\'에 맡긴 표현입니다. 더 간결하게 쓸 수 있는지 검토해 보세요.' : '해당 표현이 없습니다.'));
+  }
+  const facts = Array.isArray(context.protected_facts) ? context.protected_facts : [];
+  if (facts.length) {
+    body.append(diagnosticCard('보호된 수치', `${facts.length}개`,
+      `${[...new Set(facts.map(fact => fact.text))].join(', ')} — 자동 편집에서 바꾸지 않습니다.`));
+  }
+  const cues = Array.isArray(context.explicit_discourse_cues) ? context.explicit_discourse_cues : [];
+  if (cues.length) {
+    body.append(diagnosticCard('연결어', `${cues.length}곳`,
+      `${cues.map(cue => `'${cue.cue}'`).join(', ')}로 앞 문장과 이어집니다.`));
+  }
+  if (diag.specificity_note) body.append(element('p', diag.specificity_note, 'diagnostic-note'));
+  $('diagnostics').hidden = !body.children.length;
+}
+
 function element(tag, text, className) {
   const el = document.createElement(tag);
   if (text !== undefined) el.textContent = text;
   if (className) el.className = className;
   return el;
+}
+const CHECK_NAMES = {numbers: '수치', negation: '부정 표현', protected_count: '보호 표현',
+  forward_patch: '정방향 편집', reverse_patch: '역방향 복원', document_context: '문서 문맥',
+  discourse_markers: '연결 표현', no_structural_warning: '구조 경고', unit_subset: '문장별 선택',
+  surface: '표면 보존', signature: '내용 표지', scope_markers: '범위 표현', linebreaks: '줄바꿈'};
+const REJECTION_NAMES = {unterminated: '생성 종료 미확인', empty_or_whitespace: '빈 결과·공백', invalid_unicode: '문자 형식',
+  length: '길이 변화', unchanged: '원문과 같음', linebreaks: '줄바꿈 변화', opaque_symbols: '특수 문자 변화',
+  sentence_ending: '문장 끝 기호 변화', protected_or_risk: '보호·주의 조건', repetition: '반복 표현', content_change: '내용 표지 변화',
+  grammar_markers: '문법 표지 변화', relation_change: '관계·순서 표지 변화', tense_or_polarity: '시제·부정 표현 변화',
+  structure_disabled: '구조 변경 옵션 꺼짐', large_change: '변경 범위 초과', preservation_checks: '보존 검사',
+  duplicate_rule: '기존 규칙 제안과 중복', document_checks: '문서 검사', other: '기타'};
+const SKIP_NAMES = {protected: '보호 구간', risk_or_scope: '주의·범위 표현', required: '사용자 보호 표현',
+  unit_length: '문장 길이·줄바꿈', call_limit: '처리 문장 수 한도', time_budget: '처리 시간 한도', other: '기타'};
+function safeCounts(counts, names) {
+  const result = {};
+  for (const [key, count] of Object.entries(counts)) {
+    const safe = Object.hasOwn(names, key) ? key : 'other';
+    result[safe] = (result[safe] || 0) + count;
+  }
+  return result;
+}
+function safeChecks(checks) {
+  const result = [];
+  for (const [name, passed] of Object.entries(checks)) {
+    const safe = Object.hasOwn(CHECK_NAMES, name) || /^(unit|generation)_\d+$/.test(name) ? name : 'other';
+    const existing = result.find(check => check.name === safe);
+    if (existing) existing.passed = existing.passed && passed;
+    else result.push({name: safe, passed});
+  }
+  return result;
+}
+function publishInsights(update = {}) {
+  insights = {...insights, ...update, selection: {selected: selected.size, total: report?.edits.length || 0},
+    result: {confirmed: committed, changed: committed && committedText !== request?.text,
+      generatedApplied: committed ? committedGeneratedCount : 0}};
+  const serialized = JSON.stringify(insights);
+  if (serialized === lastInsights) return;
+  lastInsights = serialized;
+  renderRunDetails();
+  window.dispatchEvent(new CustomEvent('hwt-insights', {detail: window.HWTInsights.read()}));
+}
+function runSummary(phase, response) {
+  const data = response.data, g = data.generation;
+  const update = {[phase]: {status: data.status, roundTripMs: response.roundTripMs, editCount: data.edits.length},
+    checks: safeChecks(data.checks)};
+  if (phase === 'review') {
+    update.engineVersion = data.version; update.serviceVersion = data.service_version; update.engineVersionSource = 'review';
+    update.accept = null;
+  }
+  if (g) update.generation = {phase, mode: g.mode, status: g.status, modelVersion: g.model_version,
+    attempted: g.attempted, suggested: g.suggested, rejected: g.rejected, skipped: g.skipped, failure: g.failure,
+    rejectionCounts: safeCounts(g.rejection_counts, REJECTION_NAMES), skipCounts: safeCounts(g.skip_counts, SKIP_NAMES)};
+  return update;
+}
+function renderRunDetails() {
+  const body = $('run-details-body'); if (!body) return;
+  body.replaceChildren();
+  const versions = [insights.engineVersion ? `엔진 ${insights.engineVersion}` : '엔진 버전 확인 전',
+    insights.serviceVersion ? `서비스 ${insights.serviceVersion}` : '서비스 버전 확인 전'];
+  body.append(element('p', versions.join(' · '), 'run-versions'));
+  if (!insights.review && !insights.accept) {
+    body.append(element('p', insights.state === 'reviewing' ? '분석 응답을 기다리고 있습니다.' : '실제 분석이 완료되면 실행 정보가 표시됩니다.'));
+  }
+  for (const [key, title] of [['review', '문서 분석'], ['accept', '선택 적용 재검증']]) {
+    const run = insights[key]; if (!run) continue;
+    const elapsed = run.roundTripMs === null ? '응답 시간 미확인' : `${(run.roundTripMs / 1000).toFixed(2)}초 왕복`;
+    const result = run.status === 'error' ? '요청 실패' : run.status === 'rolled_back' ? '원문 유지 · 검증 실패' : '응답 수신';
+    body.append(element('p', `${title} · ${result} · ${elapsed}${run.editCount === null ? '' : ` · 제안 ${run.editCount}개`}`));
+  }
+  const g = insights.generation;
+  if (g) {
+    const names = {disabled: '사용 안 함 · 옵션 꺼짐', complete: '검토 완료', partial: '일부 검토', budget_exceeded: '시간 한도 도달', unavailable: '사용 불가'};
+    body.append(element('p', `생성 모델 ${g.modelVersion} · ${names[g.status]} · ${g.phase === 'accept' ? '적용 재검증' : '분석'} 응답 기준`));
+    body.append(element('p', `생성 시도 문장 ${g.attempted}개 · 추가 제안 ${g.suggested}개 · 보류 ${g.rejected}개 · 생략 ${g.skipped}개`));
+    const failures = {timeout: '생성 처리 시간 초과', busy: '생성 모델 처리 중', model_unavailable: '생성 모델 사용 불가'};
+    if (g.failure) body.append(element('p', failures[g.failure], 'run-failure'));
+    for (const [counts, labels, title] of [[g.rejectionCounts, REJECTION_NAMES, '보류 사유'], [g.skipCounts, SKIP_NAMES, '생략 사유']]) {
+      const items = Object.entries(counts).filter(([, count]) => count > 0);
+      if (items.length) body.append(element('p', `${title} · ${items.map(([key, count]) => `${labels[key]} ${count}개`).join(' · ')}`));
+    }
+  }
+  if (insights.result.confirmed) body.append(element('p', `확정 결과에 반영된 생성 제안 ${insights.result.generatedApplied}개`));
+  if (insights.checks.length) {
+    const checks = element('ul', undefined, 'run-checks');
+    for (const check of insights.checks) {
+      const title = CHECK_NAMES[check.name] || (check.name === 'other' ? '기타 검사' : check.name.startsWith('generation_') ? '생성 문장별 검사' : '문장별 검사');
+      checks.append(element('li', `${title}: ${check.passed ? '통과' : '미통과'}`));
+    }
+    body.append(checks);
+  }
+  body.append(element('p', '왕복 시간에는 네트워크와 서버 대기가 포함됩니다. 모델별 추론 횟수·파라미터 수는 API에서 제공하지 않습니다. 검사 통과가 의미와 사실의 정확성을 보증하지 않습니다.', 'run-limit-note'));
 }
 function status(message, error = false) {
   $('status').textContent = message;
@@ -94,8 +276,11 @@ function buttons() {
   $('share-stats').hidden = !committed || !report?.edits.length || !window.HWTAuth?.profile;
   $('share-stats').disabled = busy || report?.shared === true;
   $('save-history').disabled = busy || !committed;
+  if ($('restore-original')) $('restore-original').disabled = busy || !report || report.status === 'rolled_back';
+  if ($('view-result')) $('view-result').hidden = !committed;
   $('selection-count').textContent = report ? `${selected.size}개 선택 · ${report.edits.length - selected.size}개 제외` : '선택 대기';
   document.querySelector('.workspace').setAttribute('aria-busy', String(busy));
+  publishInsights();
 }
 function emptyPreview(title = '문서를 입력하면\n다음 문장이 여기에 펼쳐집니다.', hint = '변경된 표현은 밑줄로 표시됩니다.') {
   preview.className = 'preview empty';
@@ -109,14 +294,17 @@ function emptyList(title, hint) {
 function invalidate(message = '') {
   epoch++;
   controller?.abort(); controller = null;
+  client.cancel(); focusedEditId = null;
   busy = false; report = null; request = null; selected.clear();
-  committed = false; committedText = '';
+  committed = false; committedText = ''; committedGeneratedCount = 0;
   emptyPreview();
+  clearDiagnostics();
   emptyList('아직 편집 제안이 없습니다.', '분석 후 표현별로 변경 내용과 이유를 확인할 수 있어요.');
   $('total').textContent = '0';
   $('count').textContent = `${length(src.value).toLocaleString('ko-KR')} / 20,000자`;
   badge('분석 전'); step('input');
   generationStatus();
+  publishInsights({state: 'idle', review: null, accept: null, generation: null, checks: []});
   status(message || (src.value.trim() ? '준비됐습니다. 문서를 분석해 주세요.' : '편집할 문서를 입력하세요.'));
   buttons();
 }
@@ -126,11 +314,36 @@ function draw() {
   preview.className = 'preview'; preview.replaceChildren();
   for (const edit of report.edits.filter(edit => selected.has(edit.id)).sort((a, b) => a.start - b.start)) {
     preview.append(document.createTextNode(chars.slice(pos, edit.start).join('')));
-    preview.append(element('u', edit.replacement));
+    const mark = element('u', edit.replacement, edit.id === focusedEditId ? 'focused-edit' : '');
+    mark.dataset.editId = edit.id;
+    if (!edit.replacement) { mark.classList.add('deletion-mark'); mark.setAttribute('aria-label', `삭제: ${edit.original}`); }
+    preview.append(mark);
     pos = edit.end;
   }
   preview.append(document.createTextNode(chars.slice(pos).join('')));
   badge(`${selected.size}개 선택 · 미확정`); buttons();
+}
+function locateEdit(edit) {
+  if (!report || src.value !== report.original || busy) return;
+  focusedEditId = edit.id;
+  for (const card of $('list').querySelectorAll('.item')) card.classList.toggle('focused', card.dataset.editId === edit.id);
+  for (const mark of preview.querySelectorAll('[data-edit-id]')) mark.classList.toggle('focused-edit', mark.dataset.editId === edit.id);
+  src.focus({preventScroll: true});
+  src.setSelectionRange(editingAPI.codePointToUtf16(src.value, edit.start), editingAPI.codePointToUtf16(src.value, edit.end));
+  // Measure the wrapped prefix with the textarea's actual typography. This also
+  // handles long documents, Korean wrapping and astral characters without guessing lines.
+  const style = getComputedStyle(src), mirror = element('div');
+  for (const property of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'wordBreak', 'overflowWrap', 'tabSize']) mirror.style[property] = style[property];
+  Object.assign(mirror.style, {position: 'fixed', visibility: 'hidden', pointerEvents: 'none', whiteSpace: 'pre-wrap',
+    boxSizing: 'border-box', width: `${src.clientWidth}px`, top: '0', left: '0'});
+  mirror.append(document.createTextNode(cp(src.value).slice(0, edit.start).join('')));
+  const marker = element('span', edit.original || '\u200b'); mirror.append(marker); document.body.append(mirror);
+  src.scrollTop = Math.max(0, marker.offsetTop - src.clientHeight / 3); mirror.remove();
+  src.scrollIntoView({block: 'nearest', behavior: 'auto'});
+  const mark = Array.from(preview.querySelectorAll('[data-edit-id]')).find(node => node.dataset.editId === edit.id);
+  if (mark) preview.scrollTop = Math.max(0, mark.offsetTop - preview.offsetTop - preview.clientHeight / 3);
+  status(`원문의 제안 위치를 강조했습니다. ${selected.has(edit.id) ? '적용 선택은 유지됩니다.' : '이 제안은 선택되지 않았습니다.'}`);
 }
 const REASONS = {
   experience: '경험을 나타내는 표현을 더 간결하게 다듬었습니다.',
@@ -157,7 +370,8 @@ function renderList() {
     return;
   }
   report.edits.forEach((edit, index) => {
-    const label = element('label', undefined, `item${selected.has(edit.id) ? '' : ' excluded'}${generated(edit) ? ' generated-item' : ''}`);
+    const label = element('div', undefined, `item${selected.has(edit.id) ? '' : ' excluded'}${generated(edit) ? ' generated-item' : ''}${focusedEditId === edit.id ? ' focused' : ''}`);
+    label.dataset.editId = edit.id;
     const check = element('input'); check.type = 'checkbox';
     check.dataset.editId = edit.id;
     check.checked = selected.has(edit.id); check.disabled = busy || committed;
@@ -172,7 +386,12 @@ function renderList() {
     change.append(element('del', edit.original || '(삽입 위치)'), arrow, element('strong', edit.replacement || '(삭제)'));
     body.append(meta, change, element('small', REASONS[edit.rule] || edit.reason, 'item-reason'));
     if (generated(edit)) body.append(element('small', '생성 제안 · 의미와 사실을 직접 확인해 주세요. 선택하면 같은 구간의 다른 제안이 해제됩니다.', 'generation-note'));
-    label.append(check, body); $('list').append(label);
+    const choice = element('label', undefined, 'edit-select-label'); choice.append(check, element('span', `제안 ${index + 1} 선택`, 'sr'));
+    const locate = element('button', '원문 위치', 'edit-location text-button'); locate.type = 'button';
+    locate.dataset.editId = edit.id; locate.disabled = busy;
+    locate.setAttribute('aria-label', `제안 ${index + 1} 원문 위치로 이동 · 선택 상태 유지`);
+    locate.addEventListener('click', () => locateEdit(edit)); body.append(locate);
+    label.append(choice, body); $('list').append(label);
     check.addEventListener('change', () => {
       let removed = 0;
       if (check.checked) {
@@ -187,37 +406,11 @@ function renderList() {
     });
   });
 }
-async function post(path, payload, signal) {
-  let response;
-  const headers = {'Content-Type': 'application/json'};
-  // Signed-in members' reviews count against their plan (server-side quota).
-  const member = path === '/api/review' ? window.HWTAuth?.user : null;
-  try {
-    if (member) {
-      headers.Authorization = 'Bearer ' + await member.getIdToken();
-      headers['Idempotency-Key'] = crypto.randomUUID();
-    }
-    response = await fetch(path, {method: 'POST', headers, body: JSON.stringify(payload), signal});
-  }
-  catch (error) {
-    if (error.name === 'AbortError') throw error;
-    throw new Error('서버에 연결할 수 없습니다. 로컬 서버 실행 상태를 확인해 주세요.');
-  }
-  let data;
-  try { data = await response.json(); } catch { throw new Error('서버 응답을 읽을 수 없습니다. 다시 분석해 주세요.'); }
-  if (!response.ok) {
-    if ([403,413,429].includes(response.status) && member) window.HWTPortal?.syncUsage();
-    const messages = {413: '요청 크기가 너무 큽니다. 문서와 보호 표현을 줄여 주세요.', 429: '요청이 많습니다. 잠시 후 다시 시도해 주세요.', 503: '편집 엔진이 준비되지 않았거나 사용 중입니다. 잠시 후 다시 시도해 주세요.', 504: '처리 시간이 초과됐습니다. 문서를 나누어 다시 분석해 주세요.'};
-    // Plan limits and account errors carry a specific server message; prefer it.
-    const specific = [401, 403, 409, 413, 429].includes(response.status) && typeof data.detail === 'string' ? data.detail : '';
-    throw new Error(specific || messages[response.status] || (typeof data.detail === 'string' ? data.detail : '요청을 처리하지 못했습니다. 다시 시도해 주세요.'));
-  }
-  return data;
-}
 function begin() {
   const token = ++epoch;
+  client.cancel();
   controller?.abort(); controller = new AbortController(); busy = true;
-  committed = false; committedText = ''; buttons();
+  committed = false; committedText = ''; committedGeneratedCount = 0; buttons();
   return {token, signal: controller.signal};
 }
 function finish(token) {
@@ -230,16 +423,18 @@ $('review').addEventListener('click', async () => {
   if (busy || validation() || !src.value.trim()) return;
   const payload = {text: src.value, genre: $('genre').value, allow_structure: $('structure').checked, required: requiredTerms(), generation_mode: $('generator').checked ? 'suggest' : 'off'};
   report = null; request = null; selected.clear();
+  focusedEditId = null;
   const {token, signal} = begin();
+  publishInsights({state: 'reviewing', review: null, accept: null, generation: null, checks: []});
   emptyPreview('문장을 살펴보고 있습니다.', '원문은 그대로 유지됩니다.');
-  emptyList('편집 제안을 찾고 있습니다.'); $('total').textContent = '0';
+  emptyList('편집 제안을 찾고 있습니다.'); $('total').textContent = '0'; clearDiagnostics();
   badge('분석 중'); step('review'); status('문서를 분석하고 있습니다.');
   $('generation-status').textContent = $('generator').checked ? '기본 편집과 신경망 문장 제안을 함께 살펴보고 있습니다.' : '';
   try {
-    const data = await post('/api/review', payload, signal);
+    const response = await client.review(payload, {signal}), data = response.data;
     if (token !== epoch) return;
-    if (data.original !== payload.text || !Array.isArray(data.edits) || data.offset_unit !== 'unicode_codepoint') throw new Error('원문과 응답이 일치하지 않습니다. 다시 분석해 주세요.');
-    request = payload; report = data; selected = defaultChoices(data.edits); draw(); generationStatus(data);
+    request = payload; report = data; selected = defaultChoices(data.edits); draw(); generationStatus(data); renderDiagnostics(data);
+    publishInsights({...runSummary('review', response), state: data.status === 'rolled_back' ? 'rolled_back' : 'reviewed'});
     if (data.status !== 'rolled_back') window.HWTPortal?.recordReview({characters: length(payload.text), genre: payload.genre, suggestions: data.edits.length});
     const skipped = data.units?.filter(unit => unit.status === 'unit_limit').length || 0;
     const suffix = skipped ? ` 600자를 넘는 문장 ${skipped}개는 분석에서 제외됐습니다.` : '';
@@ -250,16 +445,18 @@ $('review').addEventListener('click', async () => {
     if (token !== epoch) return;
     report = null; request = null;
     emptyPreview('분석을 완료하지 못했습니다.', '입력한 원문은 왼쪽에 그대로 남아 있습니다.');
-    emptyList('분석 결과가 없습니다. 다시 시도해 주세요.'); badge('분석 실패', 'error'); status(error.message, true);
+    emptyList('분석 결과가 없습니다. 다시 시도해 주세요.'); badge('분석 실패', 'error'); status(error.message, true); clearDiagnostics();
     generationStatus();
+    publishInsights({state: 'error', review: {status: 'error', roundTripMs: null, editCount: null}, accept: null, generation: null, checks: []});
   } finally { finish(token); }
 });
 $('accept').addEventListener('click', async () => {
   if (busy || !report || !request || committed || report.status === 'rolled_back') return;
   const payload = {...request, source_sha256: report.source_sha256, selected_ids: [...selected]};
   const {token, signal} = begin(); renderList(); badge('재검증 중'); status('선택한 편집을 서버에서 다시 검증하고 있습니다.');
+  publishInsights({state: 'accepting', accept: null});
   try {
-    const data = await post('/api/accept', payload, signal);
+    const response = await client.accept(payload, report, {signal}), data = response.data;
     if (token !== epoch) return;
     const unchanged = !payload.selected_ids.length && data.output === payload.text && data.applied === false;
     const checksPassed = data.checks && Object.keys(data.checks).length > 0 && Object.values(data.checks).every(value => value === true);
@@ -268,25 +465,44 @@ $('accept').addEventListener('click', async () => {
       report = null; request = null; selected.clear(); $('total').textContent = '0';
       emptyList('적용이 취소됐습니다. 원문을 다시 분석해 주세요.');
       $('generation-status').textContent = '';
+      publishInsights({...runSummary('accept', response), state: 'rolled_back'});
       badge('원문 유지', 'error'); status('검증을 통과하지 못해 원문을 유지했습니다. 결과는 확정되지 않았습니다.', true); return;
     }
     preview.className = 'preview'; preview.replaceChildren();
     const chars = cp(data.output); let pos = 0;
     for (const edit of data.edits.slice().sort((a, b) => a.preview_start - b.preview_start)) {
       preview.append(document.createTextNode(chars.slice(pos, edit.preview_start).join('')));
-      preview.append(element('u', chars.slice(edit.preview_start, edit.preview_end).join(''))); pos = edit.preview_end;
+      const mark = element('u', chars.slice(edit.preview_start, edit.preview_end).join(''), edit.id === focusedEditId ? 'focused-edit' : '');
+      mark.dataset.editId = edit.id;
+      if (!edit.replacement) { mark.classList.add('deletion-mark'); mark.setAttribute('aria-label', `삭제: ${edit.original}`); }
+      preview.append(mark); pos = edit.preview_end;
     }
     preview.append(document.createTextNode(chars.slice(pos).join('')));
-    committed = true; committedText = data.output; badge(unchanged ? '원문 유지 확인' : '선택 적용 완료', 'applied'); step('apply');
+    committed = true; committedText = data.output; committedGeneratedCount = data.edits.filter(generated).length;
+    badge(unchanged ? '원문 유지 확인' : '선택 적용 완료', 'applied'); step('apply');
     generationStatus(report);
+    publishInsights({...runSummary('accept', response), state: 'confirmed'});
     status(unchanged ? '원문 유지가 확인됐습니다. 원문을 복사할 수 있습니다.' : '선택한 수정이 적용됐습니다. 의미와 사실을 직접 확인해 주세요.');
   } catch (error) {
     if (token !== epoch) return;
     badge('미확정 · 재시도 가능', 'error'); status(error.message, true);
+    publishInsights({state: 'error', accept: {status: 'error', roundTripMs: null, editCount: null}});
   } finally { finish(token); }
 });
 $('all').addEventListener('click', () => { if (!report || busy || committed) return; selected = defaultChoices(report.edits); renderList(); draw(); status($('generator').checked ? '규칙 제안을 선택했습니다. 신경망 제안은 내용을 확인한 뒤 개별 선택해 주세요.' : '모든 제안을 선택했습니다. 아직 원문에는 적용되지 않았습니다.'); });
 $('none').addEventListener('click', () => { if (!report || busy || committed) return; selected.clear(); renderList(); draw(); status('모든 제안을 제외했습니다. 원문을 유지할 수 있습니다.'); });
+$('restore-original')?.addEventListener('click', () => {
+  if (busy || !report || report.status === 'rolled_back') return;
+  epoch++; controller?.abort(); controller = null; client.cancel();
+  committed = false; committedText = ''; committedGeneratedCount = 0; selected.clear(); focusedEditId = null;
+  renderList(); draw(); generationStatus(report); step('review');
+  publishInsights({...runSummary('review', {data: report, roundTripMs: insights.review?.roundTripMs ?? null}), state: 'reviewed'});
+  status('확정을 취소하고 원문 미리보기로 복원했습니다. 제안을 다시 선택하거나 원문 유지 확인 후 복사할 수 있습니다.');
+});
+$('jump-suggestions')?.addEventListener('click', () => {
+  const heading = $('suggestions-heading'); if (!heading) return;
+  heading.setAttribute('tabindex', '-1'); heading.focus({preventScroll: true}); heading.scrollIntoView({block: 'start', behavior: 'auto'});
+});
 $('copy').addEventListener('click', async () => {
   if (!committed || busy) return;
   const token = epoch, text = committedText;
@@ -298,6 +514,19 @@ $('copy').addEventListener('click', async () => {
     status('클립보드 접근이 허용되지 않았습니다. 선택된 결과를 직접 복사해 주세요.', true);
   }
 });
+// Keep the source and the preview on the same lines. Both panes share font, line
+// height and padding, so the same scroll offset shows the same lines.
+let syncingScroll = false;
+function syncScroll(from, to) {
+  if (syncingScroll) return;
+  const target = to.scrollHeight - to.clientHeight;
+  if (target <= 0) return;
+  syncingScroll = true;
+  to.scrollTop = Math.min(from.scrollTop, target);
+  requestAnimationFrame(() => { syncingScroll = false; });
+}
+src.addEventListener('scroll', () => syncScroll(src, preview), {passive: true});
+preview.addEventListener('scroll', () => syncScroll(preview, src), {passive: true});
 $('clear').addEventListener('click', () => { src.value = ''; $('required').value = ''; invalidate('문서와 편집 내역을 지웠습니다.'); src.focus(); });
 $('example').addEventListener('click', () => { src.value = EXAMPLE; $('required').value = ''; $('genre').value = 'general'; $('structure').checked = false; invalidate('예문을 불러왔습니다. 문서를 분석해 보세요.'); src.focus(); });
 $('generation-example').addEventListener('click', () => { src.value = '자료를 검토해서 전달했습니다.'; $('required').value = ''; $('genre').value = 'general'; $('structure').checked = false; $('generator').checked = true; invalidate('신경망 예문을 불러왔습니다. 분석 후 생성 제안을 직접 선택해 보세요.'); src.focus(); });
@@ -355,4 +584,9 @@ window.HWTEditor = Object.freeze({
   }
 });
 invalidate();
-fetch('/api/health').then(response => { if (!response.ok) throw new Error(); return response.json(); }).then(data => { $('engine-status').textContent = `Engine ${data.engine_version} · ${data.mode === 'hosted_demo' ? '온라인 체험' : '로컬 서비스'}`; }).catch(() => { $('engine-status').textContent = '로컬 서버 연결을 확인해 주세요'; });
+window.HWTServiceHealth = client.health().then(({data}) => data).catch(() => null);
+window.HWTServiceHealth.then(data => {
+  if (!data) { $('engine-status').textContent = '서버 연결을 확인해 주세요'; return; }
+  $('engine-status').textContent = `Engine ${data.engine_version} · ${data.mode === 'hosted_demo' ? '온라인 체험' : '로컬 서비스'}`;
+  if (insights.engineVersionSource !== 'review') publishInsights({engineVersion: data.engine_version, serviceVersion: data.service_version, engineVersionSource: 'health'});
+});

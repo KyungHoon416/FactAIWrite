@@ -1,0 +1,1039 @@
+{
+  "at": "2026-12-07T19:43:18.668921+09:00",
+  "base_url": "http://127.0.0.1:8765",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "source_sha256_start": {
+    "index.html": "b0d3edf537f0e228b7e7a3af01e3da7645a37688dad4c6a17b768e8c62f3e6a9",
+    "style.css": "9a6574e2fb42df27f58231bec934f5dbd86d14b5f15106df0ccf6675059ba876",
+    "portal.css": "213b52aefce785c678229b9047f53c4384b712e88bcfba4d0c5ce7c63e2db427",
+    "app.js": "ea83e4bb6491f2de89193f2c98abb173e0296bf7cf8e5bdcaafa9b85443d4224",
+    "editor-api.js": "46a91b244701cba5f61d48b196098f5beef677ecc5927b97580ee777008cdc03",
+    "portal.js": "67e5b426bf7adfa1ff0092730351f285e8f4878c420de0553540de4259acc8f2",
+    "auth.js": "5093ba1ebd46f5d026cfbb0bcfe362223205d2ca2dcfb9e78cbc5ce306fa044b",
+    "import.js": "ac10fa7de551ca9b3710b60aa5a3bcb9ced4d7a97126eab1dd11e8796fd3f808"
+  },
+  "tests": [
+    {
+      "name": "public_routes_aliases_history_input_preservation",
+      "kind": "real_browser",
+      "status": "passed",
+      "seconds": 2.633,
+      "routes": [
+        "home",
+        "editor",
+        "about",
+        "help",
+        "models",
+        "error",
+        "unknown",
+        "analysis",
+        "result"
+      ],
+      "input_preserved": true,
+      "admin_redirect": true,
+      "screenshot": "artifacts/home-desktop.png"
+    },
+    {
+      "name": "unicode_location_accept_restore_revalidate_copy",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.227,
+      "offsets": [
+        {
+          "codepoint_start": 2,
+          "utf16_start": 3,
+          "selected_text_matches": true
+        },
+        {
+          "codepoint_start": 21,
+          "utf16_start": 22,
+          "selected_text_matches": true
+        }
+      ],
+      "restore_clears_confirmation_and_selection": true,
+      "original_copy_after_revalidation": true,
+      "screenshot": "artifacts/editor-desktop.png"
+    },
+    {
+      "name": "models_show_real_summary_and_unprovided_fields",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.093,
+      "response_generation": {
+        "status": "complete",
+        "mode": "suggest",
+        "attempted": 1,
+        "suggested": 1,
+        "rejected": 0,
+        "skipped": 0,
+        "limit": 12,
+        "max_unit_chars": 180,
+        "budget_seconds": 6.0,
+        "call_timeout_seconds": 2.0,
+        "model_version": "style_generator_v50",
+        "model_sha256": "0a44cf8dda664d4fe6bf6ebb60afe95581bc5596341d978db1c28ca893312540",
+        "failure": null,
+        "rejection_counts": {},
+        "skip_counts": {},
+        "semantic_equivalence_verified": false,
+        "human_review_required": true
+      },
+      "insights": {
+        "state": "reviewed",
+        "engineVersion": "5.0.0",
+        "serviceVersion": "0.2.0",
+        "engineVersionSource": "review",
+        "review": {
+          "status": "review_required",
+          "roundTripMs": 46,
+          "editCount": 1
+        },
+        "accept": null,
+        "generation": {
+          "phase": "review",
+          "mode": "suggest",
+          "status": "complete",
+          "modelVersion": "style_generator_v50",
+          "attempted": 1,
+          "suggested": 1,
+          "rejected": 0,
+          "skipped": 0,
+          "failure": null,
+          "rejectionCounts": {},
+          "skipCounts": {}
+        },
+        "checks": [
+          {
+            "name": "surface",
+            "passed": true
+          },
+          {
+            "name": "signature",
+            "passed": true
+          },
+          {
+            "name": "scope_markers",
+            "passed": true
+          },
+          {
+            "name": "linebreaks",
+            "passed": true
+          },
+          {
+            "name": "protected_count",
+            "passed": true
+          },
+          {
+            "name": "forward_patch",
+            "passed": true
+          },
+          {
+            "name": "reverse_patch",
+            "passed": true
+          },
+          {
+            "name": "no_structural_warning",
+            "passed": true
+          },
+          {
+            "name": "discourse_markers",
+            "passed": true
+          }
+        ],
+        "selection": {
+          "selected": 0,
+          "total": 1
+        },
+        "result": {
+          "confirmed": false,
+          "changed": false,
+          "generatedApplied": 0
+        }
+      },
+      "unprovided_fields_explicit": true,
+      "screenshot": "artifacts/models-desktop.png"
+    },
+    {
+      "name": "invalid_review_contracts_are_rejected",
+      "kind": "fault_real_response_fixture",
+      "status": "passed",
+      "seconds": 2.615,
+      "rejected_variants": [
+        "offset",
+        "version",
+        "premature_commit"
+      ],
+      "injection": "mutated copies of one real review response"
+    },
+    {
+      "name": "unrelated_accept_output_is_never_committed",
+      "kind": "fault_after_real_review",
+      "status": "passed",
+      "seconds": 0.911,
+      "injection": "unrelated output and missing selected edits rejected"
+    },
+    {
+      "name": "http_json_network_errors_preserve_input_and_retry",
+      "kind": "fault_then_real_engine",
+      "status": "passed",
+      "seconds": 1.219,
+      "faults": [
+        "503",
+        "invalid_json",
+        "network_abort"
+      ],
+      "retry": "real API succeeded"
+    },
+    {
+      "name": "long_document_last_location_and_original_copy",
+      "kind": "real_engine",
+      "status": "passed",
+      "seconds": 1.084,
+      "characters": 1210,
+      "suggestions": 80,
+      "last_location_scroll_top": 1908,
+      "original_preserved": true
+    },
+    {
+      "name": "keyboard_skip_location_restore_and_faq",
+      "kind": "real_engine_keyboard",
+      "status": "passed",
+      "seconds": 0.948,
+      "controls": [
+        "skip link",
+        "location jump",
+        "suggestions jump",
+        "checkbox",
+        "restore",
+        "FAQ"
+      ]
+    },
+    {
+      "name": "public_mobile_320_390_and_real_edit",
+      "kind": "real_engine_emulated_viewports",
+      "status": "passed",
+      "seconds": 1.265,
+      "viewports": [
+        {
+          "width": 320,
+          "route": "home",
+          "scroll_width": 320
+        },
+        {
+          "width": 320,
+          "route": "editor",
+          "scroll_width": 320
+        },
+        {
+          "width": 320,
+          "route": "about",
+          "scroll_width": 320
+        },
+        {
+          "width": 320,
+          "route": "help",
+          "scroll_width": 320
+        },
+        {
+          "width": 320,
+          "route": "models",
+          "scroll_width": 320
+        },
+        {
+          "width": 320,
+          "route": "error",
+          "scroll_width": 320
+        },
+        {
+          "width": 390,
+          "route": "home",
+          "scroll_width": 390
+        },
+        {
+          "width": 390,
+          "route": "editor",
+          "scroll_width": 390
+        },
+        {
+          "width": 390,
+          "route": "about",
+          "scroll_width": 390
+        },
+        {
+          "width": 390,
+          "route": "help",
+          "scroll_width": 390
+        },
+        {
+          "width": 390,
+          "route": "models",
+          "scroll_width": 390
+        },
+        {
+          "width": 390,
+          "route": "error",
+          "scroll_width": 390
+        }
+      ],
+      "screenshots": [
+        "artifacts/editor-mobile.png",
+        "artifacts/home-mobile.png",
+        "artifacts/models-mobile.png"
+      ]
+    },
+    {
+      "name": "no_persistent_document_or_external_member_payment_request",
+      "kind": "storage_network_observation",
+      "status": "passed",
+      "seconds": 1.283,
+      "local_storage_keys": 0,
+      "session_storage_keys": 0,
+      "source_empty_after_reload": true,
+      "unexpected_requests": 0
+    },
+    {
+      "name": "account_unavailability_never_falls_back_to_fake_demo",
+      "kind": "fault_health_then_real_retry",
+      "status": "passed",
+      "seconds": 1.669,
+      "faults": [
+        "health_unavailable",
+        "hosted_accounts_off"
+      ],
+      "demo_credentials_or_plans_not_fabricated": true,
+      "local_health_retry_recovers": true
+    }
+  ],
+  "limitations": [
+    "Chromium desktop automation and emulated 320/390px viewports; no physical mobile, Safari, Firefox or screen reader test.",
+    "No production deployment, real member signup/login, billing, PG or operational data was changed.",
+    "Fault responses verify frontend safety; they do not measure engine language quality or outage resilience.",
+    "Keyboard, labels and computed contrast samples are partial accessibility checks, not WCAG certification."
+  ],
+  "browser": "158.0.8127.108",
+  "health": {
+    "status": "ok",
+    "engine_version": "5.0.0",
+    "service_version": "0.2.0",
+    "mode": "local_demo",
+    "document_storage": false,
+    "feedback_collection": false,
+    "accounts": "off",
+    "beta_free": false
+  },
+  "network": {
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "POST",
+        "path": "/api/review"
+      },
+      {
+        "method": "POST",
+        "path": "/api/accept"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/"
+      },
+      {
+        "method": "GET",
+        "path": "/style.css"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.css"
+      },
+      {
+        "method": "GET",
+        "path": "/editor-api.js"
+      },
+      {
+        "method": "GET",
+        "path": "/app.js"
+      },
+      {
+        "method": "GET",
+        "path": "/auth.js"
+      },
+      {
+        "method": "GET",
+        "path": "/portal.js"
+      },
+      {
+        "method": "GET",
+        "path": "/import.js"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      },
+      {
+        "method": "GET",
+        "path": "/api/health"
+      }
+    ],
+    "blocked": []
+  },
+  "source_sha256_end": {
+    "index.html": "b0d3edf537f0e228b7e7a3af01e3da7645a37688dad4c6a17b768e8c62f3e6a9",
+    "style.css": "9a6574e2fb42df27f58231bec934f5dbd86d14b5f15106df0ccf6675059ba876",
+    "portal.css": "213b52aefce785c678229b9047f53c4384b712e88bcfba4d0c5ce7c63e2db427",
+    "app.js": "ea83e4bb6491f2de89193f2c98abb173e0296bf7cf8e5bdcaafa9b85443d4224",
+    "editor-api.js": "46a91b244701cba5f61d48b196098f5beef677ecc5927b97580ee777008cdc03",
+    "portal.js": "67e5b426bf7adfa1ff0092730351f285e8f4878c420de0553540de4259acc8f2",
+    "auth.js": "5093ba1ebd46f5d026cfbb0bcfe362223205d2ca2dcfb9e78cbc5ce306fa044b",
+    "import.js": "ac10fa7de551ca9b3710b60aa5a3bcb9ced4d7a97126eab1dd11e8796fd3f808"
+  },
+  "source_unchanged_during_run": true,
+  "seconds": 17.008,
+  "passed": 11,
+  "failed": 0
+}

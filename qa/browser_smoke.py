@@ -1,6 +1,6 @@
 """Optional Chromium E2E. Start localhost first; HWT_CHROMIUM selects Chrome."""
 from __future__ import annotations
-import argparse, json, os, platform, time, traceback
+import argparse, hashlib, json, os, platform, time, traceback
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -9,6 +9,9 @@ ROOT=Path(__file__).resolve().parents[1]
 EXAMPLE="실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다."
 PARTIAL="실무 경험을 쌓았습니다. 자료를 검토하여 전달했습니다."
 UNCHANGED="자료는 그대로 유지합니다."
+def source_hashes():
+    return {name:hashlib.sha256((ROOT/'web_starter/static'/name).read_bytes()).hexdigest()
+      for name in ('index.html','style.css','portal.css','app.js','editor-api.js','portal.js','auth.js','import.js')}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -19,7 +22,7 @@ def main():
     args=parser.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
     artifacts=args.output/"artifacts"; artifacts.mkdir(exist_ok=True)
     results={"at":datetime.now(ZoneInfo("Asia/Seoul")).isoformat(),"base_url":args.url,
-      "platform":platform.platform(),"tests":[],"limitations":[
+      "platform":platform.platform(),"source_sha256_start":source_hashes(),"tests":[],"limitations":[
       "Chromium desktop automation only; Safari, iOS/Android and real screen readers not tested.",
       "Labels, landmarks, keyboard, widths and sampled contrast do not constitute WCAG conformance.",
       "Fault-injected failure, rollback and stale responses do not measure engine quality or production availability."]}
@@ -37,7 +40,9 @@ def main():
             page=context.new_page()
             if unabortable: page.add_init_script("AbortController.prototype.abort=function(){};")
             errors=[]; page.on("pageerror",lambda error:errors.append(str(error)))
-            page.goto(args.url,wait_until="networkidle")
+            # The public landing page now owns the bare URL; editor regressions
+            # deliberately exercise the editor route rather than a landing CTA.
+            page.goto(args.url.rstrip('/')+'/#editor',wait_until="networkidle")
             if not generation and page.locator("#generator").count():
                 page.locator("#generator").uncheck()
                 # Restore document focus so the first keyboard Tab remains the skip link.
@@ -203,7 +208,8 @@ def main():
         def rollback():
             page,errors=fresh(); analyze(page)
             page.route("**/api/accept",lambda route:route.fulfill(json={"status":"rolled_back",
-              "applied":False,"output":"확정해서는 안 되는 결과","edits":[],"checks":{"numbers":False}}))
+              "applied":False,"output":EXAMPLE,"edits":[],"checks":{"numbers":False},
+              "generation_mode":"off","semantic_equivalence_verified":False}))
             page.locator("#accept").click(); expect(page.locator("#badge")).to_have_text("원문 유지")
             expect(page.locator("#source")).to_have_value(EXAMPLE)
             expect(page.locator("#preview")).to_have_text(EXAMPLE)
@@ -304,8 +310,10 @@ def main():
             neural=next(edit for edit in data["edits"] if edit.get("source")=="generator")
             rule={**neural,"id":"0"*24,"source":"rule","rule":"ui_collision_fixture",
                   "start":4,"end":8,"original":"검토해서","replacement":"검토하여",
+                  "preview_start":4,"preview_end":8,
                   "default_selected":True,"reason":"UI overlap test fixture"}
             data["edits"]=[rule,neural]
+            data["preview"]=generated_source[:4]+"검토하여"+generated_source[8:]
             page,errors=fresh(generation=True)
             page.route("**/api/review",lambda route:route.fulfill(json=data))
             analyze(page,generated_source)
@@ -344,7 +352,8 @@ def main():
             return {"injection":"real on/off response fixtures, aborted request deliberately allowed to finish"}
         def generation_unavailable():
             data=report(EXAMPLE,"off")
-            data["generation"]={"status":"unavailable","attempted":0,"skipped":0,"suggested":0}
+            data["generation_mode"]="suggest"
+            data["generation"]={**data["generation"],"mode":"suggest","status":"unavailable","failure":"model_unavailable"}
             page,errors=fresh(generation=True)
             page.route("**/api/review",lambda route:route.fulfill(json=data))
             analyze(page)
@@ -415,9 +424,12 @@ def main():
             run("mixed_real_rules_and_generator_select_accept_copy","real_generator_and_rules",generation_mixed)
         context.close(); browser.close()
     results["seconds"]=round(time.perf_counter()-started,3)
+    results["source_sha256_end"]=source_hashes()
+    results["source_unchanged_during_run"]=results["source_sha256_start"]==results["source_sha256_end"]
     results["passed"]=sum(t["status"]=="passed" for t in results["tests"])
     results["failed"]=len(results["tests"])-results["passed"]
-    prefix="GENERATION_BROWSER_RESULTS_20261206" if args.generation else "BROWSER_RESULTS_20261206"
+    run_date=results["at"][:10].replace("-", "")
+    prefix=("GENERATION_BROWSER_RESULTS_" if args.generation else "BROWSER_RESULTS_")+run_date
     dest=args.output/(prefix+".json")
     dest.write_text(json.dumps(results,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     lines=[f"Chromium: {results['passed']}/{len(results['tests'])} passed",
