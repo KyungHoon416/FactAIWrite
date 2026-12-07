@@ -80,3 +80,9 @@ node qa/member_ui_smoke.cjs
 - 별도 [파일 열기 검사](../qa/file_import_smoke.py) 15/15 통과. 한글·이모지 TXT, DOCX 및 텍스트 PDF를 읽고, 잘못된 파일이나 취소가 원문을 바꾸지 않으며 POST 및 외부 요청이 없음을 확인했다. Chromium에서 Arial로 인쇄한 한글 PDF의 두 문장을 확인했다. Apple SD Gothic Neo로 인쇄한 비교용 PDF는 공백이 제어문자로 추출되어 거절됐다. 해당 파일은 텍스트를 복사하거나 DOCX/TXT로 열어야 한다.
 
 운영 게시 검사는 [사용자 Hosting 확인 스크립트](../qa/user_hosting_smoke.py)로 수행한다. 위 표의 로컬 브라우저 수치에는 이 확인을 포함하지 않는다.
+
+## 운영 배포 확인
+
+2026-12-07 KST에 [사용자 사이트](https://factaiwrite.web.app/)에 [8d012b2](https://github.com/KyungHoon416/FactAIWrite/commit/8d012b20adfba588d2efcf21818a465c8d313451)의 정적 파일을 게시했다. Firebase Hosting 버전은 `077e161c02dbe6df`다. 운영에서 받은 파일 11개의 SHA-256이 커밋과 모두 일치했다.
+
+운영 Chromium에서 실제 Firebase 로그인 폼을 열고 비회원 합성 문서를 생성 옵션으로 분석했다. 선택 적용 응답 `user_selected`, 결과 이동·복사 활성화, 원문 복원과 `#admin`의 편집실 이동을 확인했다. 별도 탭에만 상태 확인 실패를 주입한 뒤, 다시 연결하면 입력이 남고 실제 로그인 화면이 돌아오는 것도 확인했다. 운영 API는 엔진 5.0.0, 서비스 0.2.0, Firebase 회원 모드를 반환했다. 실제 계정 로그인이나 과금은 실행하지 않았다. 관리자 사이트, Cloud Run, Firestore 규칙은 배포하지 않았다.
