@@ -58,10 +58,21 @@ function step(name) {
     else el.removeAttribute('aria-current');
   }
 }
+let defaults = [], manualSettings = false;
 function requiredTerms() {
-  return [...new Set($('required').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
+  return [...new Set([...defaults.filter(t=>src.value.includes(t)), ...$('required').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean)])];
 }
+let allowance = null;
 function validation() {
+  const matched=defaults.filter(t=>src.value.includes(t));
+  $('pref-note').textContent=matched.length?'설정에서 자동 보호 중 · '+matched.join(', '):'';
+  if (allowance?.limits_enforced && src.value) {
+    const l = allowance.limits;
+    if (length(src.value) > l.maxCharsPerReview) return '한 번에 '+l.maxCharsPerReview+'자까지 분석할 수 있습니다.';
+    if (allowance.review_count + allowance.reserved_count >= l.monthlyReviews || allowance.chars + length(src.value) > l.monthlyChars)
+      return '이번 달 분석 한도를 초과합니다. 사용량에서 잔여량을 확인해 주세요.';
+    if ($('generator').checked && !l.generation) return '현재 플랜에서는 신경망 제안을 끄고 분석해 주세요.';
+  }
   if (length(src.value) > 20000) return '문서는 최대 20,000자까지 입력할 수 있습니다.';
   const terms = requiredTerms();
   if (terms.length > 100) return '보호할 표현은 최대 100개까지 입력해 주세요.';
@@ -80,6 +91,8 @@ function buttons() {
   $('none').disabled = busy || !has || committed;
   $('all').textContent = $('generator').checked ? '규칙만 선택' : '전체 선택';
   $('copy').disabled = busy || !committed;
+  $('share-stats').hidden = !committed || !report?.edits.length || !window.HWTAuth?.profile;
+  $('share-stats').disabled = busy || report?.shared === true;
   $('save-history').disabled = busy || !committed;
   $('selection-count').textContent = report ? `${selected.size}개 선택 · ${report.edits.length - selected.size}개 제외` : '선택 대기';
   document.querySelector('.workspace').setAttribute('aria-busy', String(busy));
@@ -193,6 +206,7 @@ async function post(path, payload, signal) {
   let data;
   try { data = await response.json(); } catch { throw new Error('서버 응답을 읽을 수 없습니다. 다시 분석해 주세요.'); }
   if (!response.ok) {
+    if ([403,413,429].includes(response.status) && member) window.HWTPortal?.syncUsage();
     const messages = {413: '요청 크기가 너무 큽니다. 문서와 보호 표현을 줄여 주세요.', 429: '요청이 많습니다. 잠시 후 다시 시도해 주세요.', 503: '편집 엔진이 준비되지 않았거나 사용 중입니다. 잠시 후 다시 시도해 주세요.', 504: '처리 시간이 초과됐습니다. 문서를 나누어 다시 분석해 주세요.'};
     // Plan limits and account errors carry a specific server message; prefer it.
     const specific = [401, 403, 409, 413, 429].includes(response.status) && typeof data.detail === 'string' ? data.detail : '';
@@ -288,27 +302,56 @@ $('clear').addEventListener('click', () => { src.value = ''; $('required').value
 $('example').addEventListener('click', () => { src.value = EXAMPLE; $('required').value = ''; $('genre').value = 'general'; $('structure').checked = false; invalidate('예문을 불러왔습니다. 문서를 분석해 보세요.'); src.focus(); });
 $('generation-example').addEventListener('click', () => { src.value = '자료를 검토해서 전달했습니다.'; $('required').value = ''; $('genre').value = 'general'; $('structure').checked = false; $('generator').checked = true; invalidate('신경망 예문을 불러왔습니다. 분석 후 생성 제안을 직접 선택해 보세요.'); src.focus(); });
 for (const id of ['source', 'required']) $(id).addEventListener('input', () => invalidate('입력이 바뀌었습니다. 다시 분석해 주세요.'));
+for (const id of ['genre','structure','generator','required']) $(id).addEventListener('change',()=>{manualSettings=true;});
 for (const id of ['genre', 'structure', 'generator']) $(id).addEventListener('change', () => invalidate('설정이 바뀌었습니다. 다시 분석해 주세요.'));
 $('save-history').addEventListener('click', () => {
   if (!committed || busy || !request) return;
-  window.HWTPortal?.saveDocument({original: request.text, output: committedText, genre: request.genre,
+  window.HWTPortal?.saveDocument({source_sha256:report.source_sha256,selected_ids:[...selected],original: request.text, output: committedText, genre: request.genre,
     allow_structure: request.allow_structure, generation_mode: request.generation_mode, required: [...request.required]});
 });
 window.HWTEditor = Object.freeze({
+  preferences(p,apply) {
+    if (!apply && (manualSettings || busy || report || src.value)) return;
+    manualSettings=true;
+    defaults = p.protected_terms;
+    $('genre').value = p.default_genre;
+    $('structure').checked = p.allow_structure;
+    $('generator').checked = !$('generator').disabled && p.generation_mode === 'suggest';
+    if (apply) invalidate('저장한 편집 설정을 적용했습니다.'); else buttons();
+  },
+  quota(data) {
+    allowance = data;
+    const locked = !!data?.limits_enforced && !data.limits.generation;
+    $('generator').disabled = $('generation-example').disabled = locked;
+    if (locked && $('generator').checked) {
+      $('generator').checked = false;
+      invalidate('현재 플랜에서는 규칙 제안만 사용할 수 있습니다.');
+    }
+    buttons();
+  },
+  feedback() {
+    if (!committed || !report || report.shared) return;
+    const current = report;
+    return {version:current.version,active:()=>current===report && !current.shared,done(){current.shared=true;buttons();},events:report.edits.map(e=>({
+      rule:e.rule,source:generated(e)?'generator':'rule',decision:selected.has(e.id)?'accepted':'rejected'
+    }))};
+  },
   load(doc) {
+    manualSettings=true;
     src.value = doc.original;
     $('genre').value = doc.genre || 'general';
     $('structure').checked = !!doc.allow_structure;
-    $('generator').checked = doc.generation_mode === 'suggest';
+    $('generator').checked = !$('generator').disabled && doc.generation_mode === 'suggest';
     $('required').value = (doc.required || []).join('\n');
     invalidate('보관한 원문과 설정을 불러왔습니다. 다시 분석해 주세요.');
     location.hash = 'editor';
     src.focus();
   },
   clear() {
+    defaults=[]; manualSettings=false;
     src.value = ''; $('required').value = ''; $('genre').value = 'general';
     $('structure').checked = false; $('generator').checked = true;
-    invalidate('체험 세션을 종료하고 문서와 편집 내역을 지웠습니다.');
+    invalidate('세션을 종료하고 문서와 편집 내역을 지웠습니다.');
   }
 });
 invalidate();
