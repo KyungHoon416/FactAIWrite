@@ -40,6 +40,11 @@ service cloud.firestore {
       allow read: if isSelf(uid);
       allow write: if false;
     }
+    // Payment history (schema only until a PG is connected; server writes).
+    match /payments/{paymentId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
 
     // usageReservations, billingEvents, consentEvents, adminAuditLogs and
     // anything not listed above: server only.

@@ -1,0 +1,284 @@
+"""Member data API against the Firestore emulator (real transactions and queries).
+
+Run with:  qa/run_emulator_tests.sh
+Skipped unless FIRESTORE_EMULATOR_HOST is set. Auth is a local stand-in; the
+engine is the real frozen engine. Only synthetic text is used.
+"""
+import importlib
+import os
+import unittest
+import urllib.request
+
+from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
+from fastapi.testclient import TestClient
+
+service = importlib.import_module("web_starter.app")
+from web_starter.accounts import FirebaseBackend, InvalidToken, build_router
+from web_starter.config import Deployment
+from web_starter.members import POLICY_VERSIONS
+
+EMULATOR = os.getenv("FIRESTORE_EMULATOR_HOST")
+PROJECT = os.getenv("GCLOUD_PROJECT", "demo-hwt")
+ORIGIN = "https://factaiwrite.web.app"
+HOST = "hwt-api-123.asia-northeast3.run.app"
+TEXT = "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다."
+
+
+class FakeAuth:
+    def __init__(self):
+        self.tokens = {
+            "alice": {"uid": "alice1", "email": "alice@id.factaiwrite.web.app"},
+            "bob": {"uid": "bob1", "email": "bob@id.factaiwrite.web.app"},
+            "admin": {"uid": "admin1", "email": "boss@id.factaiwrite.web.app", "role": "admin"},
+        }
+        self.deleted = []
+
+    def verify_id_token(self, token, check_revoked=True):
+        if token not in self.tokens:
+            raise ValueError("bad token")
+        return self.tokens[token]
+
+    def delete_user(self, uid):
+        self.deleted.append(uid)
+
+    def update_user(self, uid, **kwargs):
+        pass
+
+    def revoke_refresh_tokens(self, uid):
+        pass
+
+    # Exception types referenced by FirebaseBackend.verify
+    InvalidIdTokenError = ExpiredIdTokenError = RevokedIdTokenError = UserDisabledError = type("E", (Exception,), {})
+    CertificateFetchError = type("C", (Exception,), {})
+
+
+@unittest.skipUnless(EMULATOR, "Firestore emulator not running (use qa/run_emulator_tests.sh)")
+class MemberData(unittest.TestCase):
+    def setUp(self):
+        from google.cloud import firestore
+        req = urllib.request.Request(
+            f"http://{EMULATOR}/emulator/v1/projects/{PROJECT}/databases/(default)/documents", method="DELETE")
+        urllib.request.urlopen(req).read()
+        self.db = firestore.Client(project=PROJECT)
+        for code, limits, active in (
+                ("free", {"monthlyReviews": 3, "monthlyChars": 100000, "maxCharsPerReview": 20000,
+                          "maxDocuments": 2, "generation": False}, True),
+                ("plus", {"monthlyReviews": 100, "monthlyChars": 1000000, "maxCharsPerReview": 20000,
+                          "maxDocuments": 50, "generation": True}, True)):
+            self.db.collection("plans").document(code).set(
+                {"name": code, "limits": limits, "active": active, "sortOrder": 0, "version": 1})
+        self.auth = FakeAuth()
+        backend = FirebaseBackend(auth=self.auth, db=self.db)
+        backend.verify = lambda token: self._verify(token)
+
+        async def engine_accept(req):
+            # Same error mapping as the production EngineRunner.
+            try:
+                return await run_in_threadpool(service.accept, req.text, req.selected_ids, req.source_sha256, req.genre,
+                                               req.allow_structure, req.required, False, False, req.generation_mode)
+            except ValueError:
+                raise HTTPException(422, "입력값 또는 편집 선택을 확인해 주세요.") from None
+
+        router = build_router(lambda: backend, engine_accept=engine_accept, accept_model=service.Accept)
+        self.app = service.create_app(deployment=Deployment(
+            hosted=True, allowed_hosts=frozenset({HOST}), allowed_origins=frozenset({ORIGIN}), accounts=True),
+            account_router=router)
+        self.client = TestClient(self.app, client=("203.0.113.7", 5000))
+        for who in ("alice", "bob", "admin"):
+            self.assertEqual(self.call("POST", "/api/session", who, {}).status_code, 200)
+
+    def tearDown(self):
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def _verify(self, token):
+        if token not in self.auth.tokens:
+            raise InvalidToken
+        return self.auth.tokens[token]
+
+    def call(self, method, path, who=None, body=None, headers=None):
+        h = {"host": HOST, "origin": ORIGIN, **(headers or {})}
+        if who:
+            h["authorization"] = "Bearer " + who
+        return self.client.request(method, path, json=body, headers=h)
+
+    def review(self, who="alice", text=TEXT, **extra):
+        return self.call("POST", "/api/review", who, {"text": text, "genre": "resume", **extra})
+
+    def grant(self, who, purpose):
+        r = self.call("POST", "/api/account/consents", who,
+                      {"purpose": purpose, "policy_version": POLICY_VERSIONS[purpose], "decision": "granted"})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def save(self, who="alice", title="첫 문서"):
+        report = self.review(None).json()  # anonymous review: keep the member quota out of document tests
+        return self.call("POST", "/api/documents", who, {
+            "title": title, "text": TEXT, "genre": "resume", "source_sha256": report["source_sha256"],
+            "selected_ids": [report["edits"][0]["id"]]})
+
+    # -- usage / quota ---------------------------------------------------------
+    def test_member_reviews_are_metered_and_capped(self):
+        for _ in range(3):
+            self.assertEqual(self.review().status_code, 200)
+        usage = self.call("GET", "/api/usage", "alice").json()
+        self.assertEqual((usage["review_count"], usage["chars"], usage["reserved_count"]), (3, 3 * len(TEXT), 0))
+        self.assertEqual(usage["limits"]["monthlyReviews"], 3)
+        over = self.review()
+        self.assertEqual(over.status_code, 429)
+        self.assertIn("분석 횟수", over.json()["detail"])
+        # Anonymous use is not metered against anyone; bob's quota is separate.
+        self.assertEqual(self.review(who=None).status_code, 200)
+        self.assertEqual(self.review(who="bob").status_code, 200)
+        self.assertEqual(self.call("GET", "/api/usage", "alice").json()["review_count"], 3)
+
+    def test_bad_token_is_not_treated_as_anonymous(self):
+        self.assertEqual(self.review(who="mallory").status_code, 401)
+
+    def test_idempotency_key_prevents_double_count(self):
+        key = {"idempotency-key": "abcdef0123456789"}
+        first = self.call("POST", "/api/review", "alice", {"text": TEXT}, key)
+        again = self.call("POST", "/api/review", "alice", {"text": TEXT}, key)
+        self.assertEqual((first.status_code, again.status_code), (200, 409))
+        self.assertEqual(self.call("GET", "/api/usage", "alice").json()["review_count"], 1)
+
+    def test_plan_features_and_admin_grant(self):
+        self.assertEqual(self.review(generation_mode="suggest").status_code, 403)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/alice1/plan", "alice",
+                                   {"plan_code": "plus", "reason": "x"}).status_code, 403)
+        r = self.call("POST", "/api/admin/accounts/alice1/plan", "admin", {"plan_code": "plus", "reason": "베타 테스터"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["plan_code"], r.json()["source"]), ("plus", "admin_grant"))
+        self.assertEqual(self.review(generation_mode="suggest").status_code, 200)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/alice1/plan", "admin",
+                                   {"plan_code": "nope", "reason": "x"}).status_code, 404)
+        audit = [d.to_dict() for d in self.db.collection("adminAuditLogs").stream()]
+        self.assertEqual([(a["action"], a["before"], a["after"]) for a in audit], [("plan_change", "free", "plus")])
+        ent = self.db.collection("entitlements").document("alice1").get().to_dict()
+        self.assertEqual(ent["planCode"], "plus")
+
+    # -- documents --------------------------------------------------------------
+    def test_document_requires_consent_and_stores_revalidated_result(self):
+        self.assertEqual(self.save().status_code, 403)
+        self.grant("alice", "document_storage")
+        r = self.save()
+        self.assertEqual(r.status_code, 201, r.text)
+        doc = r.json()
+        self.assertEqual(doc["result_text"], "실무 경험을 쌓았습니다. 자료를 검토하여 전달했습니다.")
+        self.assertEqual(doc["source_text"], TEXT)
+        self.assertEqual(doc["version"], 1)
+        # Bob cannot see alice's document.
+        self.assertEqual(self.call("GET", f"/api/documents/{doc['id']}", "bob").status_code, 404)
+        listed = self.call("GET", "/api/documents", "alice").json()
+        self.assertEqual([d["id"] for d in listed["documents"]], [doc["id"]])
+        self.assertNotIn("source_text", listed["documents"][0])
+
+    def test_tampered_selection_is_rejected(self):
+        self.grant("alice", "document_storage")
+        report = self.review(None).json()
+        r = self.call("POST", "/api/documents", "alice", {
+            "title": "x", "text": TEXT, "source_sha256": "0" * 64, "selected_ids": [report["edits"][0]["id"]]})
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.call("GET", "/api/documents", "alice").json()["documents"], [])
+
+    def test_rename_conflict_delete_and_limit(self):
+        self.grant("alice", "document_storage")
+        doc = self.save().json()
+        renamed = self.call("PATCH", f"/api/documents/{doc['id']}", "alice", {"title": "새 제목", "expected_version": 1})
+        self.assertEqual((renamed.status_code, renamed.json()["version"]), (200, 2))
+        stale = self.call("PATCH", f"/api/documents/{doc['id']}", "alice", {"title": "늦은 수정", "expected_version": 1})
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.save(title="둘째").status_code, 201)
+        self.assertEqual(self.save(title="셋째").status_code, 429)  # free maxDocuments=2 in this test
+        self.assertEqual(self.call("DELETE", f"/api/documents/{doc['id']}", "alice").status_code, 200)
+        self.assertEqual(self.call("DELETE", f"/api/documents/{doc['id']}", "alice").status_code, 404)
+        self.assertEqual(self.save(title="다시").status_code, 201)
+
+    def test_withdrawing_storage_consent_deletes_documents(self):
+        self.grant("alice", "document_storage")
+        self.save()
+        r = self.call("POST", "/api/account/consents", "alice",
+                      {"purpose": "document_storage", "policy_version": POLICY_VERSIONS["document_storage"],
+                       "decision": "withdrawn"})
+        self.assertEqual((r.status_code, r.json()["removed"]), (200, 1))
+        self.assertFalse(r.json()["consents"]["document_storage"]["granted"])
+        self.assertEqual(self.call("GET", "/api/documents", "alice").json()["documents"], [])
+        self.assertEqual(self.save().status_code, 403)
+        history = self.call("GET", "/api/account/consents", "alice").json()["history"]
+        self.assertEqual([h["decision"] for h in history], ["withdrawn", "granted"])
+
+    def test_stale_policy_version_rejected(self):
+        r = self.call("POST", "/api/account/consents", "alice",
+                      {"purpose": "document_storage", "policy_version": "2000-01-01", "decision": "granted"})
+        self.assertEqual(r.status_code, 409)
+
+    # -- preferences, feedback, support -----------------------------------------
+    def test_preferences_round_trip(self):
+        self.assertEqual(self.call("GET", "/api/account/preferences", "alice").json()["default_genre"], "general")
+        body = {"default_genre": "resume", "allow_structure": False, "generation_mode": "off",
+                "protected_terms": [" 삼성전자 ", "삼성전자", "KPI"]}
+        r = self.call("PUT", "/api/account/preferences", "alice", body)
+        self.assertEqual(r.json()["protected_terms"], ["삼성전자", "KPI"])
+        self.assertEqual(self.call("GET", "/api/account/preferences", "alice").json()["default_genre"], "resume")
+        self.assertEqual(self.call("PUT", "/api/account/preferences", "alice", {**body, "theme": "x"}).status_code, 422)
+
+    def test_feedback_requires_consent_and_holds_no_text(self):
+        event = {"engine_version": "5.0.0", "events": [{"rule": "experience", "decision": "accepted"}]}
+        self.assertEqual(self.call("POST", "/api/feedback", "alice", event).status_code, 403)
+        self.grant("alice", "feedback_stats")
+        self.assertEqual(self.call("POST", "/api/feedback", "alice", event).json(), {"stored": 1})
+        stored = [d.to_dict() for d in self.db.collection("feedbackEvents").stream()]
+        self.assertEqual(set(stored[0]) - {"createdAt", "retentionUntil"},
+                         {"uid", "rule", "source", "decision", "engineVersion"})
+        bad = {"engine_version": "5.0.0", "events": [{"rule": "실무 경험을 축적했습니다", "decision": "accepted"}]}
+        self.assertEqual(self.call("POST", "/api/feedback", "alice", bad).status_code, 422)
+        self.call("POST", "/api/account/consents", "alice", {"purpose": "feedback_stats",
+                  "policy_version": POLICY_VERSIONS["feedback_stats"], "decision": "withdrawn"})
+        self.assertEqual(list(self.db.collection("feedbackEvents").stream()), [])
+
+    def test_support_ticket_flow(self):
+        r = self.call("POST", "/api/support/tickets", "alice",
+                      {"category": "account", "subject": "비밀번호", "message": "로그인이 안 됩니다."})
+        self.assertEqual(r.status_code, 201, r.text)
+        ticket = r.json()
+        self.assertNotIn("uid", ticket)
+        self.assertEqual(self.call("GET", "/api/support/tickets", "bob").json()["tickets"], [])
+        self.assertEqual(self.call("GET", "/api/admin/support/tickets", "alice").status_code, 403)
+        admin_view = self.call("GET", "/api/admin/support/tickets?status=open", "admin").json()["tickets"]
+        self.assertEqual(admin_view[0]["username"], "alice")
+        answered = self.call("POST", f"/api/admin/support/tickets/{ticket['id']}", "admin",
+                             {"status": "answered", "reply": "임시 비밀번호를 발급했습니다."})
+        self.assertEqual(answered.json()["status"], "answered")
+        mine = self.call("GET", "/api/support/tickets", "alice").json()["tickets"][0]
+        self.assertEqual(mine["replies"][0]["message"], "임시 비밀번호를 발급했습니다.")
+        for i in range(4):
+            self.call("POST", "/api/support/tickets", "alice", {"category": "other", "subject": f"{i}", "message": "m"})
+        self.assertEqual(self.call("POST", "/api/support/tickets", "alice",
+                                   {"category": "other", "subject": "6", "message": "m"}).status_code, 429)
+
+    # -- deletion ----------------------------------------------------------------
+    def test_account_deletion_removes_member_data(self):
+        self.grant("alice", "document_storage")
+        self.save()
+        self.call("POST", "/api/support/tickets", "alice", {"category": "other", "subject": "s", "message": "m"})
+        self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "탈퇴"}).status_code, 422)
+        r = self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["removed"]["documents"], 1)
+        self.assertFalse(self.db.collection("users").document("alice1").get().exists)
+        self.assertEqual(list(self.db.collection("users").document("alice1").collection("usage").stream()), [])
+        self.assertEqual(list(self.db.collection("supportTickets").stream()), [])
+        self.assertEqual(self.auth.deleted, ["alice1"])
+        self.assertTrue(self.db.collection("users").document("bob1").get().exists)
+
+    def test_deletion_blocked_by_active_subscription(self):
+        from datetime import datetime, timedelta, timezone
+        self.db.collection("subscriptions").document("alice1").set({
+            "status": "active", "planCode": "plus",
+            "currentPeriodEnd": datetime.now(timezone.utc) + timedelta(days=10)})
+        self.assertEqual(self.call("GET", "/api/usage", "alice").json()["plan_source"], "subscription")
+        self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"}).status_code, 409)
+
+
+if __name__ == "__main__":
+    unittest.main()

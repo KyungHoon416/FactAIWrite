@@ -1,0 +1,771 @@
+"""Per-member data on Firestore: documents, usage quota, entitlements, consents,
+preferences, edit feedback, support tickets and account deletion.
+
+Mounted with the account routes (HWT_ACCOUNTS=firebase). Every route derives the
+member from the verified ID token; no route accepts a uid for the caller's own
+data. Document text is stored only with a current `document_storage` consent,
+and only as the server-revalidated result of /api/accept. Feedback stores rule
+ids and decisions only, never document text, and only with `feedback_stats`
+consent. See docs/14_BACKEND_ROADMAP.md.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import time
+from typing import Literal, Optional
+import uuid
+
+from fastapi import Depends, HTTPException, Path, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
+
+KST = timezone(timedelta(hours=9))
+POLICY_VERSIONS = {"document_storage": "2026-12-07", "feedback_stats": "2026-12-07"}
+FEEDBACK_RETENTION_DAYS = 365
+RESERVATION_TTL_DAYS = 35
+DOC_ID_PATTERN = r"^[A-Za-z0-9]{1,40}$"
+UID_PATTERN = r"^[A-Za-z0-9]{1,128}$"
+FREE_LIMITS = {"monthlyReviews": 20, "monthlyChars": 100000, "maxCharsPerReview": 20000,
+               "maxDocuments": 20, "generation": True}
+DAILY_TICKET_LIMIT = 5
+GENRES = Literal["resume", "business", "academic", "general"]
+
+
+class QuotaExceeded(Exception):
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+class Duplicate(Exception):
+    pass
+
+
+class Conflict(Exception):
+    pass
+
+
+class Missing(Exception):
+    pass
+
+
+def now_kst():
+    return datetime.now(KST)
+
+
+def period_of(moment=None):
+    moment = moment or now_kst()
+    return moment.strftime("%Y-%m")
+
+
+def period_bounds(period):
+    start = datetime.strptime(period + "-01", "%Y-%m-%d").replace(tzinfo=KST)
+    end = (start + timedelta(days=32)).replace(day=1)
+    return start, end
+
+
+def code_points(text):
+    return len(text)  # Python str length is the Unicode code point count.
+
+
+def _ts(value):
+    return value.isoformat() if hasattr(value, "isoformat") else None
+
+
+# ----------------------------------------------------------------------------
+# Firestore store
+# ----------------------------------------------------------------------------
+class MemberStore:
+    def __init__(self, db):
+        from google.cloud import firestore
+        self.db = db
+        self.fs = firestore
+        self._plans = (None, 0.0)
+
+    # -- helpers ---------------------------------------------------------------
+    def _user(self, uid):
+        return self.db.collection("users").document(uid)
+
+    def _delete_query(self, query, batch_size=200):
+        deleted = 0
+        while True:
+            docs = list(query.limit(batch_size).stream())
+            if not docs:
+                return deleted
+            batch = self.db.batch()
+            for doc in docs:
+                batch.delete(doc.reference)
+            batch.commit()
+            deleted += len(docs)
+
+    def plan(self, code):
+        cached, at = self._plans
+        if cached is None or time.monotonic() - at > 60:
+            cached = {doc.id: doc.to_dict() or {} for doc in self.db.collection("plans").stream()}
+            self._plans = (cached, time.monotonic())
+        return cached.get(code)
+
+    # -- entitlements (13) ----------------------------------------------------
+    def entitlement(self, uid):
+        """Plan and limits the server enforces. Subscription > admin grant > free."""
+        user = self._user(uid).get()
+        data = user.to_dict() or {}
+        code, source = data.get("planCode") or "free", data.get("planSource") or "free"
+        sub = self.db.collection("subscriptions").document(uid).get()
+        if sub.exists:
+            s = sub.to_dict() or {}
+            end = s.get("currentPeriodEnd")
+            if s.get("status") in ("active", "past_due") and end and end > datetime.now(timezone.utc):
+                code, source = s.get("planCode") or code, "subscription"
+        plan = self.plan(code) or self.plan("free") or {}
+        limits = {**FREE_LIMITS, **(plan.get("limits") or {})}
+        return {"plan_code": code if plan else "free", "source": source, "limits": limits,
+                "plan_version": plan.get("version", 0)}
+
+    def write_entitlement(self, uid):
+        ent = self.entitlement(uid)
+        self.db.collection("entitlements").document(uid).set({
+            "planCode": ent["plan_code"], "planVersion": ent["plan_version"], "limits": ent["limits"],
+            "source": ent["source"], "updatedAt": self.fs.SERVER_TIMESTAMP})
+        return ent
+
+    def set_plan(self, actor, uid, plan_code, reason):
+        if not (self.plan(plan_code) or {}).get("active"):
+            raise Missing
+        ref = self._user(uid)
+        snap = ref.get()
+        if not snap.exists:
+            raise Missing
+        before = (snap.to_dict() or {}).get("planCode") or "free"
+        batch = self.db.batch()
+        batch.update(ref, {"planCode": plan_code, "planSource": "free" if plan_code == "free" else "admin_grant",
+                           "updatedAt": self.fs.SERVER_TIMESTAMP})
+        batch.set(self.db.collection("adminAuditLogs").document(), {
+            "actorUid": actor, "targetUid": uid, "action": "plan_change", "before": before,
+            "after": plan_code, "reason": reason, "at": self.fs.SERVER_TIMESTAMP})
+        batch.commit()
+        return self.write_entitlement(uid)
+
+    # -- usage (11, 12) -------------------------------------------------------
+    def reserve(self, uid, key, chars, limits, period):
+        usage_ref = self._user(uid).collection("usage").document(period)
+        res_ref = self.db.collection("usageReservations").document(f"{uid}_{key}")
+        start, end = period_bounds(period)
+        expire = datetime.now(timezone.utc) + timedelta(days=RESERVATION_TTL_DAYS)
+        inc = self.fs.Increment
+
+        @self.fs.transactional
+        def run(transaction):
+            if res_ref.get(transaction=transaction).exists:
+                raise Duplicate
+            use = usage_ref.get(transaction=transaction).to_dict() or {}
+            reviews = use.get("reviewCount", 0) + use.get("reservedCount", 0)
+            used_chars = use.get("chars", 0) + use.get("reservedChars", 0)
+            if reviews + 1 > limits["monthlyReviews"]:
+                raise QuotaExceeded("이번 달 분석 횟수를 모두 사용했습니다.")
+            if used_chars + chars > limits["monthlyChars"]:
+                raise QuotaExceeded("이번 달 분석 글자 수를 모두 사용했습니다.")
+            transaction.set(usage_ref, {"reservedCount": inc(1), "reservedChars": inc(chars),
+                                        "periodStart": start, "periodEnd": end,
+                                        "updatedAt": self.fs.SERVER_TIMESTAMP}, merge=True)
+            transaction.set(res_ref, {"uid": uid, "period": period, "status": "reserved", "units": 1,
+                                      "chars": chars, "lengthBucket": length_bucket(chars),
+                                      "createdAt": self.fs.SERVER_TIMESTAMP, "expireAt": expire})
+
+        run(self.db.transaction())
+
+    def finish(self, uid, key, period, chars, success, duration_ms, category=None):
+        usage_ref = self._user(uid).collection("usage").document(period)
+        res_ref = self.db.collection("usageReservations").document(f"{uid}_{key}")
+        inc = self.fs.Increment
+
+        @self.fs.transactional
+        def run(transaction):
+            res = res_ref.get(transaction=transaction)
+            if not res.exists or (res.to_dict() or {}).get("status") != "reserved":
+                return
+            changes = {"reservedCount": inc(-1), "reservedChars": inc(-chars), "updatedAt": self.fs.SERVER_TIMESTAMP}
+            if success:
+                changes.update(reviewCount=inc(1), chars=inc(chars))
+            transaction.set(usage_ref, changes, merge=True)
+            transaction.update(res_ref, {"status": "succeeded" if success else "released",
+                                         "durationMs": int(duration_ms), "errorCategory": category})
+
+        run(self.db.transaction())
+
+    def usage(self, uid, period):
+        data = self._user(uid).collection("usage").document(period).get().to_dict() or {}
+        return {"review_count": data.get("reviewCount", 0), "chars": data.get("chars", 0),
+                "reserved_count": data.get("reservedCount", 0), "updated_at": _ts(data.get("updatedAt"))}
+
+    # -- consents (15) --------------------------------------------------------
+    def consents(self, uid):
+        current = (self._user(uid).get().to_dict() or {}).get("consents") or {}
+        query = (self.db.collection("consentEvents").where(filter=self._eq("uid", uid))
+                 .order_by("recordedAt", direction=self.fs.Query.DESCENDING).limit(20))
+        history = [{"purpose": d.get("purpose"), "policy_version": d.get("policyVersion"),
+                    "decision": d.get("decision"), "recorded_at": _ts(d.get("recordedAt"))}
+                   for d in (doc.to_dict() or {} for doc in query.stream())]
+        state = {}
+        for purpose, version in POLICY_VERSIONS.items():
+            c = current.get(purpose) or {}
+            state[purpose] = {"granted": c.get("decision") == "granted" and c.get("policyVersion") == version,
+                              "decision": c.get("decision"), "policy_version": c.get("policyVersion"),
+                              "current_policy_version": version, "updated_at": _ts(c.get("at"))}
+        return {"consents": state, "history": history}
+
+    def record_consent(self, uid, purpose, version, decision):
+        ref = self._user(uid)
+        batch = self.db.batch()
+        batch.set(self.db.collection("consentEvents").document(), {
+            "uid": uid, "purpose": purpose, "policyVersion": version, "decision": decision,
+            "recordedAt": self.fs.SERVER_TIMESTAMP})
+        batch.update(ref, {f"consents.{purpose}": {"decision": decision, "policyVersion": version,
+                                                    "at": self.fs.SERVER_TIMESTAMP},
+                           "updatedAt": self.fs.SERVER_TIMESTAMP})
+        batch.commit()
+        removed = 0
+        if decision == "withdrawn":
+            # Withdrawal stops the processing it covered: delete what it allowed.
+            if purpose == "document_storage":
+                removed = self._delete_query(ref.collection("documents"))
+                ref.update({"documentCount": 0})
+            elif purpose == "feedback_stats":
+                removed = self._delete_query(self.db.collection("feedbackEvents").where(filter=self._eq("uid", uid)))
+        return removed
+
+    def has_consent(self, uid, purpose):
+        c = ((self._user(uid).get().to_dict() or {}).get("consents") or {}).get(purpose) or {}
+        return c.get("decision") == "granted" and c.get("policyVersion") == POLICY_VERSIONS[purpose]
+
+    def _eq(self, field, value):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        return FieldFilter(field, "==", value)
+
+    # -- documents (9, 10) ----------------------------------------------------
+    def create_document(self, uid, fields, max_documents):
+        user_ref = self._user(uid)
+        doc_ref = user_ref.collection("documents").document()
+
+        @self.fs.transactional
+        def run(transaction):
+            count = (user_ref.get(transaction=transaction).to_dict() or {}).get("documentCount", 0)
+            if count >= max_documents:
+                raise QuotaExceeded(f"문서는 최대 {max_documents}개까지 저장할 수 있습니다. 기존 문서를 정리해 주세요.")
+            transaction.set(doc_ref, {**fields, "version": 1, "createdAt": self.fs.SERVER_TIMESTAMP,
+                                      "updatedAt": self.fs.SERVER_TIMESTAMP})
+            transaction.update(user_ref, {"documentCount": self.fs.Increment(1)})
+
+        run(self.db.transaction())
+        return self.get_document(uid, doc_ref.id)
+
+    def list_documents(self, uid, limit, after=None):
+        col = self._user(uid).collection("documents")
+        query = col.order_by("updatedAt", direction=self.fs.Query.DESCENDING)
+        if after:
+            snap = col.document(after).get()
+            if not snap.exists:
+                raise Missing
+            query = query.start_after(snap)
+        docs = list(query.limit(limit + 1).stream())
+        items = [document_summary(d.id, d.to_dict() or {}) for d in docs[:limit]]
+        return {"documents": items, "next_cursor": docs[limit - 1].id if len(docs) > limit else None}
+
+    def get_document(self, uid, doc_id):
+        snap = self._user(uid).collection("documents").document(doc_id).get()
+        if not snap.exists:
+            raise Missing
+        return document_detail(snap.id, snap.to_dict() or {})
+
+    def rename_document(self, uid, doc_id, title, expected_version):
+        ref = self._user(uid).collection("documents").document(doc_id)
+
+        @self.fs.transactional
+        def run(transaction):
+            snap = ref.get(transaction=transaction)
+            if not snap.exists:
+                raise Missing
+            if (snap.to_dict() or {}).get("version") != expected_version:
+                raise Conflict
+            transaction.update(ref, {"title": title, "version": self.fs.Increment(1),
+                                     "updatedAt": self.fs.SERVER_TIMESTAMP})
+
+        run(self.db.transaction())
+        return self.get_document(uid, doc_id)
+
+    def delete_document(self, uid, doc_id):
+        user_ref = self._user(uid)
+        ref = user_ref.collection("documents").document(doc_id)
+
+        @self.fs.transactional
+        def run(transaction):
+            if not ref.get(transaction=transaction).exists:
+                raise Missing
+            transaction.delete(ref)
+            transaction.update(user_ref, {"documentCount": self.fs.Increment(-1)})
+
+        run(self.db.transaction())
+
+    # -- preferences (16) -----------------------------------------------------
+    def preferences(self, uid):
+        return (self._user(uid).get().to_dict() or {}).get("preferences") or {}
+
+    def set_preferences(self, uid, prefs):
+        self._user(uid).update({"preferences": prefs, "updatedAt": self.fs.SERVER_TIMESTAMP})
+        return prefs
+
+    # -- feedback (17) --------------------------------------------------------
+    def add_feedback(self, uid, events, engine_version):
+        retention = datetime.now(timezone.utc) + timedelta(days=FEEDBACK_RETENTION_DAYS)
+        batch = self.db.batch()
+        for event in events:
+            batch.set(self.db.collection("feedbackEvents").document(), {
+                "uid": uid, "rule": event["rule"], "source": event["source"], "decision": event["decision"],
+                "engineVersion": engine_version, "createdAt": self.fs.SERVER_TIMESTAMP,
+                "retentionUntil": retention})
+        batch.commit()
+        return len(events)
+
+    def feedback_summary(self, uid):
+        counts = {}
+        for doc in self.db.collection("feedbackEvents").where(filter=self._eq("uid", uid)).stream():
+            d = doc.to_dict() or {}
+            key = d.get("decision") or "unknown"
+            counts[key] = counts.get(key, 0) + 1
+        return counts
+
+    # -- support (18) ---------------------------------------------------------
+    def create_ticket(self, uid, username, fields):
+        since = datetime.now(timezone.utc) - timedelta(days=1)
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        recent = (self.db.collection("supportTickets").where(filter=self._eq("uid", uid))
+                  .where(filter=FieldFilter("createdAt", ">=", since)).count().get())
+        if recent[0][0].value >= DAILY_TICKET_LIMIT:
+            raise QuotaExceeded("문의는 하루 5건까지 접수할 수 있습니다.")
+        ref = self.db.collection("supportTickets").document()
+        ref.set({**fields, "uid": uid, "username": username, "status": "open", "replies": [],
+                 "createdAt": self.fs.SERVER_TIMESTAMP, "updatedAt": self.fs.SERVER_TIMESTAMP})
+        return ticket_view(ref.id, ref.get().to_dict() or {})
+
+    def list_tickets(self, uid=None, status=None, limit=50):
+        query = self.db.collection("supportTickets")
+        if uid:
+            query = query.where(filter=self._eq("uid", uid))
+        if status:
+            query = query.where(filter=self._eq("status", status))
+        query = query.order_by("createdAt", direction=self.fs.Query.DESCENDING).limit(limit)
+        return [ticket_view(d.id, d.to_dict() or {}, admin=uid is None) for d in query.stream()]
+
+    def answer_ticket(self, actor, ticket_id, status, reply):
+        ref = self.db.collection("supportTickets").document(ticket_id)
+        snap = ref.get()
+        if not snap.exists:
+            raise Missing
+        changes = {"status": status, "updatedAt": self.fs.SERVER_TIMESTAMP}
+        if reply:
+            changes["replies"] = self.fs.ArrayUnion([{"by": "support", "message": reply,
+                                                      "at": datetime.now(timezone.utc)}])
+        batch = self.db.batch()
+        batch.update(ref, changes)
+        batch.set(self.db.collection("adminAuditLogs").document(), {
+            "actorUid": actor, "targetUid": (snap.to_dict() or {}).get("uid"), "action": "support_reply",
+            "ticketId": ticket_id, "after": status, "at": self.fs.SERVER_TIMESTAMP})
+        batch.commit()
+        return ticket_view(ticket_id, ref.get().to_dict() or {}, admin=True)
+
+    # -- deletion (14) --------------------------------------------------------
+    def delete_member(self, uid):
+        sub = self.db.collection("subscriptions").document(uid).get()
+        if sub.exists and (sub.to_dict() or {}).get("status") in ("active", "past_due"):
+            raise Conflict
+        user_ref = self._user(uid)
+        removed = {
+            "documents": self._delete_query(user_ref.collection("documents")),
+            "usage": self._delete_query(user_ref.collection("usage")),
+            "feedback": self._delete_query(self.db.collection("feedbackEvents").where(filter=self._eq("uid", uid))),
+            "support_tickets": self._delete_query(self.db.collection("supportTickets").where(filter=self._eq("uid", uid))),
+            "usage_reservations": self._delete_query(self.db.collection("usageReservations").where(filter=self._eq("uid", uid))),
+        }
+        for name in ("entitlements", "subscriptions"):
+            self.db.collection(name).document(uid).delete()
+        user_ref.delete()
+        # consentEvents are kept as the record of what was agreed and withdrawn;
+        # they hold only uid/purpose/version/decision/time.
+        return removed
+
+
+def length_bucket(chars):
+    for limit, name in ((1000, "<1k"), (5000, "1k-5k"), (10000, "5k-10k")):
+        if chars < limit:
+            return name
+    return "10k+"
+
+
+def document_summary(doc_id, d):
+    result = d.get("resultText") or ""
+    return {"id": doc_id, "title": d.get("title") or "", "genre": (d.get("options") or {}).get("genre"),
+            "char_count": d.get("charCount", 0), "preview": result[:120], "version": d.get("version", 1),
+            "created_at": _ts(d.get("createdAt")), "updated_at": _ts(d.get("updatedAt"))}
+
+
+def document_detail(doc_id, d):
+    return {**document_summary(doc_id, d), "source_text": d.get("sourceText") or "",
+            "result_text": d.get("resultText") or "", "options": d.get("options") or {},
+            "accepted_edit_ids": d.get("acceptedEditIds") or [], "source_sha256": d.get("sourceSha256"),
+            "result_sha256": d.get("resultSha256"), "engine_version": d.get("engineVersion"),
+            "kept_original": bool(d.get("keptOriginal"))}
+
+
+def ticket_view(ticket_id, d, admin=False):
+    view = {"id": ticket_id, "category": d.get("category"), "subject": d.get("subject"),
+            "message": d.get("message"), "status": d.get("status"),
+            "replies": [{"by": r.get("by"), "message": r.get("message"), "at": _ts(r.get("at"))}
+                        for r in d.get("replies") or []],
+            "created_at": _ts(d.get("createdAt")), "updated_at": _ts(d.get("updatedAt"))}
+    if admin:
+        view.update(uid=d.get("uid"), username=d.get("username"), contact_email=d.get("contactEmail"))
+    return view
+
+
+# ----------------------------------------------------------------------------
+# Request models
+# ----------------------------------------------------------------------------
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def _clean(value, field="값"):
+    value = value.strip()
+    if not value:
+        raise ValueError("blank")
+    return value
+
+
+class ConsentRequest(Strict):
+    purpose: Literal["document_storage", "feedback_stats"]
+    policy_version: StrictStr = Field(max_length=20)
+    decision: Literal["granted", "withdrawn"]
+
+
+class SaveDocumentRequest(Strict):
+    title: StrictStr = Field(min_length=1, max_length=100)
+    text: StrictStr = Field(min_length=1, max_length=20000)
+    genre: GENRES = "general"
+    allow_structure: StrictBool = False
+    required: list[StrictStr] = Field(default_factory=list, max_length=100)
+    generation_mode: Literal["off", "suggest"] = "off"
+    source_sha256: StrictStr = Field(pattern=r"^[0-9a-f]{64}$")
+    selected_ids: list[StrictStr] = Field(default_factory=list, max_length=2000)
+
+    @field_validator("title")
+    @classmethod
+    def title_clean(cls, value):
+        return _clean(value)
+
+
+class RenameRequest(Strict):
+    title: StrictStr = Field(min_length=1, max_length=100)
+    expected_version: StrictInt = Field(ge=1)
+
+    @field_validator("title")
+    @classmethod
+    def title_clean(cls, value):
+        return _clean(value)
+
+
+class PreferencesRequest(Strict):
+    default_genre: GENRES = "general"
+    allow_structure: StrictBool = False
+    generation_mode: Literal["off", "suggest"] = "suggest"
+    protected_terms: list[StrictStr] = Field(default_factory=list, max_length=20)
+
+    @field_validator("protected_terms")
+    @classmethod
+    def terms(cls, value):
+        cleaned = []
+        for term in value:
+            term = term.strip()
+            if not term or len(term) > 40:
+                raise ValueError("term")
+            if term not in cleaned:
+                cleaned.append(term)
+        return cleaned
+
+
+class FeedbackEvent(Strict):
+    rule: StrictStr = Field(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")
+    source: Literal["rule", "generator"] = "rule"
+    decision: Literal["accepted", "rejected"]
+
+
+class FeedbackRequest(Strict):
+    engine_version: StrictStr = Field(pattern=r"^[0-9A-Za-z._-]{1,20}$")
+    events: list[FeedbackEvent] = Field(min_length=1, max_length=50)
+
+
+class TicketRequest(Strict):
+    category: Literal["account", "billing", "bug", "quality", "other"]
+    subject: StrictStr = Field(min_length=1, max_length=100)
+    message: StrictStr = Field(min_length=1, max_length=2000)
+    contact_email: Optional[StrictStr] = Field(default=None, max_length=120,
+                                               pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+    @field_validator("subject", "message")
+    @classmethod
+    def not_blank(cls, value):
+        return _clean(value)
+
+
+class AnswerRequest(Strict):
+    status: Literal["open", "answered", "closed"]
+    reply: Optional[StrictStr] = Field(default=None, max_length=2000)
+
+
+class PlanRequest(Strict):
+    plan_code: StrictStr = Field(pattern=r"^[a-z0-9_-]{1,20}$")
+    reason: StrictStr = Field(min_length=1, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def not_blank(cls, value):
+        return _clean(value)
+
+
+class DeleteAccountRequest(Strict):
+    confirm: Literal["회원 탈퇴"]
+
+
+# ----------------------------------------------------------------------------
+# Routes
+# ----------------------------------------------------------------------------
+def add_routes(router, ctx):
+    """ctx: backend(), claims, admin, accept_model, engine_accept(payload) coroutine."""
+
+    def store():
+        backend = ctx.backend()
+        members = getattr(backend, "members", None)
+        if members is None:
+            raise HTTPException(503, "회원 데이터 서비스를 사용할 수 없습니다.")
+        return members
+
+    async def call(fn, *args):
+        try:
+            return await run_in_threadpool(fn, *args)
+        except QuotaExceeded as exc:
+            raise HTTPException(429, exc.message) from None
+        except Missing:
+            raise HTTPException(404, "대상을 찾을 수 없습니다.") from None
+        except Conflict:
+            raise HTTPException(409, "다른 곳에서 먼저 변경되었습니다. 새로고침 후 다시 시도해 주세요.") from None
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "회원 데이터 서비스를 사용할 수 없습니다.") from None
+
+    async def member(token=Depends(ctx.claims)):
+        data = await call(lambda: store()._user(token["uid"]).get().to_dict())
+        if not data:
+            raise HTTPException(409, "계정 정보를 먼저 준비해 주세요. 다시 로그인해 주세요.")
+        if data.get("status") != "active":
+            raise HTTPException(403, "이용이 제한된 계정입니다.")
+        return token
+
+    # -- usage / entitlements --------------------------------------------------
+    @router.get("/api/usage", summary="이번 달 사용량과 한도")
+    async def usage(token=Depends(member)):
+        period = period_of()
+        ent = await call(store().entitlement, token["uid"])
+        used = await call(store().usage, token["uid"], period)
+        _, end = period_bounds(period)
+        return {"period": period, "reset_at": end.isoformat(), "plan_code": ent["plan_code"],
+                "plan_source": ent["source"], "limits": ent["limits"], **used}
+
+    # -- consents ------------------------------------------------------------
+    @router.get("/api/account/consents", summary="동의 상태와 이력")
+    async def consents(token=Depends(member)):
+        return await call(store().consents, token["uid"])
+
+    @router.post("/api/account/consents", summary="동의 또는 철회 기록")
+    async def consent(req: ConsentRequest, token=Depends(member)):
+        if req.decision == "granted" and req.policy_version != POLICY_VERSIONS[req.purpose]:
+            raise HTTPException(409, "안내 문구가 바뀌었습니다. 새로고침 후 다시 확인해 주세요.")
+        removed = await call(store().record_consent, token["uid"], req.purpose, req.policy_version, req.decision)
+        return {**(await call(store().consents, token["uid"])), "removed": removed}
+
+    # -- documents -----------------------------------------------------------
+    @router.post("/api/documents", summary="확정 결과를 문서로 저장", status_code=201)
+    async def create_document(req: SaveDocumentRequest, token=Depends(member)):
+        uid = token["uid"]
+        if not await call(store().has_consent, uid, "document_storage"):
+            raise HTTPException(403, "문서 보관 동의가 필요합니다.")
+        ent = await call(store().entitlement, uid)
+        if req.generation_mode == "suggest" and not ent["limits"].get("generation"):
+            raise HTTPException(403, "현재 플랜에서 사용할 수 없는 기능입니다.")
+        try:
+            # Same validation as /api/accept (protected terms, ids, hash format).
+            payload = ctx.accept_model(**req.model_dump(exclude={"title"}))
+        except ValidationError:
+            raise HTTPException(422, "입력값 또는 편집 선택을 확인해 주세요.") from None
+        try:
+            result = await ctx.engine_accept(payload)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "편집 엔진을 사용할 수 없습니다.") from None
+        if result.get("status") == "rolled_back" or "output" not in result:
+            raise HTTPException(422, "검증을 통과하지 못한 결과는 저장할 수 없습니다.")
+        output = result["output"]
+        fields = {
+            "title": req.title, "sourceText": req.text, "resultText": output,
+            "options": {"genre": req.genre, "allowStructure": req.allow_structure,
+                        "required": list(req.required), "generationMode": req.generation_mode},
+            "acceptedEditIds": list(req.selected_ids), "keptOriginal": not req.selected_ids,
+            "sourceSha256": req.source_sha256,
+            "resultSha256": hashlib.sha256(output.encode()).hexdigest(),
+            "engineVersion": result.get("version"), "charCount": code_points(req.text),
+        }
+        return await call(store().create_document, uid, fields, int(ent["limits"]["maxDocuments"]))
+
+    @router.get("/api/documents", summary="저장한 문서 목록")
+    async def list_documents(limit: int = Query(default=20, ge=1, le=100),
+                             cursor: Optional[str] = Query(default=None, pattern=DOC_ID_PATTERN),
+                             token=Depends(member)):
+        return await call(store().list_documents, token["uid"], limit, cursor)
+
+    @router.get("/api/documents/{doc_id}", summary="문서 상세")
+    async def get_document(doc_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(member)):
+        return await call(store().get_document, token["uid"], doc_id)
+
+    @router.patch("/api/documents/{doc_id}", summary="문서 제목 변경")
+    async def rename_document(req: RenameRequest, doc_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(member)):
+        return await call(store().rename_document, token["uid"], doc_id, req.title, req.expected_version)
+
+    @router.delete("/api/documents/{doc_id}", summary="문서 삭제")
+    async def delete_document(doc_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(member)):
+        await call(store().delete_document, token["uid"], doc_id)
+        return {"deleted": True}
+
+    # -- preferences ----------------------------------------------------------
+    @router.get("/api/account/preferences", summary="문체·편집 기본 설정")
+    async def get_preferences(token=Depends(member)):
+        saved = await call(store().preferences, token["uid"])
+        return PreferencesRequest(**saved).model_dump() if saved else PreferencesRequest().model_dump()
+
+    @router.put("/api/account/preferences", summary="문체·편집 기본 설정 저장")
+    async def put_preferences(req: PreferencesRequest, token=Depends(member)):
+        return await call(store().set_preferences, token["uid"], req.model_dump())
+
+    # -- feedback -------------------------------------------------------------
+    @router.post("/api/feedback", summary="편집 선택 통계 (동의 시에만)", status_code=201)
+    async def feedback(req: FeedbackRequest, token=Depends(member)):
+        if not await call(store().has_consent, token["uid"], "feedback_stats"):
+            raise HTTPException(403, "편집 선택 통계 제공 동의가 필요합니다.")
+        stored = await call(store().add_feedback, token["uid"], [e.model_dump() for e in req.events], req.engine_version)
+        return {"stored": stored}
+
+    @router.get("/api/feedback/summary", summary="내가 제공한 편집 선택 통계")
+    async def feedback_summary(token=Depends(member)):
+        return {"counts": await call(store().feedback_summary, token["uid"])}
+
+    # -- support --------------------------------------------------------------
+    @router.post("/api/support/tickets", summary="문의 접수", status_code=201)
+    async def create_ticket(req: TicketRequest, token=Depends(member)):
+        from web_starter.accounts import split_identity
+        username, _ = split_identity(token.get("email"))
+        fields = {"category": req.category, "subject": req.subject, "message": req.message,
+                  "contactEmail": req.contact_email}
+        return await call(store().create_ticket, token["uid"], username, fields)
+
+    @router.get("/api/support/tickets", summary="내 문의 목록")
+    async def my_tickets(token=Depends(member)):
+        return {"tickets": await call(store().list_tickets, token["uid"])}
+
+    @router.get("/api/admin/support/tickets", summary="문의 목록 (관리자)")
+    async def all_tickets(status: Optional[Literal["open", "answered", "closed"]] = None, token=Depends(ctx.admin)):
+        return {"tickets": await call(store().list_tickets, None, status)}
+
+    @router.post("/api/admin/support/tickets/{ticket_id}", summary="문의 답변·상태 변경 (관리자)")
+    async def answer_ticket(req: AnswerRequest, ticket_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(ctx.admin)):
+        reply = (req.reply or "").strip() or None
+        return await call(store().answer_ticket, token["uid"], ticket_id, req.status, reply)
+
+    # -- admin plan grant (13, 19) -----------------------------------------------
+    @router.post("/api/admin/accounts/{uid}/plan", summary="플랜 지정 (관리자)")
+    async def admin_plan(req: PlanRequest, uid: str = Path(pattern=UID_PATTERN), token=Depends(ctx.admin)):
+        return await call(store().set_plan, token["uid"], uid, req.plan_code, req.reason)
+
+    # -- deletion -------------------------------------------------------------
+    @router.delete("/api/account", summary="회원 탈퇴와 개인정보 삭제")
+    async def delete_account(req: DeleteAccountRequest, token=Depends(member)):
+        uid = token["uid"]
+        try:
+            removed = await run_in_threadpool(store().delete_member, uid)
+        except Conflict:
+            raise HTTPException(409, "이용 중인 구독을 먼저 해지해 주세요.") from None
+        except Exception:
+            raise HTTPException(503, "탈퇴를 처리하지 못했습니다. 다시 시도해 주세요.") from None
+        try:
+            await run_in_threadpool(ctx.backend().delete_auth_user, uid)
+        except Exception:
+            raise HTTPException(503, "로그인 정보 삭제에 실패했습니다. 다시 시도해 주세요.") from None
+        return {"deleted": True, "removed": removed}
+
+
+class ReviewQuota:
+    """Per-member quota around /api/review. Anonymous requests pass through."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    async def begin(self, request: Request, text, generation_mode):
+        header = request.headers.get("authorization")
+        if not header:
+            return None
+        # A bad token is 401, never a silent fallback to anonymous use.
+        token = await run_in_threadpool(self.ctx.claims, request)
+        members = getattr(self.ctx.backend(), "members", None)
+        if members is None:
+            return None
+        uid = token["uid"]
+        try:
+            user = await run_in_threadpool(lambda: members._user(uid).get().to_dict())
+            if user and user.get("status") != "active":
+                raise HTTPException(403, "이용이 제한된 계정입니다.")
+            ent = await run_in_threadpool(members.entitlement, uid)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "사용량을 확인하지 못했습니다.") from None
+        limits = ent["limits"]
+        chars = code_points(text)
+        if chars > int(limits["maxCharsPerReview"]):
+            raise HTTPException(413, f"현재 플랜은 한 번에 {int(limits['maxCharsPerReview']):,}자까지 분석할 수 있습니다.")
+        if generation_mode == "suggest" and not limits.get("generation"):
+            raise HTTPException(403, "현재 플랜에서 사용할 수 없는 기능입니다.")
+        key = request.headers.get("idempotency-key") or uuid.uuid4().hex
+        if not (8 <= len(key) <= 64) or not key.replace("-", "").isalnum():
+            raise HTTPException(422, "요청 식별자를 확인해 주세요.")
+        period = period_of()
+        try:
+            await run_in_threadpool(members.reserve, uid, key, chars, limits, period)
+        except QuotaExceeded as exc:
+            raise HTTPException(429, exc.message) from None
+        except Duplicate:
+            raise HTTPException(409, "이미 처리한 요청입니다.") from None
+        except Exception:
+            raise HTTPException(503, "사용량을 확인하지 못했습니다.") from None
+        return _Reservation(members, uid, key, period, chars)
+
+
+class _Reservation:
+    def __init__(self, members, uid, key, period, chars):
+        self.members, self.uid, self.key, self.period, self.chars = members, uid, key, period, chars
+        self.started = time.monotonic()
+
+    async def finish(self, success, category=None):
+        try:
+            await run_in_threadpool(self.members.finish, self.uid, self.key, self.period, self.chars, success,
+                                    (time.monotonic() - self.started) * 1000, category)
+        except Exception:
+            pass  # The reservation expires by TTL; never fail a finished review over bookkeeping.

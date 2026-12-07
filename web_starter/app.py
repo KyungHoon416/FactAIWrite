@@ -145,8 +145,9 @@ class HealthResponse(BaseModel):
     engine_version: str
     service_version: str
     mode: Literal["local_demo", "hosted_demo"]
-    document_storage: Literal[False]
-    feedback_collection: Literal[False]
+    # True only with member accounts, and then only after the member's explicit consent.
+    document_storage: StrictBool
+    feedback_collection: StrictBool
     accounts: Literal["off", "firebase"]
 
 
@@ -286,13 +287,25 @@ def create_app(limits=None, deployment=None, account_router=None):
     def health():
         # Process liveness only. A real review additionally verifies model loading.
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
-                "mode": deployment.mode, "document_storage": False, "feedback_collection": False,
+                "mode": deployment.mode, "document_storage": deployment.accounts,
+                "feedback_collection": deployment.accounts,
                 "accounts": "firebase" if deployment.accounts else "off"}
 
     @application.post("/api/review", summary="실제 엔진 편집 제안 검토",
                       responses={200: {"model": ReviewResponse}, **POST_ERRORS})
-    async def do_review(req: Review):
-        return await runner.run(review, req.text, req.genre, req.allow_structure, req.required, False, False, req.generation_mode)
+    async def do_review(req: Review, request: Request):
+        # Signed-in members are metered against their plan; anonymous use is unchanged.
+        reservation = await quota.begin(request, req.text, req.generation_mode) if quota else None
+        try:
+            result = await runner.run(review, req.text, req.genre, req.allow_structure, req.required, False, False, req.generation_mode)
+        except BaseException:
+            if reservation:
+                await reservation.finish(False, "engine_error")
+            raise
+        if reservation:
+            # A rolled-back review left the document unchanged: not a billable success.
+            await reservation.finish(result.get("status") != "rolled_back", result.get("status"))
+        return result
 
     @application.post("/api/accept", summary="선택한 제안 재검증 및 적용",
                       responses={200: {"model": AcceptResponse}, **POST_ERRORS})
@@ -300,15 +313,24 @@ def create_app(limits=None, deployment=None, account_router=None):
         return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
                                 req.allow_structure, req.required, False, False, req.generation_mode)
 
+    quota = None
     if deployment.accounts:
         # Imported lazily: local mode needs neither firebase-admin nor credentials.
         from web_starter.accounts import build_router
-        application.include_router(account_router or build_router())
+
+        async def engine_accept(req):
+            return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
+                                    req.allow_structure, req.required, False, False, req.generation_mode)
+
+        account_router = account_router or build_router(engine_accept=engine_accept, accept_model=Accept)
+        quota = getattr(account_router, "hwt_quota", None)
+        application.include_router(account_router)
 
     application.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="ui")
     application.openapi()["x-hwt-local-limits"] = asdict(limits)
     application.openapi()["x-hwt-policy"] = {
-        "loopback_only": not deployment.hosted, "document_storage": False, "feedback_collection": False,
+        "loopback_only": not deployment.hosted, "document_storage": deployment.accounts,
+        "feedback_collection": deployment.accounts, "storage_requires_member_consent": True,
         "use_router": False, "use_generator": False,
         "generation_mode": ["off", "suggest"], "generation_default_selected": False,
         "allow_structure_false_filters_all_structure_edits": True,

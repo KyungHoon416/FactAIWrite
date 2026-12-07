@@ -696,12 +696,10 @@
           },
           "document_storage": {
             "type": "boolean",
-            "const": false,
             "title": "Document Storage"
           },
           "feedback_collection": {
             "type": "boolean",
-            "const": false,
             "title": "Feedback Collection"
           },
           "accounts": {
@@ -926,6 +924,7 @@
     "loopback_only": true,
     "document_storage": false,
     "feedback_collection": false,
+    "storage_requires_member_consent": true,
     "use_router": false,
     "use_generator": false,
     "generation_mode": [

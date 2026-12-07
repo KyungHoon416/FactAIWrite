@@ -35,6 +35,10 @@ SECURITY_HEADERS = {
 }
 
 
+# Every state-changing method gets the same origin, type, size and rate checks.
+MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
 class LocalGateway:
     def __init__(self, app, limits: Limits, deployment: Deployment = Deployment()):
         self.app = app
@@ -100,7 +104,8 @@ class LocalGateway:
         elif not self.local_peer(scope) or len(hosts) != 1 or not self.valid_host(headers.get("host", ""), scope):
             return await error(403, "로컬 환경에서만 사용할 수 있습니다.")
 
-        if scope["method"] == "POST":
+        method = scope["method"]
+        if method in MUTATING_METHODS:
             origin = headers.get("origin")
             origins = [v for k, v in raw_headers if k.lower() == b"origin"]
             if self.deployment.hosted:
@@ -112,9 +117,12 @@ class LocalGateway:
                 origin_ok = origin is None or origin == expected_origin
             if len(origins) > 1 or not origin_ok or headers.get("sec-fetch-site") == "cross-site":
                 return await error(403, "허용되지 않은 요청입니다.")
-            if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-                return await error(415, "JSON 요청만 허용합니다.")
             lengths = [v for k, v in raw_headers if k.lower() == b"content-length"]
+            # DELETE may carry no body; any body that is sent must be JSON.
+            bodyless_delete = (method == "DELETE" and "transfer-encoding" not in headers
+                               and (not lengths or headers.get("content-length") == "0"))
+            if not bodyless_delete and headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+                return await error(415, "JSON 요청만 허용합니다.")
             if len(lengths) > 1 or (lengths and "transfer-encoding" in headers):
                 return await error(400, "요청 형식을 확인해 주세요.")
             if lengths:

@@ -113,3 +113,11 @@ print("isolated bundle real rule and generation review/accept/static/private-pat
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostedModulesPackaged(unittest.TestCase):
+    def test_every_service_module_is_in_the_bundle(self):
+        # A module missing from the allowlist only fails at Cloud Run startup.
+        packaged = set(source_files())
+        for module in (ROOT / "web_starter").glob("*.py"):
+            self.assertIn(f"web_starter/{module.name}", packaged, module.name)

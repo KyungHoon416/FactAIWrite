@@ -272,3 +272,15 @@ class AdminRoutes(unittest.TestCase):
                              headers={"host": HOST, "authorization": "Bearer admin"})
         self.assertEqual(r.status_code, 403)
         self.assertEqual(self.backend.passwords, {})
+
+
+class HealthReportsConsentBasedStorage(unittest.TestCase):
+    def test_flags_follow_accounts_mode(self):
+        for accounts in (False, True):
+            app = service.create_app(deployment=Deployment(accounts=accounts),
+                                     account_router=build_router(FakeBackend) if accounts else None)
+            try:
+                body = TestClient(app).get("/api/health").json()
+                self.assertEqual((body["document_storage"], body["feedback_collection"]), (accounts, accounts))
+            finally:
+                app.state.engine_runner.executor.shutdown(wait=True)

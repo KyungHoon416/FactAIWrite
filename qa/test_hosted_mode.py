@@ -60,3 +60,34 @@ class HostedGateway(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MutatingMethods(unittest.TestCase):
+    """PUT/PATCH/DELETE must pass the same ingress checks as POST."""
+
+    def setUp(self):
+        self.app = service.create_app(deployment=Deployment(
+            hosted=True, allowed_hosts=frozenset({RUN_HOST}), allowed_origins=frozenset({ORIGIN})))
+        self.client = TestClient(self.app, client=("203.0.113.7", 5000))
+
+    def tearDown(self):
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def test_origin_required_for_all_mutations(self):
+        for method in ("PUT", "PATCH", "DELETE"):
+            r = self.client.request(method, "/api/documents/x", json={}, headers={"host": RUN_HOST})
+            self.assertEqual(r.status_code, 403, method)
+            r = self.client.request(method, "/api/documents/x", json={},
+                                    headers={"host": RUN_HOST, "origin": "https://evil.example"})
+            self.assertEqual(r.status_code, 403, method)
+
+    def test_body_type_and_size(self):
+        h = {"host": RUN_HOST, "origin": ORIGIN}
+        self.assertEqual(self.client.request("PATCH", "/api/x", content=b"a=b",
+                                             headers={**h, "content-type": "text/plain"}).status_code, 415)
+        self.assertEqual(self.client.request("PUT", "/api/x", content=b"x" * (256 * 1024 + 1),
+                                             headers={**h, "content-type": "application/json"}).status_code, 413)
+        # A bodyless DELETE passes the gateway (then 404/405 from routing, not 415).
+        self.assertNotIn(self.client.request("DELETE", "/api/x", headers=h).status_code, (403, 415))
+        self.assertEqual(self.client.request("DELETE", "/api/x", content=b"x=1",
+                                             headers={**h, "content-type": "text/plain"}).status_code, 415)

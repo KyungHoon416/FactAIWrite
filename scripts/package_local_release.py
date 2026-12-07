@@ -41,7 +41,7 @@ REQUIRED_FILES = (
 OPTIONAL_FILES = (
     "web_starter/__init__.py", "web_starter/security.py", "web_starter/config.py",
     # Firebase accounts (session/profile/plans only; mounted with HWT_ACCOUNTS=firebase).
-    "web_starter/accounts.py", "web_starter/static/auth.js",
+    "web_starter/accounts.py", "web_starter/members.py", "web_starter/static/auth.js",
 )
 
 

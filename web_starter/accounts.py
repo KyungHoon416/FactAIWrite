@@ -60,15 +60,24 @@ class InvalidToken(Exception):
 class FirebaseBackend:
     """Thin wrapper so tests can replace Firebase with an in-memory fake."""
 
-    def __init__(self):
-        import firebase_admin
-        from firebase_admin import auth, firestore
-        if not firebase_admin._apps:
-            # Application Default Credentials: the Cloud Run service account.
-            firebase_admin.initialize_app()
+    def __init__(self, auth=None, db=None):
+        from firebase_admin import firestore
+        if auth is None or db is None:
+            import firebase_admin
+            from firebase_admin import auth as firebase_auth
+            if not firebase_admin._apps:
+                # Application Default Credentials: the Cloud Run service account.
+                firebase_admin.initialize_app()
+            auth = auth or firebase_auth
+            db = db or firestore.client()
+        from web_starter.members import MemberStore
         self._auth = auth
-        self._db = firestore.client()
+        self._db = db
         self._server_time = firestore.SERVER_TIMESTAMP
+        self.members = MemberStore(db)
+
+    def delete_auth_user(self, uid):
+        self._auth.delete_user(uid)
 
     def verify(self, token):
         try:
@@ -223,7 +232,7 @@ def _profile(claims, data, created=False):
     }
 
 
-def build_router(backend_factory=FirebaseBackend):
+def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_model=None):
     router = APIRouter()
     lock = threading.Lock()
     holder = {"backend": None, "plans": None, "plans_at": 0.0}
@@ -260,6 +269,9 @@ def build_router(backend_factory=FirebaseBackend):
         role = token.get("role") if token.get("role") in ROLES else "member"
         try:
             created, data = backend().upsert_user(token["uid"], token.get("email"), name[:DISPLAY_NAME_MAX], role)
+            members = getattr(backend(), "members", None)
+            if members is not None:
+                members.write_entitlement(token["uid"])
         except HTTPException:
             raise
         except Exception:
@@ -348,4 +360,10 @@ def build_router(backend_factory=FirebaseBackend):
                 holder["plans"], holder["plans_at"] = cached, now
         return {"plans": cached}
 
+    from types import SimpleNamespace
+    from web_starter import members as member_routes
+    ctx = SimpleNamespace(backend=backend, claims=claims, admin=admin,
+                          engine_accept=engine_accept, accept_model=accept_model)
+    member_routes.add_routes(router, ctx)
+    router.hwt_quota = member_routes.ReviewQuota(ctx)
     return router

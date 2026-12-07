@@ -176,7 +176,16 @@ function renderList() {
 }
 async function post(path, payload, signal) {
   let response;
-  try { response = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), signal}); }
+  const headers = {'Content-Type': 'application/json'};
+  // Signed-in members' reviews count against their plan (server-side quota).
+  const member = path === '/api/review' ? window.HWTAuth?.user : null;
+  try {
+    if (member) {
+      headers.Authorization = 'Bearer ' + await member.getIdToken();
+      headers['Idempotency-Key'] = crypto.randomUUID();
+    }
+    response = await fetch(path, {method: 'POST', headers, body: JSON.stringify(payload), signal});
+  }
   catch (error) {
     if (error.name === 'AbortError') throw error;
     throw new Error('서버에 연결할 수 없습니다. 로컬 서버 실행 상태를 확인해 주세요.');
@@ -185,7 +194,9 @@ async function post(path, payload, signal) {
   try { data = await response.json(); } catch { throw new Error('서버 응답을 읽을 수 없습니다. 다시 분석해 주세요.'); }
   if (!response.ok) {
     const messages = {413: '요청 크기가 너무 큽니다. 문서와 보호 표현을 줄여 주세요.', 429: '요청이 많습니다. 잠시 후 다시 시도해 주세요.', 503: '편집 엔진이 준비되지 않았거나 사용 중입니다. 잠시 후 다시 시도해 주세요.', 504: '처리 시간이 초과됐습니다. 문서를 나누어 다시 분석해 주세요.'};
-    throw new Error(messages[response.status] || (typeof data.detail === 'string' ? data.detail : '요청을 처리하지 못했습니다. 다시 시도해 주세요.'));
+    // Plan limits and account errors carry a specific server message; prefer it.
+    const specific = [401, 403, 409, 413, 429].includes(response.status) && typeof data.detail === 'string' ? data.detail : '';
+    throw new Error(specific || messages[response.status] || (typeof data.detail === 'string' ? data.detail : '요청을 처리하지 못했습니다. 다시 시도해 주세요.'));
   }
   return data;
 }
