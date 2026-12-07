@@ -1,4 +1,4 @@
-/* Session-only workspace screens. All styles are scoped to portal components. */
+/* Workspace and account screens. */
 #portal-view[hidden],#editor-view[hidden]{display:none!important}
 #portal-view{min-height:650px;padding-bottom:54px}
 #workspace-nav{max-width:1280px;margin:auto;padding:12px 40px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
@@ -279,3 +279,38 @@
 
 /* Keep the full product name readable on narrow screens. */
 @media(max-width:560px){.site-header{flex-wrap:wrap}.site-header nav{margin-left:auto}}
+
+/* Member workspaces and document import */
+.import-bar,#allowance,#pref-note:not(:empty){padding:14px 24px;border-bottom:1px solid var(--line);margin:0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.import-bar{display:flex;gap:14px;align-items:center}
+.import-bar button{flex:none;min-height:44px}
+#allowance{color:var(--accent);background:#f5f8f0}
+#pref-note:empty,[hidden]{display:none!important}
+.history-save-row{flex-wrap:wrap}
+.history-save-row p{flex:1 1 auto}
+.member-page{overflow-wrap:anywhere}
+.member-page .portal-plan-grid,.member-page .portal-stats{margin-bottom:24px}
+.member-page .portal-card{min-width:0}
+.member-page .portal-field textarea{width:100%;min-height:140px;border:1px solid #cdd7ca;border-radius:7px;padding:12px;resize:vertical;font:inherit;color:var(--ink);background:#fff}
+.member-page .portal-field textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ticket-detail{overflow-wrap:anywhere;padding:16px 0;border-top:1px solid var(--line)}
+.ticket-detail p{white-space:pre-wrap}
+.ticket-detail summary{cursor:pointer}
+.action-error{color:var(--error);padding:0 24px 18px}
+footer{gap:12px;flex-wrap:wrap}
+footer a,.guide a{color:var(--accent)}
+@media(max-width:720px){
+ .import-bar,#allowance,#pref-note:not(:empty){padding:12px 16px;font-size:12px}
+ .member-page .portal-field :is(input,textarea,select){font-size:16px}
+ #workspace-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ #workspace-nav a{justify-content:center;text-align:center;padding:10px 3px;min-height:44px}
+ .history-save-row>button{width:100%}
+ .intro .portal-actions{margin-top:14px}
+}
+
+.landing-intro{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:36px;align-items:center;padding:36px 0 64px}
+.landing-intro .portal-page-head{display:block;margin:0}
+.landing-intro .portal-card{margin:0;padding:34px;background:#eef4ea}
+.landing-intro .portal-card strong{display:block;font-size:clamp(19px,2vw,28px);color:var(--accent);margin:8px 0 16px;text-decoration:underline;text-underline-offset:6px}
+.landing-intro del{color:var(--muted)}
+@media(max-width:720px){.landing-intro{grid-template-columns:1fr;gap:22px;padding:0 0 24px}.landing-intro .portal-card{padding:22px}.history-save-row p{flex:none}}

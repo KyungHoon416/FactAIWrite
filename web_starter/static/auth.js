@@ -12,7 +12,7 @@
   const normalizeId = value => String(value || '').trim().toLowerCase();
   const idToEmail = id => normalizeId(id) + '@' + ID_DOMAIN;
   const listeners = new Set();
-  let auth = null, profile = null, ready = false, available = false, lastError = '';
+  let betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
   const messages = {
     'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -74,6 +74,7 @@
   async function init() {
     try {
       const health = await fetch('/api/health').then(r => r.ok ? r.json() : null);
+      betaFree = health?.beta_free === true;
       if (health?.accounts !== 'firebase') return;
       const config = await fetch('/__/firebase/init.json').then(r => r.ok ? r.json() : null);
       if (!config?.apiKey) return;
@@ -102,6 +103,14 @@
   }
 
   window.HWTAuth = Object.freeze({
+    api,
+    get betaFree() { return betaFree; },
+    reauthenticate: password => guarded(async () => {
+      const user = auth?.currentUser;
+      if (!user) throw {detail:'로그인이 필요합니다.'};
+      const credential = window.firebase.auth.EmailAuthProvider.credential(user.email,password);
+      await user.reauthenticateWithCredential(credential);
+    }),
     get available() { return available; },
     get ready() { return ready; },
     get profile() { return profile; },
