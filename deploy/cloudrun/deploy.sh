@@ -25,6 +25,6 @@ gcloud run deploy "$SERVICE" \
   --allow-unauthenticated \
   --memory 2Gi --cpu 1 --concurrency 8 --timeout 60 \
   --min-instances 0 --max-instances 2 \
-  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
+  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
 
 echo "Bundle: $BUILD_DIR"

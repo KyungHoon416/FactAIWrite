@@ -16,6 +16,12 @@ class HostedConfig(unittest.TestCase):
     def test_local_is_default(self):
         self.assertFalse(load_deployment({}).hosted)
 
+    def test_beta_free_flag(self):
+        self.assertFalse(load_deployment({}).beta_free)
+        self.assertTrue(load_deployment({"HWT_BETA_FREE": "1"}).beta_free)
+        with self.assertRaises(ValueError):
+            load_deployment({"HWT_BETA_FREE": "yes"})
+
     def test_hosted_requires_allowlists_and_https(self):
         with self.assertRaises(ValueError):
             load_deployment({"HWT_DEPLOYMENT": "hosted"})

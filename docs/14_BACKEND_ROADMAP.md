@@ -24,7 +24,7 @@
 | 9 | 회원별 문서 영구 저장 | 완료(API) | `users/{uid}/documents`. `document_storage` 동의 필수. 서버가 `/api/accept`를 다시 실행한 결과만 저장(변조된 선택은 422). 플랜별 개수 한도를 트랜잭션으로 확인 |
 | 10 | 회원별 문서 CRUD API | 완료(API) | `POST/GET /api/documents`, `GET/PATCH/DELETE /api/documents/{id}`. PATCH는 `expected_version`으로 충돌(409) 감지. 화면 연결은 프론트 작업으로 남음 |
 | 11 | 사용자별 분석 사용량 관리 | 완료 | 로그인 상태의 `/api/review`를 `usageReservations`(예약)→`users/{uid}/usage/{yyyy-mm}`(확정)로 집계. `Idempotency-Key`로 중복 집계 방지. 엔진 실패·`rolled_back`은 집계 안 함. `GET /api/usage` |
-| 12 | 서버 측 무료 사용량 제한 | 부분 | 회원은 플랜 한도(월 횟수·글자 수·1회 글자 수) 초과 시 429/413. **비회원은 인스턴스별 분당 제한만 있음** → 비회원 일일 한도 정책 결정 필요(현재 로그인하지 않으면 한도 없이 사용 가능) |
+| 12 | 서버 측 무료 사용량 제한 | 완료(베타 중 해제) | 회원 플랜 한도(월 횟수·글자 수·1회 글자 수·신경망 제안) 적용 코드는 완료. **2026-12-07 결정: 베타 기간에는 비회원·회원 모두 무료·무제한**(`HWT_BETA_FREE=1`, 배포 기본값). 이때도 회원 사용량은 계속 집계되고 `/api/usage`가 `limits_enforced: false`를 알린다. 문서 저장 개수 한도는 베타 중에도 유지. 정식 전환 시 `HWT_BETA_FREE=0 ./deploy/cloudrun/deploy.sh`로 한도를 켜고, 비회원 한도 정책을 그때 정한다 |
 | 13 | 요금제별 기능 권한 관리 | 완료 | `entitlements/{uid}`. 구독 > 관리자 지정 > free 순서로 서버가 계산. 신경망 제안(`generation`)·문서 개수·글자 수를 플랜으로 제한. 관리자 `POST /api/admin/accounts/{uid}/plan`(감사 기록) |
 | 14 | 회원 탈퇴 및 개인정보 삭제 | 완료(API) | `DELETE /api/account` `{confirm:"회원 탈퇴"}` → 문서·사용량·예약·피드백·문의·권한·구독 문서·회원 문서·Auth 계정 삭제. 이용 중 구독이 있으면 409. `consentEvents`와 `adminAuditLogs`는 기록으로 유지(본문 없음). 백업 만료 정책은 43에서 |
 | 15 | 사용자 동의 이력 관리 | 완료(API) | `GET/POST /api/account/consents`. 목적: `document_storage`, `feedback_stats`. 정책 버전(`2026-12-07`)이 다르면 409. 철회하면 그 동의로 저장한 데이터 삭제. 모든 결정을 `consentEvents`에 추가만 |
@@ -78,7 +78,7 @@
 
 ## 남은 결정
 
-1. **비회원 사용 한도(12)**: 지금은 로그인하지 않으면 회원 한도가 적용되지 않는다. 비회원 일일 한도를 둘지, 분석을 로그인 필수로 바꿀지.
+1. **정식 전환 시 비회원 사용 한도(12)**: 베타 동안은 무료·무제한으로 결정됨. 정식 전환 때 비회원 일일 한도 또는 로그인 필수 여부를 정한다.
 2. **실제 가격·무료 한도(19)**.
 3. **품질 평가용 문서와 사람 평가 기준(7, 8)**.
 4. **백업 비용(43)**: Firestore 예약 백업/PITR 사용 여부.

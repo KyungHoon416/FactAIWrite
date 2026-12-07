@@ -18,6 +18,8 @@ class Deployment:
     allowed_hosts: frozenset = frozenset()
     allowed_origins: frozenset = frozenset()
     accounts: bool = False
+    # Beta: member reviews are recorded but not capped (HWT_BETA_FREE=1).
+    beta_free: bool = False
 
     @property
     def mode(self):
@@ -29,9 +31,13 @@ def load_deployment(environ=None):
     accounts = environ.get("HWT_ACCOUNTS", "off").strip().lower()
     if accounts not in ("off", "firebase"):
         raise ValueError("HWT_ACCOUNTS must be 'off' or 'firebase'")
+    beta = environ.get("HWT_BETA_FREE", "0").strip().lower()
+    if beta not in ("0", "1"):
+        raise ValueError("HWT_BETA_FREE must be '0' or '1'")
+    beta_free = beta == "1"
     mode = environ.get("HWT_DEPLOYMENT", "local").strip().lower()
     if mode == "local":
-        return Deployment(accounts=accounts == "firebase")
+        return Deployment(accounts=accounts == "firebase", beta_free=beta_free)
     if mode != "hosted":
         raise ValueError("HWT_DEPLOYMENT must be 'local' or 'hosted'")
     hosts = _split(environ.get("HWT_ALLOWED_HOSTS", ""))
@@ -42,4 +48,4 @@ def load_deployment(environ=None):
     if any(not origin.startswith("https://") for origin in origins):
         raise ValueError("hosted origins must be https")
     return Deployment(hosted=True, allowed_hosts=hosts, allowed_origins=origins,
-                      accounts=accounts == "firebase")
+                      accounts=accounts == "firebase", beta_free=beta_free)

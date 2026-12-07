@@ -149,6 +149,7 @@ class HealthResponse(BaseModel):
     document_storage: StrictBool
     feedback_collection: StrictBool
     accounts: Literal["off", "firebase"]
+    beta_free: StrictBool
 
 
 ERROR_DESCRIPTIONS = {
@@ -289,7 +290,7 @@ def create_app(limits=None, deployment=None, account_router=None):
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
                 "mode": deployment.mode, "document_storage": deployment.accounts,
                 "feedback_collection": deployment.accounts,
-                "accounts": "firebase" if deployment.accounts else "off"}
+                "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free}
 
     @application.post("/api/review", summary="실제 엔진 편집 제안 검토",
                       responses={200: {"model": ReviewResponse}, **POST_ERRORS})
@@ -322,7 +323,8 @@ def create_app(limits=None, deployment=None, account_router=None):
             return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
                                     req.allow_structure, req.required, False, False, req.generation_mode)
 
-        account_router = account_router or build_router(engine_accept=engine_accept, accept_model=Accept)
+        account_router = account_router or build_router(engine_accept=engine_accept, accept_model=Accept,
+                                                        enforce_quota=not deployment.beta_free)
         quota = getattr(account_router, "hwt_quota", None)
         application.include_router(account_router)
 

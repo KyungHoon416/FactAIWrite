@@ -709,6 +709,10 @@
               "firebase"
             ],
             "title": "Accounts"
+          },
+          "beta_free": {
+            "type": "boolean",
+            "title": "Beta Free"
           }
         },
         "type": "object",
@@ -719,7 +723,8 @@
           "mode",
           "document_storage",
           "feedback_collection",
-          "accounts"
+          "accounts",
+          "beta_free"
         ],
         "title": "HealthResponse"
       },

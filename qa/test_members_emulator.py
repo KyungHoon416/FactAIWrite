@@ -55,6 +55,8 @@ class FakeAuth:
 
 @unittest.skipUnless(EMULATOR, "Firestore emulator not running (use qa/run_emulator_tests.sh)")
 class MemberData(unittest.TestCase):
+    ENFORCE = True
+
     def setUp(self):
         from google.cloud import firestore
         req = urllib.request.Request(
@@ -80,7 +82,8 @@ class MemberData(unittest.TestCase):
             except ValueError:
                 raise HTTPException(422, "입력값 또는 편집 선택을 확인해 주세요.") from None
 
-        router = build_router(lambda: backend, engine_accept=engine_accept, accept_model=service.Accept)
+        router = build_router(lambda: backend, engine_accept=engine_accept, accept_model=service.Accept,
+                              enforce_quota=self.ENFORCE)
         self.app = service.create_app(deployment=Deployment(
             hosted=True, allowed_hosts=frozenset({HOST}), allowed_origins=frozenset({ORIGIN}), accounts=True),
             account_router=router)
@@ -278,6 +281,29 @@ class MemberData(unittest.TestCase):
             "currentPeriodEnd": datetime.now(timezone.utc) + timedelta(days=10)})
         self.assertEqual(self.call("GET", "/api/usage", "alice").json()["plan_source"], "subscription")
         self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"}).status_code, 409)
+
+
+
+@unittest.skipUnless(EMULATOR, "Firestore emulator not running (use qa/run_emulator_tests.sh)")
+class BetaFree(MemberData):
+    """HWT_BETA_FREE=1: reviews are recorded but plan limits do not block them."""
+    ENFORCE = False
+
+    def test_member_reviews_are_metered_and_capped(self):
+        for _ in range(5):  # free plan in this test allows 3
+            self.assertEqual(self.review().status_code, 200)
+        usage = self.call("GET", "/api/usage", "alice").json()
+        self.assertEqual((usage["review_count"], usage["limits_enforced"]), (5, False))
+
+    def test_plan_features_and_admin_grant(self):
+        self.assertEqual(self.review(generation_mode="suggest").status_code, 200)
+
+    def test_idempotency_key_prevents_double_count(self):
+        super().test_idempotency_key_prevents_double_count()
+
+    def test_rename_conflict_delete_and_limit(self):
+        # The document count limit stays on during the beta (storage cost).
+        super().test_rename_conflict_delete_and_limit()
 
 
 if __name__ == "__main__":

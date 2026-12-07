@@ -148,7 +148,7 @@ class MemberStore:
         return self.write_entitlement(uid)
 
     # -- usage (11, 12) -------------------------------------------------------
-    def reserve(self, uid, key, chars, limits, period):
+    def reserve(self, uid, key, chars, limits, period, enforce=True):
         usage_ref = self._user(uid).collection("usage").document(period)
         res_ref = self.db.collection("usageReservations").document(f"{uid}_{key}")
         start, end = period_bounds(period)
@@ -162,9 +162,9 @@ class MemberStore:
             use = usage_ref.get(transaction=transaction).to_dict() or {}
             reviews = use.get("reviewCount", 0) + use.get("reservedCount", 0)
             used_chars = use.get("chars", 0) + use.get("reservedChars", 0)
-            if reviews + 1 > limits["monthlyReviews"]:
+            if enforce and reviews + 1 > limits["monthlyReviews"]:
                 raise QuotaExceeded("이번 달 분석 횟수를 모두 사용했습니다.")
-            if used_chars + chars > limits["monthlyChars"]:
+            if enforce and used_chars + chars > limits["monthlyChars"]:
                 raise QuotaExceeded("이번 달 분석 글자 수를 모두 사용했습니다.")
             transaction.set(usage_ref, {"reservedCount": inc(1), "reservedChars": inc(chars),
                                         "periodStart": start, "periodEnd": end,
@@ -579,7 +579,8 @@ def add_routes(router, ctx):
         used = await call(store().usage, token["uid"], period)
         _, end = period_bounds(period)
         return {"period": period, "reset_at": end.isoformat(), "plan_code": ent["plan_code"],
-                "plan_source": ent["source"], "limits": ent["limits"], **used}
+                "plan_source": ent["source"], "limits": ent["limits"],
+                "limits_enforced": getattr(ctx, "enforce_quota", True), **used}
 
     # -- consents ------------------------------------------------------------
     @router.get("/api/account/consents", summary="동의 상태와 이력")
@@ -600,7 +601,7 @@ def add_routes(router, ctx):
         if not await call(store().has_consent, uid, "document_storage"):
             raise HTTPException(403, "문서 보관 동의가 필요합니다.")
         ent = await call(store().entitlement, uid)
-        if req.generation_mode == "suggest" and not ent["limits"].get("generation"):
+        if getattr(ctx, "enforce_quota", True) and req.generation_mode == "suggest" and not ent["limits"].get("generation"):
             raise HTTPException(403, "현재 플랜에서 사용할 수 없는 기능입니다.")
         try:
             # Same validation as /api/accept (protected terms, ids, hash format).
@@ -739,16 +740,18 @@ class ReviewQuota:
             raise HTTPException(503, "사용량을 확인하지 못했습니다.") from None
         limits = ent["limits"]
         chars = code_points(text)
-        if chars > int(limits["maxCharsPerReview"]):
+        enforce = getattr(self.ctx, "enforce_quota", True)
+        # Beta: usage is still recorded, but plan limits do not block reviews.
+        if enforce and chars > int(limits["maxCharsPerReview"]):
             raise HTTPException(413, f"현재 플랜은 한 번에 {int(limits['maxCharsPerReview']):,}자까지 분석할 수 있습니다.")
-        if generation_mode == "suggest" and not limits.get("generation"):
+        if enforce and generation_mode == "suggest" and not limits.get("generation"):
             raise HTTPException(403, "현재 플랜에서 사용할 수 없는 기능입니다.")
         key = request.headers.get("idempotency-key") or uuid.uuid4().hex
         if not (8 <= len(key) <= 64) or not key.replace("-", "").isalnum():
             raise HTTPException(422, "요청 식별자를 확인해 주세요.")
         period = period_of()
         try:
-            await run_in_threadpool(members.reserve, uid, key, chars, limits, period)
+            await run_in_threadpool(members.reserve, uid, key, chars, limits, period, enforce)
         except QuotaExceeded as exc:
             raise HTTPException(429, exc.message) from None
         except Duplicate:
