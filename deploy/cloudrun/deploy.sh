@@ -2,6 +2,16 @@
 # Deploy the HWT API to Cloud Run from a freshly built, hash-verified bundle.
 set -euo pipefail
 
+# gcloud crashes on the macOS system Python 3.9; prefer a newer interpreter.
+if [ -z "${CLOUDSDK_PYTHON:-}" ]; then
+  for candidate in python3.13 python3.12 python3.11; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      export CLOUDSDK_PYTHON="$(command -v "$candidate")"
+      break
+    fi
+  done
+fi
+
 PROJECT="${PROJECT:-factaiwrite}"
 REGION="${REGION:-asia-northeast3}"
 SERVICE="${SERVICE:-hwt-api}"
