@@ -5,6 +5,21 @@
   const editor = document.getElementById('editor-view');
   if (!portal || !editor) return;
   const genres = {general: '일반 문서', resume: '자기소개서', business: '업무 문서', academic: '학술 문서'};
+  // Keep owner-supplied publication details empty until the operator provides them.
+  const TRAFFIC_OPERATOR = {name: '', contact: '', effectiveDate: ''};
+  const TRAFFIC_NOTICE = [
+    ['동의하거나 철회하는 방법', [
+      '수집이 활성화된 환경에서 화면 하단의 “이 탭의 이용 통계 제공 (선택)”을 체크하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
+      '동의는 현재 탭에 적용됩니다. 같은 체크를 해제하면 이후 전송이 중단되고 이 탭에 저장한 세션 번호가 지워집니다. 문서 보관이나 편집 제안에 대한 피드백 동의는 바뀌지 않습니다.',
+      '브라우저의 추적 안 함(Do Not Track) 또는 Global Privacy Control이 켜져 있거나 인증 상태를 확인할 수 없으면 수집하지 않습니다. 관리자 계정의 활동도 집계에서 제외합니다.']],
+    ['무엇을 집계하나요?', [
+      '화면과 기능을 개선하기 위해 방문 경로(검색·SNS·광고 등), 화면 조회, 버튼·링크 클릭, 편집 제안 검토·선택 적용 단계를 집계합니다. 방문 경로는 정해진 분류만 보내며 출처를 알 수 없는 방문은 직접 방문과 함께 표시합니다.',
+      '방문 경로는 세션이 시작될 때, 조회와 클릭은 각 활동이 발생할 때의 로그인 상태를 기준으로 회원·비회원으로 나눕니다. 서버가 로그인 여부를 확인하며, 클릭 자체를 분석 성공으로 세지 않습니다.']],
+    ['어떤 정보가 남나요?', [
+      '이용 통계 저장소에 문서 원문·제목·입력값, 회원 아이디, 이메일, IP 주소, 전체 URL이나 검색어를 저장하지 않습니다. 서비스 운영을 위한 접속 로그는 이 통계와 별도로 남을 수 있습니다.',
+      '중복 집계를 막기 위한 무작위 이벤트·세션 번호는 서버가 받은 시점부터 7일 후 만료됩니다. 한국 시간 기준 일별 합계는 해당 날짜 시작부터 400일 후 만료됩니다. 만료된 기록은 자동 삭제 대상이며 실제 삭제에는 시간이 걸릴 수 있습니다.',
+      '이미 반영된 일별 합계에는 개인을 식별하는 정보가 없어 동의를 철회하거나 탈퇴해도 내 활동만 따로 지울 수 없습니다.']]
+  ];
   const plans = {
     free: {name: 'Free', tagline: '가볍게 시작하는 문장 정리', monthly: 0, yearly: 0, quota: 20,
       features: ['기본 편집 흐름 살펴보기', '이 탭의 문서 기록 최대 20개', '사용량 화면 체험']},
@@ -1270,17 +1285,36 @@
       });
   }
 
+  function trafficNoticeCard() {
+    const notice = card('이용 통계 (선택)', '방문 경로와 화면 이용 횟수를 집계하는 방법을 안내합니다. 이 안내를 읽는 것만으로 동의 처리되지는 않습니다.');
+    notice.id = 'traffic-notice';
+    const fields = [['운영 주체', TRAFFIC_OPERATOR.name], ['문의처', TRAFFIC_OPERATOR.contact], ['시행일', TRAFFIC_OPERATOR.effectiveDate]];
+    const ready = fields.every(([, value]) => value.trim() && !value.trim().startsWith('['));
+    if (!ready) notice.append(node('p', '검토용 초안 · 운영 정보와 시행일 확정 전', 'portal-pill'));
+    for (const [title, items] of TRAFFIC_NOTICE) {
+      const list = node('ul');
+      for (const item of items) list.append(node('li', item));
+      add(notice, node('h3', title), list);
+    }
+    if (ready) {
+      const info = node('dl');
+      for (const [label, value] of fields) add(info, node('dt', label), node('dd', value));
+      add(notice, node('h3', '운영 정보'), info);
+    }
+    return notice;
+  }
   async function privacyPage(root) {
     const uid = realProfile()?.uid;
-    add(root,heading('PRIVACY','개인정보와 동의','원문 보관과 선택 통계 제공은 각각 선택할 수 있습니다.',link('도움말','help')),
+    add(root,heading('PRIVACY','개인정보와 동의','문서 보관, 편집 제안 피드백, 이 탭의 이용 통계는 각각 선택할 수 있습니다.',link('도움말','help')),
       card('문서 분석과 계정 정보','업로드한 파일의 글자를 브라우저에서 읽습니다. 분석할 때 원문과 설정을 서버로 전송하며 분석만으로는 문서를 보관하지 않습니다. 비회원의 문서 이력은 이 탭에서 새로고침하면 사라집니다. 회원은 Firebase 인증을 사용하며 계정 정보, 편집 기본 설정, 분석 횟수와 글자 수 등을 서버에 기록합니다.'),
-      add(card('학습 데이터 제공','현재 원문과 편집문을 모델 학습용으로 수집하지 않습니다. 아래 선택 통계 동의는 학습용 문서 제공 동의와 별개입니다.'),node('span','제공 안 함 · 학습용 원문 수집 미지원','portal-pill')));
+      add(card('학습 데이터 제공','현재 원문과 편집문을 모델 학습용으로 수집하지 않습니다. 아래 선택 통계 동의는 학습용 문서 제공 동의와 별개입니다.'),node('span','제공 안 함 · 학습용 원문 수집 미지원','portal-pill')),
+      trafficNoticeCard());
     if (!uid) {
       root.append(empty('계정의 개인정보 관리','로그인 후 동의 변경, 개인정보 삭제 요청, 회원 탈퇴를 진행할 수 있습니다.',link('로그인','login')));
       return;
     }
     const grid = node('div',null,'portal-two-columns');
-    const manage = card('개인정보 삭제 및 탈퇴','일부 정보만 지우려면 고객 지원에 삭제 범위를 알려 주세요. 탈퇴 시 계정과 보관 문서, 사용량, 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.');
+    const manage = card('개인정보 삭제 및 탈퇴','일부 정보만 지우려면 고객 지원에 삭제 범위를 알려 주세요. 탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.');
     add(manage,actions(link('개인정보 삭제 요청','support?delete'),button('회원 탈퇴',()=>leaveAccount(uid),'portal-danger-quiet')));
     add(root,grid,manage);
     const {consents,history:records=[]} = await memberApi('/api/account/consents');
