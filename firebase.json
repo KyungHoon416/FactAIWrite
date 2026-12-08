@@ -48,6 +48,15 @@
             "value": "no-store"
           }
         ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://factaiwrite-admin.web.app"
+          }
+        ]
       }
     ],
     "rewrites": [

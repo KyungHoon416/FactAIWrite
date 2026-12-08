@@ -31,7 +31,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            "value": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://factaiwrite.web.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
           },
           {
             "key": "X-Robots-Tag",

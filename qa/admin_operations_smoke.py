@@ -12,7 +12,11 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get('HWT_CHROMIUM') or None)
         page = browser.new_page()
+        grant={'plan_code':'free'}
         def route(r):
+            if r.request.url == 'https://factaiwrite.web.app/':
+                assert 'authorization' not in r.request.headers
+                return r.fulfill(body=(ROOT/'web_starter/static/index.html').read_text(), content_type='text/html',headers={'Access-Control-Allow-Origin':BASE})
             path = r.request.url.removeprefix(BASE)
             if path == '/__/firebase/init.json':
                 return r.fulfill(json={'apiKey': 'mock'})
@@ -20,8 +24,12 @@ def main():
                 return r.fulfill(content_type='text/javascript', body='')
             if path.startswith('/api/admin/'):
                 assert r.request.headers.get('authorization') == 'Bearer fixture'
+                if path == '/api/admin/accounts/member/plan':
+                    assert r.request.method=='POST' and r.request.post_data_json=={'plan_code':'plus','reason':'테스트 이용권'}
+                    grant['plan_code']='plus'
+                    return r.fulfill(json={'plan_code':'plus','source':'admin_grant'})
                 if path.startswith('/api/admin/accounts'):
-                    return r.fulfill(json={'accounts':[{'uid':'member','username':'fixture','status':'active'}]})
+                    return r.fulfill(json={'accounts':[{'uid':'member','username':'fixture','status':'active','payment_status':'unpaid','total_review_count':0,**grant},{'uid':'another','username':'second','status':'active','plan_code':'free'}]})
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
                     return r.fulfill(json={'currency':'KRW','approved':4000,'refunded':1000,'net':3000})
                 if path.startswith('/api/admin/traffic'):
@@ -39,8 +47,26 @@ def main():
         page.evaluate("login('member')");expect(page.locator('#operations')).to_be_hidden()
         page.evaluate("login('admin')");box=page.locator('#ops-content')
         expect(box).to_contain_text('조회된 회원')
+        expect(box.locator('.overview-card').first).to_contain_text('연동 대기')
+        box.get_by_role('button',name='최근 30일').click()
+        expect(box.locator('.hero-number')).to_have_text('3,000원')
+        expect(box.locator('.share-preview')).to_contain_text('FactAIwrite 문서 편집실')
+        box.get_by_text('태그별 실제 값 보기').click()
+        expect(box.locator('dd').filter(has_text='https://factaiwrite.web.app/').first).to_be_visible()
+        if os.environ.get('HWT_DASHBOARD_SCREENSHOT'):
+            page.screenshot(path=os.environ['HWT_DASHBOARD_SCREENSHOT'],full_page=True)
+        page.set_viewport_size({'width':390,'height':844})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        box.get_by_role('button',name='최근 7일').click()
         def tab(key): page.locator('[data-page="'+key+'"]').click()
         tab('accounts');expect(page.locator('#accounts-body')).to_contain_text('fixture')
+        row=page.locator('#accounts-body tr').first
+        expect(row).to_contain_text('미결제');expect(row).to_contain_text('0회')
+        expect(page.locator('#accounts-body tr').last).to_contain_text('미집계')
+        expect(page.locator('#accounts-body tr').last).to_contain_text('미확인')
+        row.get_by_role('button',name='fixture 이용권 변경').click()
+        page.locator('#grant-plan').select_option('plus');page.locator('#grant-reason').fill('테스트 이용권');page.locator('#grant-save').click()
+        expect(row).to_contain_text('Plus');expect(row).to_contain_text('미결제')
         tab('settings');box.get_by_label('제목').fill('초안');box.get_by_label('내용').fill('문구')
         box.get_by_text('세션 초안 저장').click();box.locator('summary').click();box.get_by_text('수정',exact=True).click()
         box.get_by_label('제목').fill('수정안');box.get_by_text('세션 초안 저장').click()

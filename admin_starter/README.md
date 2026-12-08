@@ -28,3 +28,9 @@ firebase deploy --only hosting --config firebase.admin.json --project factaiwrit
 | POST /api/traffic/events | 익명 탭 세션 session, action, route, source, stage. 방문·화면 이동·버튼 클릭·분석 완료·수정 확정 이벤트. 개인 식별자와 문서 내용 없음. 집계 서버는 허용값, 요청 한도, 보관 기간을 적용해야 함 |
 
 서버가 실제 수집을 지원할 때만 health 응답에 traffic_collection=true를 추가한다. 사용자 푸터에서 해당 탭에 대한 통계 제공을 선택하면 전송을 시작하고 해제하면 중단한다. 미동의 방문은 수치에 포함되지 않는다. 로그인 전후 구분은 클라이언트 지표이며 감사·인증·과금 근거로 쓰지 않는다. 주요 편집 버튼은 개별 구분하고 등록되지 않은 버튼은 해당 화면에 보이는 컨트롤의 순번으로 구분한다. 순번은 레이아웃과 목록 길이에 따라 바뀌므로 장기간 비교할 주요 버튼에는 고정 이벤트 이름을 등록한다.
+
+### 회원 목록 필드
+
+운영 테이블은 아이디, 이름, 상태, 결제 상태, 관리자 이용권, 누적 분석 횟수와 관리 동작을 제공한다. 현재 목록의 plan_code는 users 문서에 관리자가 지정한 기본 플랜이다. 구독이 있는 회원의 최종 적용 플랜은 이 값과 다를 수 있다. 이용권 변경은 기존 POST /api/admin/accounts/{uid}/plan에 plan_code와 reason을 보내고 목록을 다시 읽는다. PG 승인이나 환불을 생성하지 않는다.
+
+백엔드 요청: 관리자 목록의 각 행에 payment_status(현재 유효 결제 기준 paid/unpaid/refunded/partial_refund)와 total_review_count(회원 생애 완료한 분석 수, 단순 적용·실패·중복 제외)를 추가한다. 결제·사용량 필드 미제공 시 각각 미확인·미집계로 표시한다. 무료 플랜이나 관리자 부여 이용권에서 결제 여부를 추론하지 않는다.

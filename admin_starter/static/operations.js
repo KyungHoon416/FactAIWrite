@@ -12,6 +12,45 @@ window.createOperations = function (api) {
     for(const [label,value] of rows){const item=el('div');item.append(el('small',label),el('strong',value));box.append(item);}
     return box;
   }
+  function dashboard(ticket,note){
+    note.textContent='매출과 방문 흐름을 확인하고, 사용자 홈페이지가 어떻게 소개되는지 살펴보세요.';
+    const toggle=el('div');toggle.className='period';toggle.setAttribute('aria-label','집계 기간');
+    for(const n of [7,30]){const b=button('최근 '+n+'일',()=>{days=n;render();});b.setAttribute('aria-pressed',String(days===n));toggle.append(b);}add(toggle);
+    const grid=el('div');grid.className='overview-grid';add(grid);
+    function block(code,title,scope){
+      const box=el('article');box.className='overview-card';const label=el('small',code);label.className='overline';
+      box.append(label,el('h3',title),el('p',scope));const content=el('div','조회 중…');box.append(content);grid.append(box);return content;
+    }
+    async function load(target,read,draw){
+      try{const data=await read();if(seq!==ticket)return;target.replaceChildren();draw(data);}
+      catch(e){if(seq!==ticket)return;target.replaceChildren(el('strong',[404,405].includes(e.status)?'연동 대기':e.status===403?'조회 권한 없음':'조회할 수 없음'),el('p','현재 값을 확인할 수 없습니다.'),button('다시 확인',()=>load(target,read,draw)));}
+    }
+    const money=v=>Number.isSafeInteger(v)?v.toLocaleString('ko-KR')+'원':'—';
+    const sales=block('01   /   SALES','매출 현황','최근 '+days+'일 · 원화 결제 승인 및 환불');
+    load(sales,()=>api('/api/admin/revenue?days='+days),d=>{
+      if(d?.currency!=='KRW')throw Error();
+      const total=el('strong',money(d.net));total.className='hero-number';
+      sales.append(el('small','순매출'),total,cards([['승인 금액',money(d.approved)],['환불 금액',money(d.refunded)]]),button('매출 상세',()=>render('revenue')));
+    });
+    const traffic=block('02   /   TRAFFIC','방문과 클릭','최근 '+days+'일 · 통계 제공에 동의한 방문만 집계');
+    load(traffic,()=>api('/api/admin/traffic?days='+days),d=>{
+      if(!Array.isArray(d?.events))throw Error();
+      traffic.append(cards([['방문 세션',number(d.sessions)],['로그인 전 클릭',number(d.guest_clicks)],['로그인 후 클릭',number(d.member_clicks)]]),button('유입·전환 상세',()=>render('traffic')));
+    });
+    const members=block('03   /   MEMBERS','회원 현황','최근 가입 회원 최대 20명 · 기간 필터 제외');
+    load(members,()=>api('/api/admin/accounts?q='),d=>{members.append(cards([['조회된 회원',number(d.accounts.length)],['이용 중',number(d.accounts.filter(a=>a.status==='active').length)],['변경 대기',number(d.accounts.filter(a=>a.must_change_password).length)]]),button('회원 목록 열기',()=>render('accounts')));});
+    const meta=block('04   /   METADATA','사용자 홈페이지 메타태그','공개 홈페이지 HTML에서 읽은 검색·공유 설정');
+    load(meta,async()=>{
+      const r=await fetch('https://factaiwrite.web.app/',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!r.ok)throw Error();
+      const html=await r.text();return new DOMParser().parseFromString(html.split(/<\/head\s*>/i)[0]+'</head>','text/html');
+    },doc=>{
+      const tags=[['페이지 제목',doc.title],['description',doc.querySelector('meta[name=description]')?.content],['canonical',doc.querySelector('link[rel=canonical]')?.getAttribute('href')]];
+      for(const key of ['og:title','og:description','og:url','og:type','og:locale','og:site_name','twitter:card'])tags.push([key,doc.querySelector('meta[property="'+key+'"],meta[name="'+key+'"]')?.content]);
+      const preview=el('div');preview.className='share-preview';preview.append(el('small','공유 문구 미리보기'),el('strong',tags.find(r=>r[0]==='og:title')[1]||'공유 제목 미설정'),el('p',tags.find(r=>r[0]==='og:description')[1]||'공유 설명 미설정'));
+      const detail=el('details');detail.append(el('summary','태그별 실제 값 보기'));const dl=el('dl');for(const [k,v] of tags)dl.append(el('dt',k),el('dd',v||'미설정'));detail.append(dl);meta.append(preview,detail);
+    });
+  }
   async function render(next=page){
     if(!active || !Object.hasOwn(titles,next))return;
     page=next;const ticket=++seq;
@@ -22,9 +61,7 @@ window.createOperations = function (api) {
     const note=el('p','데이터를 확인하고 있습니다.'); note.className='hint';add(note);
     try{
       if(page==='dashboard'){
-        const data=await api('/api/admin/accounts?q=');if(ticket!==seq)return;
-        note.textContent='최근 가입순으로 조회한 최대 20명의 현황입니다.';
-        add(cards([['조회된 회원',number(data.accounts.length)],['이용 중',number(data.accounts.filter(a=>a.status==='active').length)],['비밀번호 변경 대기',number(data.accounts.filter(a=>a.must_change_password).length)]]),button('회원 목록 열기',()=>render('accounts')));
+        dashboard(ticket,note);
       }else if(page==='settings'){
         let rows,local=false;
         try{rows=(await api('/api/admin/policies')).policies;if(!Array.isArray(rows))throw Error();}

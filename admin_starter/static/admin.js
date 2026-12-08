@@ -44,8 +44,9 @@
     if (!response.ok) throw {status: response.status, detail: data?.detail || '요청을 처리하지 못했습니다.'};
     return data;
   }
-  const when = value => value ? new Intl.DateTimeFormat('ko-KR', {dateStyle: 'medium', timeStyle: 'short',
-    timeZone: 'Asia/Seoul'}).format(new Date(value)) : '—';
+  const planNames = new Map([['free','없음'],['plus','Plus'],['team','Team']]);
+  const payments = new Map([['paid','결제 완료'],['unpaid','미결제'],['refunded','환불 완료'],['partial_refund','부분 환불']]);
+  let grantTarget = null;
   function cell(text, className) {
     const td = document.createElement('td');
     if (className) { const span = document.createElement('span'); span.className = className; span.textContent = text; td.append(span); }
@@ -64,7 +65,20 @@
         const row = document.createElement('tr');
         const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
         row.append(cell(account.username || '(아이디 없음)'), cell(account.display_name || '—'),
-          cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(when(account.last_login_at)));
+          cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(payments.get(account.payment_status) || '미확인'));
+        const grant = cell(planNames.get(account.plan_code) || '미확인');
+        const change = document.createElement('button'); change.type='button'; change.className='quiet grant-change';
+        change.textContent='변경'; change.setAttribute('aria-label',(account.username || '회원')+' 이용권 변경');
+        change.disabled=!planNames.has(account.plan_code);
+        change.onclick=()=>{
+          grantTarget=account;
+          $('grant-account').textContent=(account.username || account.uid)+' · 현재 관리자 이용권 '+planNames.get(account.plan_code);
+          $('grant-plan').value=account.plan_code; $('grant-error').textContent=''; $('grant-reason').value=''; $('grant-save').disabled=false;
+          $('grant-dialog').showModal();
+        };
+        grant.append(change);
+        const count=account.total_review_count;
+        row.append(grant,cell(Number.isSafeInteger(count)&&count>=0 ? count.toLocaleString('ko-KR')+'회' : '미집계'));
         const actionCell = document.createElement('td');
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'quiet'; button.textContent = '비밀번호 재설정';
@@ -97,6 +111,7 @@
 
   async function refreshAdmin(user) {
     const epoch = ++session;
+    if ($('grant-dialog').open) $('grant-dialog').close();
     show('checking'); $('accounts-body').replaceChildren(); $('accounts-table').hidden = true; $('accounts-empty').hidden = true;
     $('search-id').value = ''; $('search-error').textContent = ''; if ($('reset-dialog').open) closeReset();
     if (!user) { $('admin-who').textContent = ''; show('login'); status('관리자 아이디로 로그인하세요.'); return; }
@@ -153,6 +168,21 @@
     if (prefix && !/^[a-z0-9_]{1,20}$/.test(prefix)) { $('search-error').textContent = '아이디는 영문 소문자·숫자·밑줄로 검색해 주세요.'; return; }
     search(prefix);
   });
+  $('grant-cancel').onclick=()=>$('grant-dialog').close();
+  $('grant-dialog').addEventListener('close',()=>{grantTarget=null;$('grant-reason').value='';});
+  $('grant-form').onsubmit=async event=>{
+    event.preventDefault();
+    const epoch=session, target=grantTarget, plan=$('grant-plan').value, reason=$('grant-reason').value.trim();
+    if(!target || $('grant-save').disabled)return;
+    if(plan===target.plan_code || !reason){$('grant-error').textContent='변경할 이용권과 사유를 입력하세요.';return;}
+    $('grant-save').disabled=true;
+    try{
+      await api('/api/admin/accounts/'+encodeURIComponent(target.uid)+'/plan',{method:'POST',body:JSON.stringify({plan_code:plan,reason})});
+      if(epoch!==session)return;
+      if(grantTarget===target && $('grant-dialog').open)$('grant-dialog').close();
+      status('관리자 이용권 변경을 저장했습니다.');search($('search-id').value.trim().toLowerCase());
+    }catch(e){if(epoch===session && target===grantTarget){$('grant-error').textContent=e.detail||'변경하지 못했습니다.';$('grant-save').disabled=false;}}
+  };
   $('reset-cancel').addEventListener('click', closeReset);
   $('reset-done').addEventListener('click', () => { closeReset(); search($('search-id').value.trim().toLowerCase()); });
   $('reset-dialog').addEventListener('close', () => { $('reset-password').textContent = ''; });
