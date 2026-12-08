@@ -124,9 +124,9 @@ print("isolated bundle real rule and generation review/accept/static/private-pat
         self.assertNotIn("hwt_engine_v50/clre/api.py", files)
         self.assertFalse(any(Path(name).name.startswith("train_") for name in files))
         # editorial_rank, style_generator; with the full local handoff also the neural
-        # stage: router, gap, attention, semantic (engine) + retrained gap_editor r3.
+        # stage: router, gap, attention, semantic (engine) + retrained gap_editor r3, r5.
         neural = neural_complete(ROOT)
-        self.assertEqual(sum(name.endswith("weights.pt") for name in files), 7 if neural else 2)
+        self.assertEqual(sum(name.endswith("weights.pt") for name in files), 8 if neural else 2)
         self.assertEqual(sum("/models/" in name for name in files), 10 if neural else 3)
         self.assertFalse(any("/datasets/" in name or "/training/" in name for name in files))
         self.assertIn("hwt_engine_v50/models/style_generator_v50/metadata.json", files)

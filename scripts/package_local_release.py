@@ -69,8 +69,10 @@ NEURAL_FILES = (
     "hwt_engine_v50/models/attention_editor_v23/metadata.json",
     "hwt_engine_v50/models/attention_editor_v23/weights.pt",
     "hwt_engine_v50/models/semantic_pair_v24/weights.pt",
-    # Retrained version that passed the service gate (deployable via admin API).
+    # Retrained versions that passed the service gate (deployable via admin API).
+    # r5 is the current candidate; r3 stays as the rollback target.
     "model_store/gap_editor/r3/metadata.json", "model_store/gap_editor/r3/weights.pt",
+    "model_store/gap_editor/r5/metadata.json", "model_store/gap_editor/r5/weights.pt",
 )
 
 
