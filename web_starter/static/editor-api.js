@@ -26,11 +26,26 @@
     return result;
   }
   function validateRequest(payload) {
-    if (!object(payload) || typeof payload.text !== 'string' || !payload.text.trim() || chars(payload.text).length > 20000 ||
+    if (!object(payload)) fail('입력과 설정을 확인한 뒤 다시 분석해 주세요.', 'INVALID_REQUEST');
+    // Apply documented defaults only while validating. In particular, never add
+    // neural_mode to the transmitted body: omission selects the server default.
+    payload = {...payload,
+      genre: payload.genre === undefined ? 'general' : payload.genre,
+      allow_structure: payload.allow_structure === undefined ? false : payload.allow_structure,
+      generation_mode: payload.generation_mode === undefined ? 'off' : payload.generation_mode,
+      required: payload.required === undefined ? [] : payload.required};
+    if (typeof payload.text !== 'string' || !payload.text.trim() || chars(payload.text).length > 20000 ||
         !['general', 'resume', 'business', 'academic'].includes(payload.genre) || typeof payload.allow_structure !== 'boolean' ||
         !['off', 'suggest'].includes(payload.generation_mode) || !Array.isArray(payload.required) || payload.required.length > 100 ||
+        (payload.neural_mode !== undefined && !['off', 'standard'].includes(payload.neural_mode)) ||
         payload.required.some(term => typeof term !== 'string' || !term || !payload.text.includes(term)) ||
         new Set(payload.required).size !== payload.required.length) fail('입력과 설정을 확인한 뒤 다시 분석해 주세요.', 'INVALID_REQUEST');
+    return payload;
+  }
+  function validateNeuralMetadata(data, payload) {
+    if ((data.neural_mode !== undefined && !['off', 'standard'].includes(data.neural_mode)) ||
+        (data.release_id !== undefined && data.release_id !== null && typeof data.release_id !== 'string')) fail();
+    if (payload.neural_mode !== undefined && data.neural_mode !== undefined && payload.neural_mode !== data.neural_mode) fail();
   }
   function validateChecks(checks) {
     if (!object(checks) || !Object.keys(checks).length || Object.values(checks).some(value => typeof value !== 'boolean')) fail();
@@ -59,7 +74,7 @@
         typeof edit.original !== 'string' || source.slice(edit.start, edit.end).join('') !== edit.original ||
         typeof edit.replacement !== 'string' || typeof edit.reason !== 'string' || typeof edit.rule !== 'string' ||
         typeof edit.structure !== 'boolean' || !integer(edit.unit) || !integer(edit.paragraph) ||
-        !['rule', 'generator'].includes(edit.source) || typeof edit.default_selected !== 'boolean' ||
+        !['rule', 'generator', 'neural'].includes(edit.source) || typeof edit.default_selected !== 'boolean' ||
         (edit.source === 'generator' && edit.default_selected !== false)) fail();
     if (!((edit.preview_start === null && edit.preview_end === null) ||
         (integer(edit.preview_start) && integer(edit.preview_end) && edit.preview_start <= edit.preview_end))) fail();
@@ -82,7 +97,8 @@
     const source = chars(payload.text);
     edits.forEach(edit => {
       validateEdit(edit, source);
-      if ((!payload.allow_structure && edit.structure) || (payload.generation_mode === 'off' && edit.source === 'generator')) fail();
+      if ((!payload.allow_structure && edit.structure) || (payload.generation_mode === 'off' && edit.source === 'generator') ||
+          (payload.neural_mode === 'off' && edit.source === 'neural')) fail();
     });
   }
   function validateDiagnostics(context, units) {
@@ -107,7 +123,7 @@
     optionalList(context, 'explicit_discourse_cues', item => object(item) && typeof item.cue === 'string');
   }
   function validateReview(data, payload) {
-    validateRequest(payload);
+    payload = validateRequest(payload);
     if (!object(data) || data.version !== ENGINE_VERSION || data.service_version !== SERVICE_VERSION)
       fail('지원하는 편집 API 버전과 다릅니다. 페이지를 새로고침한 뒤 다시 분석해 주세요.', 'VERSION_MISMATCH');
     if (data.original !== payload.text || data.output !== payload.text || typeof data.preview !== 'string' ||
@@ -116,9 +132,10 @@
         JSON.stringify(data.required) !== JSON.stringify(payload.required) || data.generation_mode !== payload.generation_mode ||
         !['review_required', 'unchanged', 'rolled_back'].includes(data.status) || data.applied !== false ||
         data.semantic_equivalence_verified !== false || !Array.isArray(data.units) || !object(data.context)) fail();
+    validateNeuralMetadata(data, payload);
     validateChecks(data.checks); validateGeneration(data.generation, payload.generation_mode); checkEditList(data.edits, payload);
     validateDiagnostics(data.context, data.units);
-    const defaults = data.edits.filter(edit => edit.source === 'rule' && edit.default_selected);
+    const defaults = data.edits.filter(edit => edit.source !== 'generator' && edit.default_selected);
     const composed = compose(payload.text, defaults);
     if (composed.output !== data.preview || data.generation.suggested !== data.edits.filter(edit => edit.source === 'generator').length) fail();
     const expected = new Map(composed.edits.map(edit => [edit.id, edit]));
@@ -133,10 +150,11 @@
     return data;
   }
   function validateSelection(payload, review) {
-    validateRequest(payload);
+    payload = validateRequest(payload);
     if (!review || payload.text !== review.original || payload.source_sha256 !== review.source_sha256 ||
         payload.genre !== review.genre || payload.allow_structure !== review.allow_structure ||
         payload.generation_mode !== review.generation_mode || JSON.stringify(payload.required) !== JSON.stringify(review.required) ||
+        (payload.neural_mode !== undefined && review.neural_mode !== undefined && payload.neural_mode !== review.neural_mode) ||
         !Array.isArray(payload.selected_ids) || payload.selected_ids.length > 2000 ||
         new Set(payload.selected_ids).size !== payload.selected_ids.length || review.status === 'rolled_back') fail('분석한 원문이나 선택이 바뀌었습니다. 다시 분석해 주세요.', 'STALE_SELECTION');
     const available = new Map(review.edits.map(edit => [edit.id, edit]));
@@ -147,11 +165,15 @@
     return compose(payload.text, chosen);
   }
   function validateAccept(data, payload, review) {
+    payload = validateRequest(payload);
     const expected = validateSelection(payload, review);
     // Frozen rule-only accept omits optional generation fields on the wire.
     const returnedMode = data?.generation_mode === undefined ? 'off' : data.generation_mode;
     if (!object(data) || !['user_selected', 'rolled_back'].includes(data.status) || typeof data.output !== 'string' ||
         typeof data.applied !== 'boolean' || data.semantic_equivalence_verified !== false || returnedMode !== payload.generation_mode) fail();
+    if (typeof review.release_id === 'string' && data.release_id !== review.release_id)
+      fail('모델 버전이 바뀌었습니다. 다시 분석해 주세요.', 'VERSION_MISMATCH');
+    validateNeuralMetadata(data, payload);
     validateChecks(data.checks); checkEditList(data.edits, payload);
     if (payload.generation_mode === 'suggest') {
       validateGeneration(data.generation, 'suggest');

@@ -15,6 +15,8 @@ let insights = {state: 'idle', engineVersion: null, serviceVersion: null, engine
 let lastInsights = '';
 window.HWTInsights = Object.freeze({read: () => JSON.parse(JSON.stringify(insights))});
 const generated = edit => edit.source === 'generator';
+const hasNeuralCorrection = edits => edits.some(edit => edit.source === 'neural');
+const NEURAL_TYPES = {spacing: '띄어쓰기', spelling: '맞춤법', particle: '조사'};
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 const defaultChoices = edits => new Set(edits.filter(edit => !generated(edit) && edit.default_selected !== false).map(edit => edit.id));
 
@@ -22,13 +24,13 @@ function generationStatus(data = null) {
   const target = $('generation-status');
   target.classList.remove('error');
   if (!$('generator').checked) { target.textContent = ''; return; }
-  if (!data) { target.textContent = '신경망 제안은 자동으로 선택되지 않습니다. 같은 구간의 제안은 하나만 선택할 수 있습니다.'; return; }
+  if (!data) { target.textContent = '신경망 문장 제안은 자동으로 선택되지 않습니다. 같은 구간의 제안은 하나만 선택할 수 있습니다.'; return; }
   const g = data.generation;
   if (!g) { target.textContent = '신경망 제안 상태를 확인할 수 없습니다. 서비스 버전을 확인해 주세요.'; return; }
   const count = data.edits.filter(generated).length;
   if (committed) {
     const appliedCount = data.edits.filter(edit => generated(edit) && selected.has(edit.id)).length;
-    target.textContent = appliedCount ? `신경망 문장 제안 ${appliedCount}개를 반영했습니다. 사용하기 전에 의미와 사실을 다시 확인해 주세요.` : '선택한 결과를 확정했습니다. 신경망 제안은 적용하지 않았습니다.';
+    target.textContent = appliedCount ? `신경망 문장 제안 ${appliedCount}개를 반영했습니다. 사용하기 전에 의미와 사실을 다시 확인해 주세요.` : '선택한 결과를 확정했습니다. 생성 모델의 문장 제안은 적용하지 않았습니다.';
     return;
   }
   if (g.status === 'unavailable') {
@@ -40,7 +42,7 @@ function generationStatus(data = null) {
   const limited = ['partial', 'budget_exceeded', 'limited'].includes(g.status);
   target.textContent = count
     ? `신경망 문장 제안 ${count}개 · 의미와 사실을 확인한 뒤 개별 선택해 주세요.`
-    : '추가할 신경망 제안이 없습니다. 원문 유지·기존 제안 중복·보호 및 검증 조건에 따라 보류될 수 있습니다.';
+    : '추가할 신경망 문장 제안이 없습니다. 원문 유지·기존 제안 중복·보호 및 검증 조건에 따라 보류될 수 있습니다.';
   if (limited) target.textContent += ' 처리 한도에 도달해 일부 문장은 생성 검토를 생략했습니다.';
   else if (g.skipped > 0) target.textContent += ' 길이·보호 조건 또는 처리 한도로 일부 문장은 생략했습니다.';
 }
@@ -186,6 +188,35 @@ function runSummary(phase, response) {
     rejectionCounts: safeCounts(g.rejection_counts, REJECTION_NAMES), skipCounts: safeCounts(g.skip_counts, SKIP_NAMES)};
   return update;
 }
+function renderNeuralExecution(body, execution) {
+  if (!execution || typeof execution !== 'object') return;
+  const section = element('section', undefined, 'neural-execution');
+  section.append(element('h3', '이번 문서 분석의 모델 호출 기록'));
+  const count = (value, unit) => Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString('ko-KR') + unit : '미제공';
+  section.append(element('p', '호출된 모델의 파라미터 합계 · ' + count(execution.parameters_invoked, '개')));
+  function modelList(title, records, describe) {
+    section.append(element('h4', title));
+    if (!Array.isArray(records) || !records.length) {
+      section.append(element('p', Array.isArray(records) ? '없음' : '미제공'));
+      return;
+    }
+    const list = element('ul');
+    for (const record of records) {
+      if (typeof record?.model_id !== 'string') continue;
+      list.append(element('li', record.model_id + ' · ' + describe(record)));
+    }
+    section.append(list);
+  }
+  modelList('호출된 모델', execution.models_invoked, record =>
+    `호출 ${count(record.calls, '회')} · 검증을 통과한 교정 후보 ${count(record.candidates_accepted, '개')}`);
+  const reasons = {neural_mode_off: '신경망 교정 꺼짐', no_eligible_input: '호출 조건에 맞는 입력 없음'};
+  modelList('호출되지 않은 모델', execution.models_not_invoked, record => {
+    const reason = record.reason;
+    return typeof reason !== 'string' || !reason ? '사유 미제공' :
+      Object.hasOwn(reasons, reason) ? `${reasons[reason]} (${reason})` : reason;
+  });
+  body.append(section);
+}
 function renderRunDetails() {
   const body = $('run-details-body'); if (!body) return;
   body.replaceChildren();
@@ -222,7 +253,8 @@ function renderRunDetails() {
     }
     body.append(checks);
   }
-  body.append(element('p', '왕복 시간에는 네트워크와 서버 대기가 포함됩니다. 모델별 추론 횟수·파라미터 수는 API에서 제공하지 않습니다. 검사 통과가 의미와 사실의 정확성을 보증하지 않습니다.', 'run-limit-note'));
+  renderNeuralExecution(body, report?.neural_execution);
+  body.append(element('p', '왕복 시간에는 네트워크와 서버 대기가 포함됩니다. 검사 통과가 의미와 사실의 정확성을 보증하지 않습니다.', 'run-limit-note'));
 }
 function status(message, error = false) {
   $('status').textContent = message;
@@ -271,7 +303,7 @@ function buttons() {
   $('accept').textContent = selected.size ? '선택한 수정 적용' : report ? '원문 유지 확인' : '선택한 수정 적용';
   $('all').disabled = busy || !report?.edits.some(edit => !generated(edit)) || committed;
   $('none').disabled = busy || !has || committed;
-  $('all').textContent = $('generator').checked ? '규칙만 선택' : '전체 선택';
+  $('all').textContent = report && hasNeuralCorrection(report.edits) ? '기본 제안 선택' : $('generator').checked ? '규칙만 선택' : '전체 선택';
   $('copy').disabled = busy || !committed;
   $('share-stats').hidden = !committed || !report?.edits.length || !window.HWTAuth?.profile;
   $('share-stats').disabled = busy || report?.shared === true;
@@ -369,6 +401,7 @@ function renderList() {
     emptyList(report.status === 'rolled_back' ? '검증을 통과하지 못해 원문을 유지했습니다.' : '제안할 편집이 없습니다. 원문을 유지합니다.', '이 결과는 문서 품질이나 의미의 정확성을 보증하지 않습니다.');
     return;
   }
+  const showRuleSource = hasNeuralCorrection(report.edits);
   report.edits.forEach((edit, index) => {
     const label = element('div', undefined, `item${selected.has(edit.id) ? '' : ' excluded'}${generated(edit) ? ' generated-item' : ''}${focusedEditId === edit.id ? ' focused' : ''}`);
     label.dataset.editId = edit.id;
@@ -379,12 +412,16 @@ function renderList() {
     const body = element('span', undefined, 'item-body');
     const meta = element('span', undefined, 'item-meta');
     const decision = element('span', selected.has(edit.id) ? committed ? '적용 완료' : '선택됨' : generated(edit) && !committed ? '개별 선택 필요' : '제외됨');
-    const category = generated(edit) ? '신경망 문장 제안' : edit.structure ? '문장 구조' : '표현 다듬기';
-    meta.append(element('span', `${String(index + 1).padStart(2, '0')} / ${category}`, 'item-category'), decision);
+    const neural = edit.source === 'neural';
+    const category = generated(edit) ? '신경망 문장 제안' : neural ? (Object.hasOwn(NEURAL_TYPES, edit.edit_type) ? NEURAL_TYPES[edit.edit_type] : '교정') :
+      (showRuleSource ? '규칙 · ' : '') + (edit.structure ? '문장 구조' : '표현 다듬기');
+    const type = element('span', `${String(index + 1).padStart(2, '0')} / ${category}`, 'item-category');
+    if (neural) type.append(element('span', '신경망 교정', 'neural-badge'));
+    meta.append(type, decision);
     const change = element('span', undefined, 'item-change');
     const arrow = element('span', '→', 'change-arrow'); arrow.setAttribute('aria-hidden', 'true');
     change.append(element('del', edit.original || '(삽입 위치)'), arrow, element('strong', edit.replacement || '(삭제)'));
-    body.append(meta, change, element('small', REASONS[edit.rule] || edit.reason, 'item-reason'));
+    body.append(meta, change, element('small', neural ? edit.reason : REASONS[edit.rule] || edit.reason, 'item-reason'));
     if (generated(edit)) body.append(element('small', '생성 제안 · 의미와 사실을 직접 확인해 주세요. 선택하면 같은 구간의 다른 제안이 해제됩니다.', 'generation-note'));
     const choice = element('label', undefined, 'edit-select-label'); choice.append(check, element('span', `제안 ${index + 1} 선택`, 'sr'));
     const locate = element('button', '원문 위치', 'edit-location text-button'); locate.type = 'button';
@@ -489,7 +526,12 @@ $('accept').addEventListener('click', async () => {
     publishInsights({state: 'error', accept: {status: 'error', roundTripMs: null, editCount: null}});
   } finally { finish(token); }
 });
-$('all').addEventListener('click', () => { if (!report || busy || committed) return; selected = defaultChoices(report.edits); renderList(); draw(); status($('generator').checked ? '규칙 제안을 선택했습니다. 신경망 제안은 내용을 확인한 뒤 개별 선택해 주세요.' : '모든 제안을 선택했습니다. 아직 원문에는 적용되지 않았습니다.'); });
+$('all').addEventListener('click', () => {
+  if (!report || busy || committed) return;
+  selected = defaultChoices(report.edits); renderList(); draw();
+  status(hasNeuralCorrection(report.edits) ? '기본 선택된 교정·규칙 제안을 선택했습니다. 아직 원문에는 적용되지 않았습니다.' :
+    $('generator').checked ? '규칙 제안을 선택했습니다. 신경망 제안은 내용을 확인한 뒤 개별 선택해 주세요.' : '모든 제안을 선택했습니다. 아직 원문에는 적용되지 않았습니다.');
+});
 $('none').addEventListener('click', () => { if (!report || busy || committed) return; selected.clear(); renderList(); draw(); status('모든 제안을 제외했습니다. 원문을 유지할 수 있습니다.'); });
 $('restore-original')?.addEventListener('click', () => {
   if (busy || !report || report.status === 'rolled_back') return;
@@ -554,7 +596,7 @@ window.HWTEditor = Object.freeze({
     $('generator').disabled = $('generation-example').disabled = locked;
     if (locked && $('generator').checked) {
       $('generator').checked = false;
-      invalidate('현재 플랜에서는 규칙 제안만 사용할 수 있습니다.');
+      invalidate('현재 플랜에서는 생성 모델의 문장 제안을 사용할 수 없습니다.');
     }
     buttons();
   },
@@ -562,7 +604,7 @@ window.HWTEditor = Object.freeze({
     if (!committed || !report || report.shared) return;
     const current = report;
     return {version:current.version,active:()=>current===report && !current.shared,done(){current.shared=true;buttons();},events:report.edits.map(e=>({
-      rule:e.rule,source:generated(e)?'generator':'rule',decision:selected.has(e.id)?'accepted':'rejected'
+      rule:e.rule,source:e.source,decision:selected.has(e.id)?'accepted':'rejected'
     }))};
   },
   load(doc) {

@@ -76,3 +76,26 @@ standard 모드로 실제 UI에서 분석하면 `editor-api.js`의 응답 검증
   - 관리자 화면에 붙인다면 배포와 롤백 모두 `confirm: true`와 사유 입력이 필요하다.
 - 계약 파일 `contracts/service.openapi.json`과 `editor-api.d.ts`는 다시 생성했다. 공개 경로 2개와 `ModelsResponse`, `ModelStatusResponse`가 추가됐다.
 
+
+## 8. 실행 기록에 생성 모델 포함 (2026-12-08)
+
+`style_generator_v50`(143,083)은 `generation_mode="suggest"`일 때 오케스트레이터 밖(`web_starter/generation.py`)에서 실행된다. 지금까지는 `generation` 요약에만 기록되고 `neural_execution`에서는 빠져 있었다. 이제 실행 기록에 함께 들어간다.
+
+- 생성을 1회 이상 시도한 경우: `models_invoked`에 다음 항목이 추가되고, `parameters_invoked`와 `models_loaded`에도 반영된다.
+
+  ```json
+  {"model_id": "style_generator_v50", "parameters": 143083, "calls": <generation.attempted>, "ms": null,
+   "candidates": <attempted>, "candidates_accepted": <generation.suggested>, "role": "sentence_generation_suggestions"}
+  ```
+
+  - `ms`는 null이다. 시간은 `generation` 요약의 예산 기준으로 관리하고, 모델별로 측정하지 않는다.
+- 생성을 시도하지 않은 경우: `models_not_invoked`에 사유와 함께 들어간다.
+- 화면에 한국어로 표시하려면 아래 사유를 추가로 매핑하면 된다. 매핑하지 않아도 원문 사유 문자열이 그대로 표시된다.
+
+  | reason | 의미 |
+  |---|---|
+  | `generation_mode_off` | 신경망 문장 제안 꺼짐 |
+  | `generation_timeout` / `generation_busy` / `generation_model_unavailable` | 생성 모델 시간 초과, 사용 중, 사용 불가 |
+  | `neural_stage_unavailable` | 신경망 교정 단계 오류. 규칙 결과는 정상이다 |
+
+- `contracts/samples/review.neural.response.json`을 갱신했다. 생성 모델이 꺼진 사유가 추가됐다.

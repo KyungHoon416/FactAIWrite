@@ -173,36 +173,65 @@ class Tracker:
         self.skips[reason] = self.skips.get(reason, 0) + 1
 
 
+def _generator_record(report: dict) -> tuple[dict | None, dict | None]:
+    """style_generator_v50 runs in web_starter.generation (generation_mode="suggest"),
+    outside the orchestrator. Report it here too so the execution record is complete:
+    (invoked entry, not-invoked entry)."""
+    g = report.get("generation") or {}
+    attempted = int(g.get("attempted") or 0)
+    if attempted:
+        params = (_registry().get("models", {}).get("style_generator_v50") or {}).get("parameters")
+        return ({"model_id": "style_generator_v50", "parameters": params, "calls": attempted, "ms": None,
+                 "candidates": attempted, "candidates_accepted": int(g.get("suggested") or 0),
+                 "role": "sentence_generation_suggestions"}, None)
+    if report.get("generation_mode", g.get("mode", "off")) == "off":
+        reason = "generation_mode_off"
+    elif g.get("failure"):
+        reason = "generation_" + g["failure"]
+    else:
+        reason = "no_eligible_input"
+    return None, {"model_id": "style_generator_v50", "reason": reason}
+
+
 def execution_summary(tracker: Tracker | None, mode: str, report: dict, cfg: dict | None = None,
                       loaded: dict | None = None) -> dict:
     n_avail, p_avail = _available()
     base = {"mode": mode, "models_available": n_avail, "parameters_available": p_avail, "note": NOTE}
     # The engine's own lattice scores every rule candidate with editorial_rank_v50.
     engine_rank_calls = int(report.get("candidate_count") or 0)
+    gen_invoked, gen_not_invoked = _generator_record(report)
     if tracker is None:
         invoked = []
         if engine_rank_calls:
             invoked.append({"model_id": "editorial_rank_v50", "parameters": 74313, "calls": engine_rank_calls,
                             "ms": None, "candidates": 0, "candidates_accepted": 0, "role": "rule_candidate_scoring"})
-        return {**base, "release_id": None, "models_loaded": ["editorial_rank_v50"], "parameters_loaded": 74313,
-                "models_invoked": invoked, "parameters_invoked": sum(m["parameters"] for m in invoked),
-                "models_not_invoked": [{"model_id": "neural_orchestrator", "reason": "neural_mode_off"}],
-                "rejection_counts": {}, "skip_counts": {}}
-    invoked, not_invoked = [], []
-    for name, role in Tracker.ROLES.items():
-        calls = tracker.calls[name] + (engine_rank_calls if name == "editorial_rank_v50" else 0)
-        model_id = cfg["gap_id"] if name == "gap_editor" else name
-        if calls:
-            invoked.append({"model_id": model_id, "parameters": loaded["parameters"][name], "calls": calls,
-                            "ms": round(tracker.ms[name], 2), "candidates": tracker.candidates[name],
-                            "candidates_accepted": tracker.accepted[name], "role": role})
-        else:
-            not_invoked.append({"model_id": model_id, "reason": "no_eligible_input"})
-    return {**base, "release_id": cfg["release_id"], "models_loaded": [cfg["gap_id"] if k == "gap_editor" else k
-                                                                        for k in loaded["parameters"]],
-            "parameters_loaded": sum(loaded["parameters"].values()),
-            "models_invoked": invoked, "parameters_invoked": sum(m["parameters"] for m in invoked),
-            "models_not_invoked": not_invoked, "rejection_counts": tracker.rejections, "skip_counts": tracker.skips}
+        loaded_ids, loaded_params = ["editorial_rank_v50"], 74313
+        not_invoked = [{"model_id": "neural_orchestrator", "reason": "neural_mode_off" if mode == "off"
+                        else "neural_stage_unavailable"}]
+    else:
+        invoked, not_invoked = [], []
+        for name, role in Tracker.ROLES.items():
+            calls = tracker.calls[name] + (engine_rank_calls if name == "editorial_rank_v50" else 0)
+            model_id = cfg["gap_id"] if name == "gap_editor" else name
+            if calls:
+                invoked.append({"model_id": model_id, "parameters": loaded["parameters"][name], "calls": calls,
+                                "ms": round(tracker.ms[name], 2), "candidates": tracker.candidates[name],
+                                "candidates_accepted": tracker.accepted[name], "role": role})
+            else:
+                not_invoked.append({"model_id": model_id, "reason": "no_eligible_input"})
+        loaded_ids = [cfg["gap_id"] if k == "gap_editor" else k for k in loaded["parameters"]]
+        loaded_params = sum(loaded["parameters"].values())
+    if gen_invoked:
+        invoked.append(gen_invoked)
+        loaded_ids = loaded_ids + ["style_generator_v50"]
+        loaded_params += gen_invoked["parameters"] or 0
+    else:
+        not_invoked.append(gen_not_invoked)
+    return {**base, "release_id": cfg["release_id"] if cfg and tracker is not None else None,
+            "models_loaded": loaded_ids, "parameters_loaded": loaded_params,
+            "models_invoked": invoked, "parameters_invoked": sum(m["parameters"] or 0 for m in invoked),
+            "models_not_invoked": not_invoked,
+            "rejection_counts": tracker.rejections if tracker else {}, "skip_counts": tracker.skips if tracker else {}}
 
 
 # --------------------------------------------------------------------------- spans
