@@ -356,11 +356,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         cands = _unit_candidates(s, models, tracker, genre)
         scored = []
         for c in cands:
-            sem = tracker.run("semantic_pair_v24", models["semantic_pair_v24"].scores, s, c["candidate"])
-            if sem.get("changed", 0) >= SEMANTIC_CHANGE_REJECT:
-                tracker.reject("semantic_change"); continue
             c["rank_score"] = tracker.run("editorial_rank_v50", models["editorial_rank_v50"].score, s, c["candidate"], genre)
-            c["semantic"] = sem
             scored.append(c)
         if not scored:
             continue
@@ -374,6 +370,11 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
             if any(start < e["end"] and e["start"] < end for e in unit_rules):
                 tracker.reject("overlaps_rule_edit"); continue
             local = s[:a] + repl + s[b:]
+            # Meaning cross-check per span: judged together, two independent
+            # orthographic fixes in one sentence can look like a meaning change.
+            sem = tracker.run("semantic_pair_v24", models["semantic_pair_v24"].scores, s, local)
+            if sem.get("changed", 0) >= SEMANTIC_CHANGE_REJECT:
+                tracker.reject("semantic_change"); continue
             protected = [t for t in required if t in s]
             checks = pair_evidence(s, local, [{"start": a, "end": b, "original": s[a:b], "replacement": repl}], protected)
             checks["document_context"] = context_audit(s, local)["passed"]
@@ -395,7 +396,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
                 "models": [cfg["gap_id"] if m == "gap_editor" else m for m in best["models"]],
                 "rank_score": round(best["rank_score"], 4),
                 "router": {k: round(v_, 4) for k, v_ in best["router"].items()},
-                "semantic": {k: round(v_, 4) for k, v_ in best["semantic"].items()},
+                "semantic": {k: round(v_, 4) for k, v_ in sem.items()},
                 "requires_human_review": True, "semantic_equivalence_verified": False,
             })
     # Document-level transaction: keep neural edits that pass together with the rule preview.
