@@ -107,8 +107,10 @@ class GatewaySecurity(unittest.TestCase):
     def test_experiments_forced_off(self):
         with patch.object(service, "review", return_value={"ok": True}) as function:
             self.assertEqual(self.client.post("/api/review", json=self.req).status_code, 200)
-            self.assertEqual(function.call_args.args[-3:-1], (False, False))
-            self.assertEqual(function.call_args.args[-1], "off")
+            # use_router, use_generator stay False; generation off; neural mode = server default.
+            self.assertEqual(function.call_args.args[-4:-2], (False, False))
+            self.assertEqual(function.call_args.args[-2], "off")
+            self.assertIsNone(function.call_args.args[-1])
 
     def test_structure_default_off_preserves_frame_sentences(self):
         for text in ("결제 내역 검토를 실시했습니다.", "결제 내역에 대한 검토를 진행했습니다."):
@@ -163,7 +165,8 @@ class GatewaySecurity(unittest.TestCase):
     def test_service_contract_matches_code_and_actual_responses(self):
         artifact = Path(__file__).resolve().parents[1] / "contracts/service.openapi.json"
         self.assertEqual(json.loads(artifact.read_text()), self.app.openapi())
-        self.assertEqual(set(self.app.openapi()["paths"]), {"/api/health", "/api/review", "/api/accept"})
+        self.assertEqual(set(self.app.openapi()["paths"]), {"/api/health", "/api/review", "/api/accept",
+                                                           "/api/models", "/api/models/status"})
         service.HealthResponse.model_validate(self.client.get("/api/health").json())
         report = self.client.post("/api/review", json=self.req).json()
         service.ReviewResponse.model_validate(report)

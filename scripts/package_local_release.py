@@ -47,7 +47,34 @@ OPTIONAL_FILES = (
     "web_starter/__init__.py", "web_starter/security.py", "web_starter/config.py",
     # Firebase accounts (session/profile/plans only; mounted with HWT_ACCOUNTS=firebase).
     "web_starter/accounts.py", "web_starter/members.py", "web_starter/static/auth.js",
+    "web_starter/model_admin.py",
+    # Neural correction stage (off unless HWT_NEURAL_MODE=standard). Runtime code
+    # only: no training scripts, datasets or evaluation tools.
+    "hwt_orchestrator/__init__.py", "hwt_orchestrator/orchestrator.py",
+    "hwt_orchestrator/validators.py", "hwt_orchestrator/releases.py",
+    "model_store/registry.json",
 )
+# The neural stage's engine modules/checkpoints and the retrained gap editor are
+# not in the public repository. They are bundled only when the full local handoff
+# is present; engine files are still verified against the frozen manifest. Without
+# them the bundle runs with neural_mode reporting a stage warning (rules unchanged).
+NEURAL_FILES = (
+    *(f"hwt_engine_v50/clre/{name}.py" for name in ("edit_router", "gap_editor", "attention_editor",
+                                                    "semantic_learning")),
+    "hwt_engine_v50/models/edit_router_v32/metadata.json",
+    "hwt_engine_v50/models/edit_router_v32/weights.pt",
+    "hwt_engine_v50/models/gap_42_v29/metadata.json",
+    "hwt_engine_v50/models/gap_42_v29/weights.pt",
+    "hwt_engine_v50/models/attention_editor_v23/metadata.json",
+    "hwt_engine_v50/models/attention_editor_v23/weights.pt",
+    "hwt_engine_v50/models/semantic_pair_v24/weights.pt",
+    # Retrained version that passed the service gate (deployable via admin API).
+    "model_store/gap_editor/r3/metadata.json", "model_store/gap_editor/r3/weights.pt",
+)
+
+
+def neural_complete(root: Path = ROOT) -> bool:
+    return all((root / name).is_file() for name in NEURAL_FILES)
 
 
 def sha256(path: Path) -> str:
@@ -57,6 +84,8 @@ def sha256(path: Path) -> str:
 def source_files(root: Path = ROOT) -> list[str]:
     files = list(REQUIRED_FILES)
     files.extend(name for name in OPTIONAL_FILES if (root / name).is_file())
+    if neural_complete(root):  # all or nothing: a partial model set is never packaged
+        files.extend(NEURAL_FILES)
     for name in files:
         path = root / name
         if not path.is_file() or path.is_symlink():

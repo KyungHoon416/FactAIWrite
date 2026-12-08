@@ -1,0 +1,321 @@
+{
+  "version": "5.0.0",
+  "original": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다. 팀원들과 협력하여 문제를 해결했습니다.",
+  "output": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다. 팀원들과 협력하여 문제를 해결했습니다.",
+  "preview": "보고서를 작성할때 자료를 꼼꼼히 확인했습니다. 팀원들과 협력해 문제를 해결했습니다.",
+  "edits": [
+    {
+      "start": 0,
+      "end": 4,
+      "original": "보고서을",
+      "replacement": "보고서를",
+      "rule": "neural_correction",
+      "reason": "신경망 교정 제안: 조사",
+      "source": "neural",
+      "default_selected": true,
+      "structure": false,
+      "priority": 1,
+      "unit": 0,
+      "paragraph": 0,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "document_context": true
+      },
+      "edit_type": "particle",
+      "model_id": "gap_editor:r3",
+      "models": [
+        "gap_editor:r3"
+      ],
+      "rank_score": 0.9712,
+      "router": {
+        "identity": 0.9988,
+        "gap": 0.0007,
+        "grammar": 0.0002,
+        "structure": 0.0003
+      },
+      "semantic": {
+        "equivalent": 0.8309,
+        "changed": 0.1005,
+        "insufficient": 0.0686
+      },
+      "requires_human_review": true,
+      "semantic_equivalence_verified": false,
+      "id": "550e8c4fdc4adfc60ab26ffa",
+      "preview_start": 0,
+      "preview_end": 4
+    },
+    {
+      "start": 10,
+      "end": 14,
+      "original": "자료 를",
+      "replacement": "자료를",
+      "rule": "neural_correction",
+      "reason": "신경망 교정 제안: 띄어쓰기",
+      "source": "neural",
+      "default_selected": true,
+      "structure": false,
+      "priority": 1,
+      "unit": 0,
+      "paragraph": 0,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "document_context": true
+      },
+      "edit_type": "spacing",
+      "model_id": "gap_editor:r3",
+      "models": [
+        "gap_editor:r3"
+      ],
+      "rank_score": 0.9712,
+      "router": {
+        "identity": 0.9988,
+        "gap": 0.0007,
+        "grammar": 0.0002,
+        "structure": 0.0003
+      },
+      "semantic": {
+        "equivalent": 0.8309,
+        "changed": 0.1005,
+        "insufficient": 0.0686
+      },
+      "requires_human_review": true,
+      "semantic_equivalence_verified": false,
+      "id": "099a1caff4d50ed4c447c100",
+      "preview_start": 10,
+      "preview_end": 13
+    },
+    {
+      "start": 32,
+      "end": 36,
+      "original": "협력하여",
+      "replacement": "협력해",
+      "rule": "cooperation",
+      "reason": "제한된 문맥 편집: cooperation",
+      "priority": 2,
+      "structure": false,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true
+      },
+      "rank_score": 0.9865118265151978,
+      "unit": 1,
+      "paragraph": 0,
+      "id": "8c67813578dedf1ea532c7bf",
+      "preview_start": 31,
+      "preview_end": 34,
+      "source": "rule",
+      "default_selected": true
+    }
+  ],
+  "units": [
+    {
+      "id": 0,
+      "paragraph": 0,
+      "start": 0,
+      "end": 26,
+      "text": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다.",
+      "protected": false,
+      "status": "review_required"
+    },
+    {
+      "id": 1,
+      "paragraph": 0,
+      "start": 27,
+      "end": 48,
+      "text": "팀원들과 협력하여 문제를 해결했습니다.",
+      "protected": false,
+      "status": "review_required"
+    }
+  ],
+  "context": {
+    "paragraphs": 1,
+    "units": 2,
+    "long_units": 0,
+    "protected_facts": [],
+    "diagnostics": {
+      "characters": 48,
+      "words": 10,
+      "repeated_surface_terms": [],
+      "nominal_action_count": 0,
+      "long_sentence_notice": false,
+      "specificity_note": "실적·수치·사례는 원문에 없으면 추가하지 않습니다."
+    },
+    "formal_endings": 2,
+    "specificity_questions": [
+      "원문에 명시된 실적·수치·사례가 있는지 확인하세요. 없는 성과는 추가하지 않습니다."
+    ],
+    "coreference_resolved": false,
+    "paragraph_units": {
+      "0": [
+        0,
+        1
+      ]
+    },
+    "surface_terms": [],
+    "explicit_discourse_cues": [],
+    "required_counts": {},
+    "contextual_entity_resolution": false,
+    "reference_and_mention_analysis": {
+      "paragraphs": [
+        {
+          "paragraph": 0,
+          "start": 0,
+          "end": 48,
+          "units": [
+            0,
+            1
+          ],
+          "topic_hints": []
+        }
+      ],
+      "mention_groups": [],
+      "references": [],
+      "discourse_links": [],
+      "repeated_sentences": [],
+      "style_endings": {
+        "formal_polite": [
+          0,
+          1
+        ]
+      },
+      "mixed_endings": false,
+      "protected_facts": [],
+      "offset_unit": "unicode_codepoint",
+      "coreference_resolved": false,
+      "semantic_equivalence_verified": false
+    }
+  },
+  "source_sha256": "5c9f58a18774b734ebc83ff5c2f6a2560f0aeb2373e1dcb93e5489459fa42623",
+  "genre": "resume",
+  "allow_structure": false,
+  "required": [],
+  "use_router": false,
+  "use_generator": false,
+  "generator_calls": 0,
+  "generator_matches": 0,
+  "checks": {
+    "surface": true,
+    "signature": true,
+    "scope_markers": true,
+    "linebreaks": true,
+    "protected_count": true,
+    "forward_patch": true,
+    "reverse_patch": true,
+    "no_structural_warning": true,
+    "discourse_markers": true
+  },
+  "status": "review_required",
+  "applied": false,
+  "semantic_equivalence_verified": false,
+  "external_api_calls": 0,
+  "offset_unit": "unicode_codepoint",
+  "candidate_count": 1,
+  "router_calls": 0,
+  "changed_units": 2,
+  "unmatched_delimiter": false,
+  "generation_mode": "off",
+  "service_version": "0.2.0",
+  "generation": {
+    "status": "disabled",
+    "mode": "off",
+    "attempted": 0,
+    "suggested": 0,
+    "rejected": 0,
+    "skipped": 0,
+    "limit": 12,
+    "max_unit_chars": 180,
+    "budget_seconds": 6.0,
+    "call_timeout_seconds": 2.0,
+    "model_version": "style_generator_v50",
+    "model_sha256": null,
+    "failure": null,
+    "rejection_counts": {},
+    "skip_counts": {},
+    "semantic_equivalence_verified": false,
+    "human_review_required": true
+  },
+  "neural_mode": "standard",
+  "analysis_id": "<per-request random id>",
+  "neural_execution": {
+    "mode": "standard",
+    "models_available": 36,
+    "parameters_available": 2335989,
+    "note": "parameters_invoked는 실제 추론에 참여한 모델의 구성 파라미터 합계입니다. 개별 파라미터의 연산 기여도를 뜻하지 않습니다.",
+    "release_id": "e215475e774a2760",
+    "models_loaded": [
+      "edit_router_v32",
+      "gap_editor:r3",
+      "attention_editor_v23",
+      "semantic_pair_v24",
+      "editorial_rank_v50"
+    ],
+    "parameters_loaded": 355353,
+    "models_invoked": [
+      {
+        "model_id": "edit_router_v32",
+        "parameters": 98548,
+        "calls": 2,
+        "ms": 0.38,
+        "candidates": 0,
+        "candidates_accepted": 0,
+        "role": "routing"
+      },
+      {
+        "model_id": "gap_editor:r3",
+        "parameters": 52624,
+        "calls": 2,
+        "ms": 1.44,
+        "candidates": 1,
+        "candidates_accepted": 2,
+        "role": "correction_candidates"
+      },
+      {
+        "model_id": "semantic_pair_v24",
+        "parameters": 53547,
+        "calls": 1,
+        "ms": 0.33,
+        "candidates": 0,
+        "candidates_accepted": 0,
+        "role": "meaning_cross_check"
+      },
+      {
+        "model_id": "editorial_rank_v50",
+        "parameters": 74313,
+        "calls": 2,
+        "ms": 0.31,
+        "candidates": 0,
+        "candidates_accepted": 0,
+        "role": "candidate_scoring"
+      }
+    ],
+    "parameters_invoked": 279032,
+    "models_not_invoked": [
+      {
+        "model_id": "attention_editor_v23",
+        "reason": "no_eligible_input"
+      }
+    ],
+    "rejection_counts": {},
+    "skip_counts": {}
+  },
+  "release_id": "e215475e774a2760",
+  "timing_ms": {
+    "neural_stage": 20.25
+  }
+}

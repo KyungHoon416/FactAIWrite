@@ -1,0 +1,1474 @@
+{
+  "generated_at": "2026-12-08T13:01:42+0900",
+  "engine_root": "hwt_engine_v50",
+  "probes": {
+    "particle": "보고서을 작성했습니다.",
+    "spacing": "프로젝트를진행했습니다.",
+    "plain": "팀원들과 협력하여 문제를 해결했습니다."
+  },
+  "checkpoint_files": 35,
+  "loadable_checkpoints": 35,
+  "inference_ok_checkpoints": 35,
+  "unique_weight_sets": 33,
+  "total_parameters_all_checkpoints": 2255502,
+  "total_parameters_unique_weight_sets": 2178004,
+  "legacy_json_ranker": {
+    "model_id": "editorial_ranker_json",
+    "format": "json",
+    "parameters": 72
+  },
+  "models": [
+    {
+      "model_id": "adaptive_42_v27",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/adaptive_42_v27/weights.pt",
+      "weights_sha256": "7a474e28ba0d14f68a7a1fd806bc240e337274fd6a72117e7a9a28c36d8d593d",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "objective": "dict[3]",
+        "gradient_projection": true,
+        "aux_norm_cap": 0.5
+      },
+      "load_ms": 43.7,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.02
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "adaptive_73_v27",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/adaptive_73_v27/weights.pt",
+      "weights_sha256": "94e627b4e4bcfbddb66f9f1b51cc76ddf7e16183f38b78570f63666995f849e1",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 73,
+        "epochs": 8,
+        "objective": "dict[3]",
+        "gradient_projection": true,
+        "aux_norm_cap": 0.5
+      },
+      "load_ms": 1.7,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "attention_aug_73_v23",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/attention_aug_73_v23/weights.pt",
+      "weights_sha256": "055f3ac2fef950f1c05908edca05aab20a05d9e576258474b7838365abc406d4",
+      "weights_bytes": 312606,
+      "metadata": {
+        "attention": true,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 73,
+        "epochs": 8,
+        "augmented": true
+      },
+      "load_ms": 2.7,
+      "architecture": "AttentionNetwork",
+      "parameters": 76321,
+      "trainable_parameters": 76321,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "attention_base_42_v23",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/attention_base_42_v23/weights.pt",
+      "weights_sha256": "2a84c18bf64112aa81a067de603a246fb7f7d021a48f7ff1d65ef5142bf58e6d",
+      "weights_bytes": 312606,
+      "metadata": {
+        "attention": true,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "augmented": false
+      },
+      "load_ms": 2.6,
+      "architecture": "AttentionNetwork",
+      "parameters": 76321,
+      "trainable_parameters": 76321,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "attention_editor_v23",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/attention_editor_v23/weights.pt",
+      "weights_sha256": "964286e297bb883529c1f1595e5be924d8ac907ad24d8efe6d36b8f64fa197dd",
+      "weights_bytes": 312606,
+      "metadata": {
+        "attention": true,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "augmented": true
+      },
+      "load_ms": 2.1,
+      "architecture": "AttentionNetwork",
+      "parameters": 76321,
+      "trainable_parameters": 76321,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "baseline_42_v26",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/baseline_42_v26/weights.pt",
+      "weights_sha256": "aac9e8ff858fb4cce1009d6930067b27719583ef71bdd96800a2d74dbdbeec65",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "objective": "dict[3]"
+      },
+      "load_ms": 1.6,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": [
+        "jamo_aug_42_v23"
+      ]
+    },
+    {
+      "model_id": "baseline_73_v26",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/baseline_73_v26/weights.pt",
+      "weights_sha256": "380f5900076cb1dc03b3d3ab2619cab1f2e521c19474c95c6f04173d9da47847",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 73,
+        "epochs": 8,
+        "objective": "dict[3]"
+      },
+      "load_ms": 1.7,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": [
+        "jamo_aug_73_v23"
+      ]
+    },
+    {
+      "model_id": "combined_73_v26",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/combined_73_v26/weights.pt",
+      "weights_sha256": "b76853dca52e3bd17be1feaa731df9f72f60f0c0bb454b04f6cf3d80f8e4fa5d",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 73,
+        "epochs": 8,
+        "objective": "dict[3]"
+      },
+      "load_ms": 1.5,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "constrained_editor_v26",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/constrained_editor_v26/weights.pt",
+      "weights_sha256": "ae6ddb0b0850458a43bd1cd8ea1d69a5c7d19fc9b9935c5991e00c002959c8a9",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "objective": "dict[3]"
+      },
+      "load_ms": 1.4,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "control_42_v31",
+      "family": "coverage_editor",
+      "path": "hwt_engine_v50/models/control_42_v31/weights.pt",
+      "weights_sha256": "d3c072d876551a19a6fc4fce9c3ab6eae2811376aa05130957dcccee87965257",
+      "weights_bytes": 548004,
+      "metadata": {
+        "vocab": "dict[154]",
+        "seed": 42,
+        "epochs": 4,
+        "strength": 0.0,
+        "coverage_weight": 0.0
+      },
+      "load_ms": 12.8,
+      "architecture": "CoverageNetwork",
+      "parameters": 135371,
+      "trainable_parameters": 135371,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 34.74
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행다시다시했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 2.6
+        },
+        "plain": {
+          "candidate": "팀원들 과 문제 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.68
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "control_73_v31",
+      "family": "coverage_editor",
+      "path": "hwt_engine_v50/models/control_73_v31/weights.pt",
+      "weights_sha256": "4ecf31f5bdc597c7fb650dfeb8a24d7ea07c9aed4d7f2587f15772fa4524ac45",
+      "weights_bytes": 548004,
+      "metadata": {
+        "vocab": "dict[154]",
+        "seed": 73,
+        "epochs": 4,
+        "strength": 0.0,
+        "coverage_weight": 0.0
+      },
+      "load_ms": 2.2,
+      "architecture": "CoverageNetwork",
+      "parameters": 135371,
+      "trainable_parameters": 135371,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서를 작성했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.16
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행를했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.76
+        },
+        "plain": {
+          "candidate": "팀원들 과 문제 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.29
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "copy_42_v27",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/copy_42_v27/weights.pt",
+      "weights_sha256": "7a3d6a37da0ba88b5a9402011dee7e3543cfd33fbc6c8de851b8857f70e2d8c5",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "objective": "dict[3]",
+        "gradient_projection": false,
+        "aux_norm_cap": null
+      },
+      "load_ms": 1.6,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "coverage_42_v31",
+      "family": "coverage_editor",
+      "path": "hwt_engine_v50/models/coverage_42_v31/weights.pt",
+      "weights_sha256": "bd019ab279e1f3bc2bfbc6255f0a2e32fa681785cbf68787f5881df6e4fbc560",
+      "weights_bytes": 548004,
+      "metadata": {
+        "vocab": "dict[154]",
+        "seed": 42,
+        "epochs": 4,
+        "strength": 1.0,
+        "coverage_weight": 0.2
+      },
+      "load_ms": 2.1,
+      "architecture": "CoverageNetwork",
+      "parameters": 135371,
+      "trainable_parameters": 135371,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 1.17
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행다시했고프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 2.03
+        },
+        "plain": {
+          "candidate": "팀원들 과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.72
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "coverage_73_v31",
+      "family": "coverage_editor",
+      "path": "hwt_engine_v50/models/coverage_73_v31/weights.pt",
+      "weights_sha256": "6282e3c51c6cdf30a4b9e7e2ae79238707128f4e9281bc92b799ea6a367383fe",
+      "weights_bytes": 548004,
+      "metadata": {
+        "vocab": "dict[154]",
+        "seed": 73,
+        "epochs": 4,
+        "strength": 1.0,
+        "coverage_weight": 0.2
+      },
+      "load_ms": 1.9,
+      "architecture": "CoverageNetwork",
+      "parameters": 135371,
+      "trainable_parameters": 135371,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서를 작성했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.02
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행를했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.79
+        },
+        "plain": {
+          "candidate": "팀원들 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.47
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "edit_router_v32",
+      "family": "edit_router",
+      "path": "hwt_engine_v50/models/edit_router_v32/weights.pt",
+      "weights_sha256": "3622029cb38f861550455e7ad809ef1ddfe48740727c92dcd578bca37351e644",
+      "weights_bytes": 396509,
+      "metadata": {
+        "labels": "list[4]",
+        "temperature": 0.5,
+        "threshold": 0.9
+      },
+      "load_ms": 2.9,
+      "architecture": "RouterNetwork",
+      "parameters": 98548,
+      "trainable_parameters": 98548,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "probabilities": {
+            "identity": 0.9999730587005615,
+            "gap": 6.622825026170176e-07,
+            "grammar": 2.45684313995298e-05,
+            "structure": 1.7801708054321352e-06
+          },
+          "ms": 1.23
+        },
+        "spacing": {
+          "probabilities": {
+            "identity": 0.9360138177871704,
+            "gap": 0.00030404195422306657,
+            "grammar": 0.060377903282642365,
+            "structure": 0.0033042854629456997
+          },
+          "ms": 0.13
+        },
+        "plain": {
+          "probabilities": {
+            "identity": 0.9921090006828308,
+            "gap": 0.0001744476321619004,
+            "grammar": 0.007430580910295248,
+            "structure": 0.0002860061067622155
+          },
+          "ms": 0.17
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "editorial_rank_v50",
+      "family": "editorial_rank",
+      "path": "hwt_engine_v50/models/editorial_rank_v50/weights.pt",
+      "weights_sha256": "dd938711cb4c8851ee477a50b87d1a3d8cfefa55a8e5a6d44b5c3165bcdd3b09",
+      "weights_bytes": 300117,
+      "load_ms": 2.2,
+      "architecture": "EditorialRank",
+      "parameters": 74313,
+      "trainable_parameters": 74313,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "score_identity": 0.47752079367637634,
+          "ms": 1.85
+        },
+        "spacing": {
+          "score_identity": 0.12261597067117691,
+          "ms": 0.18
+        },
+        "plain": {
+          "score_identity": 0.22765988111495972,
+          "ms": 0.26
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "extended_42_v28",
+      "family": "extended_editor",
+      "path": "hwt_engine_v50/models/extended_42_v28/weights.pt",
+      "weights_sha256": "c317d3029ca795a520e9d123518a655916c8ff1ad5a0a1af0ad67d16f6985f57",
+      "weights_bytes": 169331,
+      "metadata": {
+        "vocab": "dict[144]",
+        "actions": "list[12]",
+        "seed": 42,
+        "epochs": 12,
+        "mode": "jamo"
+      },
+      "load_ms": 2.5,
+      "architecture": "MorphNetwork",
+      "parameters": 41012,
+      "trainable_parameters": 41012,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.71
+        },
+        "spacing": {
+          "candidate": "프로했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.43
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.52
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "extended_73_v28",
+      "family": "extended_editor",
+      "path": "hwt_engine_v50/models/extended_73_v28/weights.pt",
+      "weights_sha256": "ea6ccc97ca9205ecee615b23ad16735acf24e4c883b2dd60d39fad981fad0115",
+      "weights_bytes": 169331,
+      "metadata": {
+        "vocab": "dict[144]",
+        "actions": "list[12]",
+        "seed": 73,
+        "epochs": 12,
+        "mode": "jamo"
+      },
+      "load_ms": 1.5,
+      "architecture": "MorphNetwork",
+      "parameters": 41012,
+      "trainable_parameters": 41012,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.37
+        },
+        "spacing": {
+          "candidate": "프로젝했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.33
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.47
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "gap_42_v29",
+      "family": "gap_editor",
+      "path": "hwt_engine_v50/models/gap_42_v29/weights.pt",
+      "weights_sha256": "75eb0598cc8f16c2e2f9047b90439eb113b3e0641953e0059566d89cc5d38882",
+      "weights_bytes": 208865,
+      "metadata": {
+        "vocab": "dict[144]",
+        "actions": "list[10]",
+        "insertions": "list[2]",
+        "seed": 42,
+        "epochs": 12
+      },
+      "load_ms": 3.1,
+      "architecture": "GapNetwork",
+      "parameters": 50468,
+      "trainable_parameters": 50468,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 1.42
+        },
+        "spacing": {
+          "candidate": "프로젝했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.37
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.51
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "gap_73_v29",
+      "family": "gap_editor",
+      "path": "hwt_engine_v50/models/gap_73_v29/weights.pt",
+      "weights_sha256": "00028d0421993e96a5991a22ca5789655d9e4cb72b05885b4b9226a271448196",
+      "weights_bytes": 208865,
+      "metadata": {
+        "vocab": "dict[144]",
+        "actions": "list[10]",
+        "insertions": "list[2]",
+        "seed": 73,
+        "epochs": 12
+      },
+      "load_ms": 1.8,
+      "architecture": "GapNetwork",
+      "parameters": 50468,
+      "trainable_parameters": 50468,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.39
+        },
+        "spacing": {
+          "candidate": "프로젝했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.38
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.56
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "grammar_42_v27",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/grammar_42_v27/weights.pt",
+      "weights_sha256": "912c383a63029f13a2175bd667602fbea01f9874c678fa38d378defaad64ead3",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "objective": "dict[3]",
+        "gradient_projection": false,
+        "aux_norm_cap": null
+      },
+      "load_ms": 1.4,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "jamo_aug_42_v23",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/jamo_aug_42_v23/weights.pt",
+      "weights_sha256": "aac9e8ff858fb4cce1009d6930067b27719583ef71bdd96800a2d74dbdbeec65",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "augmented": true
+      },
+      "load_ms": 1.4,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": [
+        "baseline_42_v26"
+      ]
+    },
+    {
+      "model_id": "jamo_aug_73_v23",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/jamo_aug_73_v23/weights.pt",
+      "weights_sha256": "380f5900076cb1dc03b3d3ab2619cab1f2e521c19474c95c6f04173d9da47847",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 73,
+        "epochs": 8,
+        "augmented": true
+      },
+      "load_ms": 1.3,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": [
+        "baseline_73_v26"
+      ]
+    },
+    {
+      "model_id": "jamo_base_42_v23",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/jamo_base_42_v23/weights.pt",
+      "weights_sha256": "d1215c03d24a12f667c48fdfc5f9cd463e505b04b3d28b6bb808c1c2efff8f94",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "augmented": false
+      },
+      "load_ms": 1.3,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "morph_ablation_character_v22",
+      "family": "morph_editor",
+      "path": "hwt_engine_v50/models/morph_ablation_character_v22/weights.pt",
+      "weights_sha256": "37a4346e59bbb415c6339f641adda70655d15df93c80c94be282dc7a6663d446",
+      "weights_bytes": 129532,
+      "metadata": {
+        "mode": "character",
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 12
+      },
+      "load_ms": 1.1,
+      "architecture": "MorphNetwork",
+      "parameters": 31269,
+      "trainable_parameters": 31269,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "morph_ablation_jamo_v22",
+      "family": "morph_editor",
+      "path": "hwt_engine_v50/models/morph_ablation_jamo_v22/weights.pt",
+      "weights_sha256": "f84edbb2bd209e482c0b6725707333d2c3d2c06e6f924902ba05cf33989a0caf",
+      "weights_bytes": 160307,
+      "metadata": {
+        "mode": "jamo",
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 12
+      },
+      "load_ms": 1.3,
+      "architecture": "MorphNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "morph_editor_v22",
+      "family": "morph_editor",
+      "path": "hwt_engine_v50/models/morph_editor_v22/weights.pt",
+      "weights_sha256": "3b5830b16ad1d40e5204c204aa518762535dfda23c30c73961a6090c479b624e",
+      "weights_bytes": 170160,
+      "metadata": {
+        "mode": "fusion",
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 12
+      },
+      "load_ms": 1.4,
+      "architecture": "MorphNetwork",
+      "parameters": 41125,
+      "trainable_parameters": 41125,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "neural_editor_v20",
+      "family": "neural_editor",
+      "path": "hwt_engine_v50/models/neural_editor_v20/weights.pt",
+      "weights_sha256": "090fde4ebf906b36d0e34f401190ff55d7bee223341646eabd5df9bfa8eec3f5",
+      "weights_bytes": 129468,
+      "metadata": {
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "architecture": "dict[2]",
+        "training_seed": 42
+      },
+      "load_ms": 1.0,
+      "architecture": "EditNetwork",
+      "parameters": 31269,
+      "trainable_parameters": 31269,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 1.0
+        },
+        "spacing": {
+          "candidate": "프로젝트했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.32
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.5
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "pointer_42_v30",
+      "family": "pointer_generator",
+      "path": "hwt_engine_v50/models/pointer_42_v30/weights.pt",
+      "weights_sha256": "23276a43e34e486c5bc994dedb270feebee467541e67418e8187deb00bc3ec3f",
+      "weights_bytes": 548004,
+      "metadata": {
+        "vocab": "dict[154]",
+        "seed": 42,
+        "epochs": 24
+      },
+      "load_ms": 1.9,
+      "architecture": "PointerNetwork",
+      "parameters": 135371,
+      "trainable_parameters": 135371,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.98
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행",
+          "terminated": false,
+          "changed": true,
+          "ms": 1.8
+        },
+        "plain": {
+          "candidate": "팀원들 과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.86
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "pointer_73_v30",
+      "family": "pointer_generator",
+      "path": "hwt_engine_v50/models/pointer_73_v30/weights.pt",
+      "weights_sha256": "007f83054822d4d4d1a209d446afc48e77f5c2b2fcde4e811a1d1f47ad5a0bea",
+      "weights_bytes": 548004,
+      "metadata": {
+        "vocab": "dict[154]",
+        "seed": 73,
+        "epochs": 24
+      },
+      "load_ms": 2.0,
+      "architecture": "PointerNetwork",
+      "parameters": 135371,
+      "trainable_parameters": 135371,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.91
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 0.58
+        },
+        "plain": {
+          "candidate": "팀원들 과 문제 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.2
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "semantic_features_42_v24",
+      "family": "semantic_pair",
+      "path": "hwt_engine_v50/models/semantic_features_42_v24/weights.pt",
+      "weights_sha256": "547d6a1e6cd0ca3c974601e7edc7bc004ac97076148834ac3c75ac9f804fbbcf",
+      "weights_bytes": 5981,
+      "load_ms": 2.2,
+      "architecture": "PairNetwork",
+      "parameters": 915,
+      "trainable_parameters": 915,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "scores": {
+            "equivalent": 0.9953047037124634,
+            "changed": 0.0011820109793916345,
+            "insufficient": 0.003513367846608162
+          },
+          "ms": 0.36
+        },
+        "spacing": {
+          "scores": {
+            "equivalent": 0.9897210001945496,
+            "changed": 0.004611003678292036,
+            "insufficient": 0.005667916964739561
+          },
+          "ms": 0.13
+        },
+        "plain": {
+          "scores": {
+            "equivalent": 0.9953047037124634,
+            "changed": 0.0011820109793916345,
+            "insufficient": 0.003513367846608162
+          },
+          "ms": 0.17
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "semantic_pair_73_v24",
+      "family": "semantic_pair",
+      "path": "hwt_engine_v50/models/semantic_pair_73_v24/weights.pt",
+      "weights_sha256": "1ac1258716e08252857cd6214a0c58230d65263a72ad763fb568c3ea2d3eb6cf",
+      "weights_bytes": 216793,
+      "load_ms": 1.0,
+      "architecture": "PairNetwork",
+      "parameters": 53547,
+      "trainable_parameters": 53547,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "scores": {
+            "equivalent": 0.997946560382843,
+            "changed": 4.6186818508431315e-05,
+            "insufficient": 0.002007252536714077
+          },
+          "ms": 1.16
+        },
+        "spacing": {
+          "scores": {
+            "equivalent": 0.999931812286377,
+            "changed": 3.728683077497408e-05,
+            "insufficient": 3.088449375354685e-05
+          },
+          "ms": 0.16
+        },
+        "plain": {
+          "scores": {
+            "equivalent": 0.999882698059082,
+            "changed": 4.334475670475513e-05,
+            "insufficient": 7.388678204733878e-05
+          },
+          "ms": 0.2
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "semantic_pair_v24",
+      "family": "semantic_pair",
+      "path": "hwt_engine_v50/models/semantic_pair_v24/weights.pt",
+      "weights_sha256": "a581bd50aba331e64a1092a4b7987a96e9ca37d2fce31089bdd5ff3de60963ab",
+      "weights_bytes": 216793,
+      "load_ms": 1.0,
+      "architecture": "PairNetwork",
+      "parameters": 53547,
+      "trainable_parameters": 53547,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "scores": {
+            "equivalent": 0.999970555305481,
+            "changed": 2.5596373234293424e-05,
+            "insufficient": 3.7916083783784416e-06
+          },
+          "ms": 0.18
+        },
+        "spacing": {
+          "scores": {
+            "equivalent": 0.9998871088027954,
+            "changed": 2.5009789169416763e-05,
+            "insufficient": 8.789402636466548e-05
+          },
+          "ms": 0.16
+        },
+        "plain": {
+          "scores": {
+            "equivalent": 0.9999514818191528,
+            "changed": 4.116358468309045e-05,
+            "insufficient": 7.421555892506149e-06
+          },
+          "ms": 0.2
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "structural_42_v27",
+      "family": "attention_or_constrained_editor",
+      "path": "hwt_engine_v50/models/structural_42_v27/weights.pt",
+      "weights_sha256": "57ffdd3fe8aa1a19d7ec66bf7a1e0b8eed64d5d0d0461b5977def9589e42ed57",
+      "weights_bytes": 160307,
+      "metadata": {
+        "attention": false,
+        "vocab": "dict[84]",
+        "actions": "list[5]",
+        "seed": 42,
+        "epochs": 8,
+        "objective": "dict[3]",
+        "gradient_projection": false,
+        "aux_norm_cap": null
+      },
+      "load_ms": 1.4,
+      "architecture": "AttentionNetwork",
+      "parameters": 38749,
+      "trainable_parameters": 38749,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서을 작성했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.0
+        },
+        "plain": {
+          "candidate": "팀원들과 협력하여 문제를 해결했습니다.",
+          "terminated": true,
+          "changed": false,
+          "ms": 0.01
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    },
+    {
+      "model_id": "style_generator_v50",
+      "family": "pointer_generator",
+      "path": "hwt_engine_v50/models/style_generator_v50/weights.pt",
+      "weights_sha256": "780871f22d84e73a451f6f2a346885f8dc8859e13c8318cf86b1e64a179d5e30",
+      "weights_bytes": 578852,
+      "metadata": {
+        "vocab": "dict[186]",
+        "epochs": 4,
+        "seed": 42
+      },
+      "load_ms": 1.9,
+      "architecture": "PointerNetwork",
+      "parameters": 143083,
+      "trainable_parameters": 143083,
+      "loadable": true,
+      "probes": {
+        "particle": {
+          "candidate": "보고서보고서보고서를 작성했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.11
+        },
+        "spacing": {
+          "candidate": "프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행프로젝트를진행",
+          "terminated": false,
+          "changed": true,
+          "ms": 1.72
+        },
+        "plain": {
+          "candidate": "팀원들 과 협력하여 문제 해결 해결했습니다.",
+          "terminated": true,
+          "changed": true,
+          "ms": 1.57
+        }
+      },
+      "inference_ok": true,
+      "duplicate_of": []
+    }
+  ]
+}

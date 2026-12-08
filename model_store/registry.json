@@ -1,0 +1,553 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-08T13:40:47+0900",
+  "active": {
+    "gap_editor": "gap_42_v29"
+  },
+  "releases": [],
+  "models": {
+    "adaptive_42_v27": {
+      "model_id": "adaptive_42_v27",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/adaptive_42_v27/weights.pt",
+      "weights_sha256": "7a474e28ba0d14f68a7a1fd806bc240e337274fd6a72117e7a9a28c36d8d593d",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "adaptive_73_v27": {
+      "model_id": "adaptive_73_v27",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/adaptive_73_v27/weights.pt",
+      "weights_sha256": "94e627b4e4bcfbddb66f9f1b51cc76ddf7e16183f38b78570f63666995f849e1",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "attention_aug_73_v23": {
+      "model_id": "attention_aug_73_v23",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/attention_aug_73_v23/weights.pt",
+      "weights_sha256": "055f3ac2fef950f1c05908edca05aab20a05d9e576258474b7838365abc406d4",
+      "parameters": 76321,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "attention_base_42_v23": {
+      "model_id": "attention_base_42_v23",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/attention_base_42_v23/weights.pt",
+      "weights_sha256": "2a84c18bf64112aa81a067de603a246fb7f7d021a48f7ff1d65ef5142bf58e6d",
+      "parameters": 76321,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "attention_editor_v23": {
+      "model_id": "attention_editor_v23",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/attention_editor_v23/weights.pt",
+      "weights_sha256": "964286e297bb883529c1f1595e5be924d8ac907ad24d8efe6d36b8f64fa197dd",
+      "parameters": 76321,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "baseline_42_v26": {
+      "model_id": "baseline_42_v26",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/baseline_42_v26/weights.pt",
+      "weights_sha256": "aac9e8ff858fb4cce1009d6930067b27719583ef71bdd96800a2d74dbdbeec65",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": [
+        "jamo_aug_42_v23"
+      ]
+    },
+    "baseline_73_v26": {
+      "model_id": "baseline_73_v26",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/baseline_73_v26/weights.pt",
+      "weights_sha256": "380f5900076cb1dc03b3d3ab2619cab1f2e521c19474c95c6f04173d9da47847",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": [
+        "jamo_aug_73_v23"
+      ]
+    },
+    "combined_73_v26": {
+      "model_id": "combined_73_v26",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/combined_73_v26/weights.pt",
+      "weights_sha256": "b76853dca52e3bd17be1feaa731df9f72f60f0c0bb454b04f6cf3d80f8e4fa5d",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "constrained_editor_v26": {
+      "model_id": "constrained_editor_v26",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/constrained_editor_v26/weights.pt",
+      "weights_sha256": "ae6ddb0b0850458a43bd1cd8ea1d69a5c7d19fc9b9935c5991e00c002959c8a9",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "control_42_v31": {
+      "model_id": "control_42_v31",
+      "family": "coverage_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/control_42_v31/weights.pt",
+      "weights_sha256": "d3c072d876551a19a6fc4fce9c3ab6eae2811376aa05130957dcccee87965257",
+      "parameters": 135371,
+      "architecture": "CoverageNetwork",
+      "duplicate_of": []
+    },
+    "control_73_v31": {
+      "model_id": "control_73_v31",
+      "family": "coverage_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/control_73_v31/weights.pt",
+      "weights_sha256": "4ecf31f5bdc597c7fb650dfeb8a24d7ea07c9aed4d7f2587f15772fa4524ac45",
+      "parameters": 135371,
+      "architecture": "CoverageNetwork",
+      "duplicate_of": []
+    },
+    "copy_42_v27": {
+      "model_id": "copy_42_v27",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/copy_42_v27/weights.pt",
+      "weights_sha256": "7a3d6a37da0ba88b5a9402011dee7e3543cfd33fbc6c8de851b8857f70e2d8c5",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "coverage_42_v31": {
+      "model_id": "coverage_42_v31",
+      "family": "coverage_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/coverage_42_v31/weights.pt",
+      "weights_sha256": "bd019ab279e1f3bc2bfbc6255f0a2e32fa681785cbf68787f5881df6e4fbc560",
+      "parameters": 135371,
+      "architecture": "CoverageNetwork",
+      "duplicate_of": []
+    },
+    "coverage_73_v31": {
+      "model_id": "coverage_73_v31",
+      "family": "coverage_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/coverage_73_v31/weights.pt",
+      "weights_sha256": "6282e3c51c6cdf30a4b9e7e2ae79238707128f4e9281bc92b799ea6a367383fe",
+      "parameters": 135371,
+      "architecture": "CoverageNetwork",
+      "duplicate_of": []
+    },
+    "edit_router_v32": {
+      "model_id": "edit_router_v32",
+      "family": "edit_router",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/edit_router_v32/weights.pt",
+      "weights_sha256": "3622029cb38f861550455e7ad809ef1ddfe48740727c92dcd578bca37351e644",
+      "parameters": 98548,
+      "architecture": "RouterNetwork",
+      "duplicate_of": []
+    },
+    "editorial_rank_v50": {
+      "model_id": "editorial_rank_v50",
+      "family": "editorial_rank",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/editorial_rank_v50/weights.pt",
+      "weights_sha256": "dd938711cb4c8851ee477a50b87d1a3d8cfefa55a8e5a6d44b5c3165bcdd3b09",
+      "parameters": 74313,
+      "architecture": "EditorialRank",
+      "duplicate_of": []
+    },
+    "extended_42_v28": {
+      "model_id": "extended_42_v28",
+      "family": "extended_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/extended_42_v28/weights.pt",
+      "weights_sha256": "c317d3029ca795a520e9d123518a655916c8ff1ad5a0a1af0ad67d16f6985f57",
+      "parameters": 41012,
+      "architecture": "MorphNetwork",
+      "duplicate_of": []
+    },
+    "extended_73_v28": {
+      "model_id": "extended_73_v28",
+      "family": "extended_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/extended_73_v28/weights.pt",
+      "weights_sha256": "ea6ccc97ca9205ecee615b23ad16735acf24e4c883b2dd60d39fad981fad0115",
+      "parameters": 41012,
+      "architecture": "MorphNetwork",
+      "duplicate_of": []
+    },
+    "gap_42_v29": {
+      "model_id": "gap_42_v29",
+      "family": "gap_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/gap_42_v29/weights.pt",
+      "weights_sha256": "75eb0598cc8f16c2e2f9047b90439eb113b3e0641953e0059566d89cc5d38882",
+      "parameters": 50468,
+      "architecture": "GapNetwork",
+      "duplicate_of": []
+    },
+    "gap_73_v29": {
+      "model_id": "gap_73_v29",
+      "family": "gap_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/gap_73_v29/weights.pt",
+      "weights_sha256": "00028d0421993e96a5991a22ca5789655d9e4cb72b05885b4b9226a271448196",
+      "parameters": 50468,
+      "architecture": "GapNetwork",
+      "duplicate_of": []
+    },
+    "grammar_42_v27": {
+      "model_id": "grammar_42_v27",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/grammar_42_v27/weights.pt",
+      "weights_sha256": "912c383a63029f13a2175bd667602fbea01f9874c678fa38d378defaad64ead3",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "jamo_aug_42_v23": {
+      "model_id": "jamo_aug_42_v23",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/jamo_aug_42_v23/weights.pt",
+      "weights_sha256": "aac9e8ff858fb4cce1009d6930067b27719583ef71bdd96800a2d74dbdbeec65",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": [
+        "baseline_42_v26"
+      ]
+    },
+    "jamo_aug_73_v23": {
+      "model_id": "jamo_aug_73_v23",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/jamo_aug_73_v23/weights.pt",
+      "weights_sha256": "380f5900076cb1dc03b3d3ab2619cab1f2e521c19474c95c6f04173d9da47847",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": [
+        "baseline_73_v26"
+      ]
+    },
+    "jamo_base_42_v23": {
+      "model_id": "jamo_base_42_v23",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/jamo_base_42_v23/weights.pt",
+      "weights_sha256": "d1215c03d24a12f667c48fdfc5f9cd463e505b04b3d28b6bb808c1c2efff8f94",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "morph_ablation_character_v22": {
+      "model_id": "morph_ablation_character_v22",
+      "family": "morph_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/morph_ablation_character_v22/weights.pt",
+      "weights_sha256": "37a4346e59bbb415c6339f641adda70655d15df93c80c94be282dc7a6663d446",
+      "parameters": 31269,
+      "architecture": "MorphNetwork",
+      "duplicate_of": []
+    },
+    "morph_ablation_jamo_v22": {
+      "model_id": "morph_ablation_jamo_v22",
+      "family": "morph_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/morph_ablation_jamo_v22/weights.pt",
+      "weights_sha256": "f84edbb2bd209e482c0b6725707333d2c3d2c06e6f924902ba05cf33989a0caf",
+      "parameters": 38749,
+      "architecture": "MorphNetwork",
+      "duplicate_of": []
+    },
+    "morph_editor_v22": {
+      "model_id": "morph_editor_v22",
+      "family": "morph_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/morph_editor_v22/weights.pt",
+      "weights_sha256": "3b5830b16ad1d40e5204c204aa518762535dfda23c30c73961a6090c479b624e",
+      "parameters": 41125,
+      "architecture": "MorphNetwork",
+      "duplicate_of": []
+    },
+    "neural_editor_v20": {
+      "model_id": "neural_editor_v20",
+      "family": "neural_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/neural_editor_v20/weights.pt",
+      "weights_sha256": "090fde4ebf906b36d0e34f401190ff55d7bee223341646eabd5df9bfa8eec3f5",
+      "parameters": 31269,
+      "architecture": "EditNetwork",
+      "duplicate_of": []
+    },
+    "pointer_42_v30": {
+      "model_id": "pointer_42_v30",
+      "family": "pointer_generator",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/pointer_42_v30/weights.pt",
+      "weights_sha256": "23276a43e34e486c5bc994dedb270feebee467541e67418e8187deb00bc3ec3f",
+      "parameters": 135371,
+      "architecture": "PointerNetwork",
+      "duplicate_of": []
+    },
+    "pointer_73_v30": {
+      "model_id": "pointer_73_v30",
+      "family": "pointer_generator",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/pointer_73_v30/weights.pt",
+      "weights_sha256": "007f83054822d4d4d1a209d446afc48e77f5c2b2fcde4e811a1d1f47ad5a0bea",
+      "parameters": 135371,
+      "architecture": "PointerNetwork",
+      "duplicate_of": []
+    },
+    "semantic_features_42_v24": {
+      "model_id": "semantic_features_42_v24",
+      "family": "semantic_pair",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/semantic_features_42_v24/weights.pt",
+      "weights_sha256": "547d6a1e6cd0ca3c974601e7edc7bc004ac97076148834ac3c75ac9f804fbbcf",
+      "parameters": 915,
+      "architecture": "PairNetwork",
+      "duplicate_of": []
+    },
+    "semantic_pair_73_v24": {
+      "model_id": "semantic_pair_73_v24",
+      "family": "semantic_pair",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/semantic_pair_73_v24/weights.pt",
+      "weights_sha256": "1ac1258716e08252857cd6214a0c58230d65263a72ad763fb568c3ea2d3eb6cf",
+      "parameters": 53547,
+      "architecture": "PairNetwork",
+      "duplicate_of": []
+    },
+    "semantic_pair_v24": {
+      "model_id": "semantic_pair_v24",
+      "family": "semantic_pair",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/semantic_pair_v24/weights.pt",
+      "weights_sha256": "a581bd50aba331e64a1092a4b7987a96e9ca37d2fce31089bdd5ff3de60963ab",
+      "parameters": 53547,
+      "architecture": "PairNetwork",
+      "duplicate_of": []
+    },
+    "structural_42_v27": {
+      "model_id": "structural_42_v27",
+      "family": "attention_or_constrained_editor",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/structural_42_v27/weights.pt",
+      "weights_sha256": "57ffdd3fe8aa1a19d7ec66bf7a1e0b8eed64d5d0d0461b5977def9589e42ed57",
+      "parameters": 38749,
+      "architecture": "AttentionNetwork",
+      "duplicate_of": []
+    },
+    "style_generator_v50": {
+      "model_id": "style_generator_v50",
+      "family": "pointer_generator",
+      "origin": "engine",
+      "status": "baseline",
+      "path": "hwt_engine_v50/models/style_generator_v50/weights.pt",
+      "weights_sha256": "780871f22d84e73a451f6f2a346885f8dc8859e13c8318cf86b1e64a179d5e30",
+      "parameters": 143083,
+      "architecture": "PointerNetwork",
+      "duplicate_of": []
+    },
+    "gap_editor:r1": {
+      "model_id": "gap_editor:r1",
+      "family": "gap_editor",
+      "version": "r1",
+      "origin": "retrained",
+      "status": "candidate_rejected",
+      "previous": "gap_42_v29",
+      "path": "model_store/gap_editor/r1/weights.pt",
+      "weights_sha256": "33352e74a770258dc0b40ca8c4bc6129833eee6c314ccfd28fcdcb6e4435131f",
+      "parameters": 52737,
+      "architecture": "clre.gap_editor.GapNetwork",
+      "dataset": "model_store/datasets/inject_r1",
+      "training": {
+        "optimizer": "AdamW",
+        "lr": 0.002,
+        "batch_size": 64,
+        "max_epochs": 12,
+        "early_stopping": "patience 2 on validation loss",
+        "train_rows": 7182,
+        "validation_rows": 804,
+        "best_valid_loss": 0.009865048305632977
+      },
+      "trained_at": "2026-12-08",
+      "evaluation": {
+        "service_gate": {
+          "verified_injection_fix_improved": true,
+          "verified_benchmark_fix_not_worse": true,
+          "verified_benchmark_harm_not_worse": false,
+          "verified_benchmark_keep_not_worse": false,
+          "passed": false
+        },
+        "raw_gate": {
+          "injection_fix_improved": true,
+          "injection_harm_not_worse": true,
+          "benchmark_fix_not_worse": false,
+          "benchmark_harm_not_worse": false,
+          "passed": false
+        },
+        "verified_engine_benchmark": {
+          "fix_rate": 0.161,
+          "keep_rate": 0.986,
+          "harmful_change_rate": 0.0057
+        },
+        "verified_injection_test": {
+          "fix_rate": 0.9112,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0039
+        }
+      }
+    },
+    "gap_editor:r2": {
+      "model_id": "gap_editor:r2",
+      "family": "gap_editor",
+      "version": "r2",
+      "origin": "retrained",
+      "status": "candidate_passed",
+      "previous": "gap_42_v29",
+      "path": "model_store/gap_editor/r2/weights.pt",
+      "weights_sha256": "1bf574e79dab8cfd9dc50b087d8988efc081dca7603ff1e749a093488f4c9b7f",
+      "parameters": 52624,
+      "architecture": "clre.gap_editor.GapNetwork",
+      "dataset": "model_store/datasets/inject_r2",
+      "training": {
+        "optimizer": "AdamW",
+        "lr": 0.002,
+        "batch_size": 64,
+        "max_epochs": 12,
+        "early_stopping": "patience 2 on validation loss",
+        "train_rows": 6026,
+        "validation_rows": 638,
+        "best_valid_loss": 0.0031692567659774794
+      },
+      "trained_at": "2026-12-08",
+      "evaluation": {
+        "service_gate": {
+          "verified_injection_fix_improved": true,
+          "verified_benchmark_fix_not_worse": true,
+          "verified_benchmark_harm_not_worse": true,
+          "verified_benchmark_keep_not_worse": true,
+          "passed": true
+        },
+        "raw_gate": {
+          "injection_fix_improved": true,
+          "injection_harm_not_worse": true,
+          "benchmark_fix_not_worse": false,
+          "benchmark_harm_not_worse": false,
+          "passed": false
+        },
+        "verified_engine_benchmark": {
+          "fix_rate": 0.1512,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        },
+        "verified_injection_test": {
+          "fix_rate": 0.922,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0017
+        }
+      }
+    },
+    "gap_editor:r3": {
+      "model_id": "gap_editor:r3",
+      "family": "gap_editor",
+      "version": "r3",
+      "origin": "retrained",
+      "status": "candidate_passed",
+      "previous": "gap_42_v29",
+      "path": "model_store/gap_editor/r3/weights.pt",
+      "weights_sha256": "e175ca9873406e895fb0b7c8eeef75a0b91faf72a3d80ef72ea63a2c21ba9acb",
+      "parameters": 52624,
+      "architecture": "clre.gap_editor.GapNetwork",
+      "dataset": "model_store/datasets/inject_r3",
+      "training": {
+        "optimizer": "AdamW",
+        "lr": 0.002,
+        "batch_size": 64,
+        "max_epochs": 12,
+        "early_stopping": "patience 2 on validation loss",
+        "train_rows": 6458,
+        "validation_rows": 559,
+        "best_valid_loss": 0.004132630077138957
+      },
+      "trained_at": "2026-12-08",
+      "evaluation": {
+        "service_gate": {
+          "verified_injection_fix_improved": true,
+          "verified_benchmark_fix_not_worse": true,
+          "verified_benchmark_harm_not_worse": true,
+          "verified_benchmark_keep_not_worse": true,
+          "passed": true
+        },
+        "raw_gate": {
+          "injection_fix_improved": true,
+          "injection_harm_not_worse": true,
+          "benchmark_fix_not_worse": false,
+          "benchmark_harm_not_worse": false,
+          "passed": false
+        },
+        "verified_engine_benchmark": {
+          "fix_rate": 0.1561,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        },
+        "verified_injection_test": {
+          "fix_rate": 0.9418,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        }
+      }
+    }
+  }
+}

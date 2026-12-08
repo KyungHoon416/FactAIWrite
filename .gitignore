@@ -73,3 +73,12 @@ htmlcov/
 
 # Firebase CLI cache
 .firebase/
+
+# Local model release state (hosted state lives in Firestore).
+/model_store/active_release.json
+/model_store/*.tmp
+# Derived from the private engine training data / private weights: local only.
+/model_store/datasets/
+/model_store/**/weights.pt
+# Local preview launcher config.
+/.claude/

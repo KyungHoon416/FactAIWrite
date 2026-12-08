@@ -4,6 +4,7 @@ export interface Accept {
   genre?: "resume" | "business" | "academic" | "general";
   allow_structure?: boolean;
   generation_mode?: "off" | "suggest";
+  neural_mode?: "off" | "standard" | null;
   required?: Array<string>;
   source_sha256: string;
   selected_ids: Array<string>;
@@ -33,7 +34,7 @@ export interface EditResponse {
   paragraph: number;
   preview_start: number | null;
   preview_end: number | null;
-  source: "rule" | "generator";
+  source: "rule" | "generator" | "neural";
   default_selected: boolean;
 }
 
@@ -70,6 +71,24 @@ export interface HealthResponse {
   feedback_collection: boolean;
   accounts: "off" | "firebase";
   beta_free: boolean;
+  neural_mode?: "off" | "standard" | "unavailable";
+}
+
+export interface ModelStatusResponse {
+  neural_mode_default: "off" | "standard" | "unavailable";
+  active_version: string | null;
+  release_id: string | null;
+  release_store: string | null;
+  models_loaded: boolean;
+  stats: Record<string, unknown>;
+}
+
+export interface ModelsResponse {
+  neural_mode_default: "off" | "standard" | "unavailable";
+  active: Record<string, string>;
+  in_service: Array<Record<string, unknown>>;
+  inventory: Record<string, unknown>;
+  models: Array<Record<string, unknown>>;
 }
 
 export interface Review {
@@ -77,6 +96,7 @@ export interface Review {
   genre?: "resume" | "business" | "academic" | "general";
   allow_structure?: boolean;
   generation_mode?: "off" | "suggest";
+  neural_mode?: "off" | "standard" | null;
   required?: Array<string>;
 }
 
@@ -101,4 +121,8 @@ export interface ReviewResponse {
   semantic_equivalence_verified: false;
   offset_unit: "unicode_codepoint";
   changed_units: number;
+  neural_mode?: "off" | "standard";
+  release_id?: string | null;
+  analysis_id?: string | null;
+  neural_execution?: Record<string, unknown> | null;
 }

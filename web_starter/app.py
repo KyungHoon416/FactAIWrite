@@ -30,6 +30,8 @@ class Review(BaseModel):
     genre: Literal["resume", "business", "academic", "general"] = "general"
     allow_structure: StrictBool = False
     generation_mode: Literal["off", "suggest"] = "off"
+    # None = server default (HWT_NEURAL_MODE, "off" unless configured).
+    neural_mode: Literal["off", "standard"] | None = None
     required: list[Annotated[StrictStr, Field(min_length=1, max_length=20000)]] = Field(default_factory=list, max_length=100)
 
     @field_validator("text")
@@ -80,7 +82,7 @@ class EditResponse(BaseModel):
     paragraph: int
     preview_start: int | None = Field(description="기본 미리보기 또는 적용 결과의 시작 위치; 미선택 생성 제안은 null")
     preview_end: int | None = Field(description="기본 미리보기 또는 적용 결과의 끝 위치; 미선택 생성 제안은 null")
-    source: Literal["rule", "generator"]
+    source: Literal["rule", "generator", "neural"]
     default_selected: bool
 
 
@@ -126,6 +128,10 @@ class ReviewResponse(BaseModel):
     semantic_equivalence_verified: Literal[False]
     offset_unit: Literal["unicode_codepoint"]
     changed_units: int
+    neural_mode: Literal["off", "standard"] = "off"
+    release_id: str | None = Field(default=None, description="이번 분석에 쓴 신경망 모델 세트 ID")
+    analysis_id: str | None = Field(default=None, description="요청 추적용 ID; 원문을 저장하지 않음")
+    neural_execution: dict[str, Any] | None = Field(default=None, description="모델별 실제 호출 기록")
 
 
 class AcceptResponse(BaseModel):
@@ -150,6 +156,77 @@ class HealthResponse(BaseModel):
     feedback_collection: StrictBool
     accounts: Literal["off", "firebase"]
     beta_free: StrictBool
+    neural_mode: Literal["off", "standard", "unavailable"] = "off"
+
+
+class ModelsResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    neural_mode_default: Literal["off", "standard", "unavailable"]
+    active: dict[str, str]
+    in_service: list[dict[str, Any]] = Field(description="요청 처리에 쓰이는 모델과 실행 조건")
+    inventory: dict[str, Any] = Field(description="보유 가중치 세트 수와 파라미터 합계 (중복 제외)")
+    models: list[dict[str, Any]]
+
+
+class ModelStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    neural_mode_default: Literal["off", "standard", "unavailable"]
+    active_version: str | None
+    release_id: str | None
+    release_store: str | None
+    models_loaded: bool
+    stats: dict[str, Any] = Field(description="프로세스 시작 이후 누적 호출 수 (원문 없음)")
+
+
+IN_SERVICE = (
+    ("editorial_rank_v50", "rule_candidate_scoring", "always"),
+    ("style_generator_v50", "sentence_generation_suggestions", "generation_mode=suggest"),
+    ("edit_router_v32", "routing", "neural_mode=standard"),
+    ("gap_editor", "correction_candidates", "neural_mode=standard"),
+    ("attention_editor_v23", "particle_candidates", "neural_mode=standard (router or particle-path signal)"),
+    ("semantic_pair_v24", "meaning_cross_check", "neural_mode=standard"),
+)
+
+
+def model_catalog():
+    mode = resolve_neural_mode()
+    if mode == "unavailable":
+        return {"neural_mode_default": mode, "active": {}, "in_service": [], "inventory": {}, "models": []}
+    from hwt_orchestrator import releases
+    from hwt_orchestrator.orchestrator import _available
+    reg = releases.registry()
+    active = releases.active_version()
+    rows = reg.get("models", {})
+    in_service = []
+    for model_id, role, when in IN_SERVICE:
+        key = active if model_id == "gap_editor" else model_id
+        in_service.append({"model_id": key, "role": role, "runs_when": when,
+                           "parameters": (rows.get(key) or {}).get("parameters")})
+    count, total = _available()
+    return {
+        "neural_mode_default": mode, "active": {"gap_editor": active}, "in_service": in_service,
+        "inventory": {"weight_sets": count, "parameters": total,
+                      "note": "중복 가중치를 제외한 보유 모델 합계입니다. 보유 = 사용이 아닙니다. 실제 사용은 분석 응답의 neural_execution을 보세요."},
+        "models": [{k: m.get(k) for k in ("model_id", "family", "origin", "status", "parameters", "duplicate_of")}
+                   for m in rows.values()],
+    }
+
+
+def model_status():
+    mode = resolve_neural_mode()
+    if mode == "unavailable":
+        return {"neural_mode_default": mode, "active_version": None, "release_id": None, "release_store": None,
+                "models_loaded": False, "stats": {}}
+    from hwt_orchestrator import releases
+    from hwt_orchestrator.orchestrator import load_models, model_config, stats
+    active = releases.active_version()
+    try:
+        release_id = model_config(active)["release_id"]
+    except ValueError:
+        release_id = None
+    return {"neural_mode_default": mode, "active_version": active, "release_id": release_id,
+            "release_store": releases.store_kind(), "models_loaded": load_models.cache_info().currsize > 0,
+            "stats": stats()}
 
 
 ERROR_DESCRIPTIONS = {
@@ -191,24 +268,54 @@ def rule_review(text, genre, allow_structure, required, use_router=False, use_ge
     return report
 
 
-def review(text, genre, allow_structure, required, use_router=False, use_generator=False, generation_mode="off"):
+def resolve_neural_mode(requested=None):
+    """Requested mode, else the server default. 'unavailable' if the stage is not installed."""
+    try:
+        from hwt_orchestrator.orchestrator import neural_mode_default
+    except ImportError:
+        return "unavailable"
+    return requested or neural_mode_default()
+
+
+def review(text, genre, allow_structure, required, use_router=False, use_generator=False, generation_mode="off",
+           neural_mode=None):
     from web_starter.generation import augment
     report = rule_review(text, genre, allow_structure, required, False, False)
-    return augment(report, generation_mode, SERVICE_VERSION)
+    report = augment(report, generation_mode, SERVICE_VERSION)
+    mode = resolve_neural_mode(neural_mode)
+    if mode == "unavailable":
+        if neural_mode == "standard":
+            raise HTTPException(503, "신경망 교정 단계를 사용할 수 없습니다.")
+        report["neural_mode"] = "off"
+        return report
+    from hwt_orchestrator.orchestrator import run
+    return run(report, mode, SERVICE_VERSION)
 
 
 def accept(text, selected_ids, source_sha256, genre, allow_structure, required,
-           use_router=False, use_generator=False, generation_mode="off"):
+           use_router=False, use_generator=False, generation_mode="off", neural_mode=None):
     from clre.document_editor import source_hash
     from web_starter.generation import GenerationUnavailable, accept_selected
     if source_hash(text) != source_sha256 or len(set(selected_ids)) != len(selected_ids):
         raise ValueError("stale source or duplicate IDs")
-    if generation_mode == "suggest":
-        report = review(text, genre, allow_structure, required, False, False, generation_mode)
+    mode = resolve_neural_mode(neural_mode)
+    if generation_mode == "suggest" or mode == "standard":
+        # Re-run the same review: IDs are bound to the source hash, options and the
+        # model release, so an edited or stale selection cannot match.
+        report = review(text, genre, allow_structure, required, False, False, generation_mode, neural_mode)
         try:
-            return accept_selected(report, selected_ids)
+            result = accept_selected(report, selected_ids)
         except GenerationUnavailable:
             raise HTTPException(503, "생성 제안을 다시 확인할 수 없습니다. 원문을 유지하고 다시 분석해 주세요.") from None
+        result["generation_mode"] = generation_mode
+        result["neural_mode"] = report.get("neural_mode", "off")
+        result["release_id"] = report.get("release_id")
+        if result["status"] == "user_selected" and report.get("neural_mode") == "standard":
+            from hwt_orchestrator.orchestrator import reverify_selection
+            if not reverify_selection(report, selected_ids):
+                result.update(status="rolled_back", output=text, edits=[], applied=False)
+                result["checks"]["neural_reverify"] = False
+        return result
     from clre.unified_editorial import accept as engine_accept, review as engine_review
     if not allow_structure and selected_ids:
         report = engine_review(text, genre, allow_structure, required, use_router, use_generator)
@@ -290,7 +397,18 @@ def create_app(limits=None, deployment=None, account_router=None):
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
                 "mode": deployment.mode, "document_storage": deployment.accounts,
                 "feedback_collection": deployment.accounts,
-                "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free}
+                "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free,
+                "neural_mode": resolve_neural_mode()}
+
+    @application.get("/api/models", summary="모델 목록과 서비스 사용 여부",
+                     responses={200: {"model": ModelsResponse}, 403: POST_ERRORS[403], 500: POST_ERRORS[500]})
+    def models():
+        return model_catalog()
+
+    @application.get("/api/models/status", summary="활성 모델 버전과 프로세스 누적 호출 수",
+                     responses={200: {"model": ModelStatusResponse}, 403: POST_ERRORS[403], 500: POST_ERRORS[500]})
+    def models_status():
+        return model_status()
 
     @application.post("/api/review", summary="실제 엔진 편집 제안 검토",
                       responses={200: {"model": ReviewResponse}, **POST_ERRORS})
@@ -298,7 +416,8 @@ def create_app(limits=None, deployment=None, account_router=None):
         # Signed-in members are metered against their plan; anonymous use is unchanged.
         reservation = await quota.begin(request, req.text, req.generation_mode) if quota else None
         try:
-            result = await runner.run(review, req.text, req.genre, req.allow_structure, req.required, False, False, req.generation_mode)
+            result = await runner.run(review, req.text, req.genre, req.allow_structure, req.required, False, False,
+                                      req.generation_mode, req.neural_mode)
         except BaseException:
             if reservation:
                 await reservation.finish(False, "engine_error")
@@ -312,7 +431,7 @@ def create_app(limits=None, deployment=None, account_router=None):
                       responses={200: {"model": AcceptResponse}, **POST_ERRORS})
     async def do_accept(req: Accept):
         return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
-                                req.allow_structure, req.required, False, False, req.generation_mode)
+                                req.allow_structure, req.required, False, False, req.generation_mode, req.neural_mode)
 
     quota = None
     if deployment.accounts:
@@ -321,12 +440,18 @@ def create_app(limits=None, deployment=None, account_router=None):
 
         async def engine_accept(req):
             return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
-                                    req.allow_structure, req.required, False, False, req.generation_mode)
+                                    req.allow_structure, req.required, False, False, req.generation_mode,
+                                    req.neural_mode)
 
         account_router = account_router or build_router(engine_accept=engine_accept, accept_model=Accept,
                                                         enforce_quota=not deployment.beta_free)
         quota = getattr(account_router, "hwt_quota", None)
         application.include_router(account_router)
+        account_backend = getattr(account_router, "hwt_backend", None)
+        if account_backend is not None and resolve_neural_mode() != "unavailable":
+            # Cloud Run's filesystem is read-only: the active model lives in Firestore.
+            from hwt_orchestrator import releases
+            releases.use_store(releases.FirestoreStore(lambda: account_backend()._db))
 
     application.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="ui")
     application.openapi()["x-hwt-local-limits"] = asdict(limits)
@@ -335,6 +460,8 @@ def create_app(limits=None, deployment=None, account_router=None):
         "feedback_collection": deployment.accounts, "storage_requires_member_consent": True,
         "use_router": False, "use_generator": False,
         "generation_mode": ["off", "suggest"], "generation_default_selected": False,
+        # The default comes from HWT_NEURAL_MODE at runtime; /api/health reports it.
+        "neural_mode": ["off", "standard"], "neural_edits_verified_by_rules": True,
         "allow_structure_false_filters_all_structure_edits": True,
         "timeout_does_not_terminate_running_python_thread": True,
     }
