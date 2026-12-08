@@ -1,0 +1,139 @@
+{
+  "model_id": "gap_editor",
+  "version": "r5",
+  "class": "clre.gap_editor.GapNetwork",
+  "warm_start": "hwt_engine_v50/models/gap_42_v29",
+  "warm_start_sha256": "75eb0598cc8f16c2e2f9047b90439eb113b3e0641953e0059566d89cc5d38882",
+  "parameters": 53125,
+  "base_parameters": 50468,
+  "vocab": {
+    "base": 144,
+    "new": 201
+  },
+  "actions": {
+    "base": [
+      "COPY",
+      "EMIT:",
+      "EMIT:게",
+      "EMIT:다시",
+      "EMIT:돼",
+      "EMIT:됐",
+      "EMIT:뒤",
+      "EMIT:를",
+      "EMIT:며칠",
+      "EMIT:을"
+    ],
+    "added": [
+      "EMIT:가",
+      "EMIT:겠",
+      "EMIT:과",
+      "EMIT:는",
+      "EMIT:는 ",
+      "EMIT:니",
+      "EMIT:다",
+      "EMIT:렸",
+      "EMIT:를 ",
+      "EMIT:습",
+      "EMIT:않",
+      "EMIT:았",
+      "EMIT:은",
+      "EMIT:은 ",
+      "EMIT:을 ",
+      "EMIT:이",
+      "EMIT:했"
+    ]
+  },
+  "insertions": {
+    "base": [
+      "",
+      " "
+    ],
+    "added": []
+  },
+  "dataset": "model_store/datasets/inject_r5",
+  "train_rows": 8360,
+  "legacy_rows": 755,
+  "validation_rows": 793,
+  "optimizer": "AdamW",
+  "lr": 0.002,
+  "batch_size": 64,
+  "max_epochs": 12,
+  "early_stopping": "patience 2 on validation loss",
+  "initial_valid_loss": 1.4950681191224318,
+  "best_valid_loss": 0.003316407593396994,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.25559225300183663,
+      "valid_loss": 0.08581069799569938,
+      "seconds": 2.2
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.0456186289827411,
+      "valid_loss": 0.023439679509745195,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.01744776925860116,
+      "valid_loss": 0.014163603683790335,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.007968936561463543,
+      "valid_loss": 0.0074066776030052165,
+      "seconds": 2.2
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.004022617204687916,
+      "valid_loss": 0.005620820295567123,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.0026768273127695114,
+      "valid_loss": 0.005227740791339714,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.0019853246331107445,
+      "valid_loss": 0.004546351475605311,
+      "seconds": 2.6
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.0015185173242711104,
+      "valid_loss": 0.004279172039017654,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.001220570513844275,
+      "valid_loss": 0.004029834786286721,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.0009875779510296594,
+      "valid_loss": 0.0035576723793593165,
+      "seconds": 2.0
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.0007733534907366937,
+      "valid_loss": 0.0036325299633272854,
+      "seconds": 2.1
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.0006446052575483918,
+      "valid_loss": 0.003316407593396994,
+      "seconds": 2.1
+    }
+  ],
+  "weights_sha256": "778d9fa07689d600fe892d3b29d7b15271b7df33a3fccd1f394ea46265a6941f"
+}

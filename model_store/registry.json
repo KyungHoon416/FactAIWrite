@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-08T19:55:42+0900",
+  "updated_at": "2026-12-08T20:25:22+0900",
   "active": {
     "gap_editor": "gap_42_v29"
   },
@@ -404,7 +404,7 @@
       "family": "gap_editor",
       "version": "r1",
       "origin": "retrained",
-      "status": "candidate_rejected",
+      "status": "candidate_passed",
       "previous": "gap_42_v29",
       "path": "model_store/gap_editor/r1/weights.pt",
       "weights_sha256": "33352e74a770258dc0b40ca8c4bc6129833eee6c314ccfd28fcdcb6e4435131f",
@@ -423,6 +423,21 @@
       },
       "trained_at": "2026-12-08",
       "evaluation": {
+        "span_service_gate": {
+          "fix_improved": true,
+          "benchmark_fix_not_worse": true,
+          "benchmark_unsupported_not_worse": true,
+          "benchmark_keep_not_worse": true,
+          "injection_unsupported_not_worse": true,
+          "raw_overediting_bounded": true,
+          "passed": true
+        },
+        "span_verified_injection_test": {
+          "fix_rate": 0.8713,
+          "keep_rate": 1.0,
+          "partial_fix_rate": 0.0077,
+          "unsupported_change_rate": 0.0013
+        },
         "service_gate": {
           "verified_injection_fix_improved": true,
           "verified_benchmark_fix_not_worse": true,
@@ -473,6 +488,21 @@
       },
       "trained_at": "2026-12-08",
       "evaluation": {
+        "span_service_gate": {
+          "fix_improved": true,
+          "benchmark_fix_not_worse": true,
+          "benchmark_unsupported_not_worse": true,
+          "benchmark_keep_not_worse": true,
+          "injection_unsupported_not_worse": true,
+          "raw_overediting_bounded": true,
+          "passed": true
+        },
+        "span_verified_injection_test": {
+          "fix_rate": 0.8811,
+          "keep_rate": 1.0,
+          "partial_fix_rate": 0.0034,
+          "unsupported_change_rate": 0.0017
+        },
         "service_gate": {
           "verified_injection_fix_improved": true,
           "verified_benchmark_fix_not_worse": true,
@@ -523,6 +553,21 @@
       },
       "trained_at": "2026-12-08",
       "evaluation": {
+        "span_service_gate": {
+          "fix_improved": true,
+          "benchmark_fix_not_worse": true,
+          "benchmark_unsupported_not_worse": true,
+          "benchmark_keep_not_worse": true,
+          "injection_unsupported_not_worse": true,
+          "raw_overediting_bounded": true,
+          "passed": true
+        },
+        "span_verified_injection_test": {
+          "fix_rate": 0.9048,
+          "keep_rate": 1.0,
+          "partial_fix_rate": 0.0059,
+          "unsupported_change_rate": 0.0
+        },
         "service_gate": {
           "verified_injection_fix_improved": true,
           "verified_benchmark_fix_not_worse": true,
@@ -544,6 +589,136 @@
         },
         "verified_injection_test": {
           "fix_rate": 0.9048,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        }
+      }
+    },
+    "gap_editor:r4": {
+      "model_id": "gap_editor:r4",
+      "family": "gap_editor",
+      "version": "r4",
+      "origin": "retrained",
+      "status": "candidate_rejected",
+      "previous": "gap_42_v29",
+      "path": "model_store/gap_editor/r4/weights.pt",
+      "weights_sha256": "4b9eecd243ff8854b657ed616091fcb82fa8eda1bceecc2d834878adc04868db",
+      "parameters": 53223,
+      "architecture": "clre.gap_editor.GapNetwork",
+      "dataset": "model_store/datasets/inject_r4",
+      "training": {
+        "optimizer": "AdamW",
+        "lr": 0.002,
+        "batch_size": 64,
+        "max_epochs": 12,
+        "early_stopping": "patience 2 on validation loss",
+        "train_rows": 9537,
+        "validation_rows": 928,
+        "best_valid_loss": 0.02075424532716473
+      },
+      "trained_at": "2026-12-08",
+      "evaluation": {
+        "span_service_gate": {
+          "fix_improved": true,
+          "benchmark_fix_not_worse": true,
+          "benchmark_unsupported_not_worse": true,
+          "benchmark_keep_not_worse": true,
+          "injection_unsupported_not_worse": true,
+          "raw_overediting_bounded": false,
+          "passed": false
+        },
+        "span_verified_injection_test": {
+          "fix_rate": 0.9195,
+          "keep_rate": 1.0,
+          "partial_fix_rate": 0.008,
+          "unsupported_change_rate": 0.0
+        },
+        "service_gate": {
+          "verified_injection_fix_improved": true,
+          "verified_benchmark_fix_not_worse": false,
+          "verified_benchmark_harm_not_worse": true,
+          "verified_benchmark_keep_not_worse": true,
+          "passed": false
+        },
+        "raw_gate": {
+          "injection_fix_improved": true,
+          "injection_harm_not_worse": true,
+          "benchmark_fix_not_worse": false,
+          "benchmark_harm_not_worse": false,
+          "passed": false
+        },
+        "verified_engine_benchmark": {
+          "fix_rate": 0.078,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        },
+        "verified_injection_test": {
+          "fix_rate": 0.9154,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        }
+      }
+    },
+    "gap_editor:r5": {
+      "model_id": "gap_editor:r5",
+      "family": "gap_editor",
+      "version": "r5",
+      "origin": "retrained",
+      "status": "candidate_passed",
+      "previous": "gap_42_v29",
+      "path": "model_store/gap_editor/r5/weights.pt",
+      "weights_sha256": "778d9fa07689d600fe892d3b29d7b15271b7df33a3fccd1f394ea46265a6941f",
+      "parameters": 53125,
+      "architecture": "clre.gap_editor.GapNetwork",
+      "dataset": "model_store/datasets/inject_r5",
+      "training": {
+        "optimizer": "AdamW",
+        "lr": 0.002,
+        "batch_size": 64,
+        "max_epochs": 12,
+        "early_stopping": "patience 2 on validation loss",
+        "train_rows": 8360,
+        "validation_rows": 793,
+        "best_valid_loss": 0.003316407593396994
+      },
+      "trained_at": "2026-12-08",
+      "evaluation": {
+        "span_service_gate": {
+          "fix_improved": true,
+          "benchmark_fix_not_worse": true,
+          "benchmark_unsupported_not_worse": true,
+          "benchmark_keep_not_worse": true,
+          "injection_unsupported_not_worse": true,
+          "raw_overediting_bounded": true,
+          "passed": true
+        },
+        "span_verified_injection_test": {
+          "fix_rate": 0.9407,
+          "keep_rate": 1.0,
+          "partial_fix_rate": 0.0013,
+          "unsupported_change_rate": 0.0
+        },
+        "service_gate": {
+          "verified_injection_fix_improved": true,
+          "verified_benchmark_fix_not_worse": true,
+          "verified_benchmark_harm_not_worse": true,
+          "verified_benchmark_keep_not_worse": true,
+          "passed": true
+        },
+        "raw_gate": {
+          "injection_fix_improved": true,
+          "injection_harm_not_worse": true,
+          "benchmark_fix_not_worse": false,
+          "benchmark_harm_not_worse": false,
+          "passed": false
+        },
+        "verified_engine_benchmark": {
+          "fix_rate": 0.161,
+          "keep_rate": 1.0,
+          "harmful_change_rate": 0.0
+        },
+        "verified_injection_test": {
+          "fix_rate": 0.9407,
           "keep_rate": 1.0,
           "harmful_change_rate": 0.0
         }
