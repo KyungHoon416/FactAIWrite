@@ -144,6 +144,24 @@
       "fieldPath": "retentionUntil",
       "ttl": true,
       "indexes": []
+    },
+    {
+      "collectionGroup": "trafficEvents",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "trafficSessions",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "trafficDaily",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
     }
   ]
 }

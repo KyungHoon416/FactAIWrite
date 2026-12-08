@@ -72,6 +72,8 @@ export interface HealthResponse {
   accounts: "off" | "firebase";
   beta_free: boolean;
   neural_mode?: "off" | "standard" | "unavailable";
+  traffic_collection?: boolean;
+  traffic_version?: 1;
 }
 
 export interface ModelStatusResponse {

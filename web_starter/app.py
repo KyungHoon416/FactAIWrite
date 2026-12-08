@@ -157,6 +157,9 @@ class HealthResponse(BaseModel):
     accounts: Literal["off", "firebase"]
     beta_free: StrictBool
     neural_mode: Literal["off", "standard", "unavailable"] = "off"
+    # Opt-in activity counts; the user site sends events only when true.
+    traffic_collection: StrictBool = False
+    traffic_version: Literal[1] = 1
 
 
 class ModelsResponse(BaseModel):
@@ -398,7 +401,8 @@ def create_app(limits=None, deployment=None, account_router=None):
                 "mode": deployment.mode, "document_storage": deployment.accounts,
                 "feedback_collection": deployment.accounts,
                 "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free,
-                "neural_mode": resolve_neural_mode()}
+                "neural_mode": resolve_neural_mode(),
+                "traffic_collection": deployment.traffic and deployment.accounts, "traffic_version": 1}
 
     @application.get("/api/models", summary="모델 목록과 서비스 사용 여부",
                      responses={200: {"model": ModelsResponse}, 403: POST_ERRORS[403], 500: POST_ERRORS[500]})
@@ -444,7 +448,8 @@ def create_app(limits=None, deployment=None, account_router=None):
                                     req.neural_mode)
 
         account_router = account_router or build_router(engine_accept=engine_accept, accept_model=Accept,
-                                                        enforce_quota=not deployment.beta_free)
+                                                        enforce_quota=not deployment.beta_free,
+                                                        traffic=deployment.traffic)
         quota = getattr(account_router, "hwt_quota", None)
         application.include_router(account_router)
         account_backend = getattr(account_router, "hwt_backend", None)

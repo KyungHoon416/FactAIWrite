@@ -154,3 +154,21 @@ standard 모드로 실제 UI에서 분석하면 `editor-api.js`의 응답 검증
 
 - `refundedAmount`: 정수, 원 단위. 부분 환불이면 환불된 금액
 - `refundedAt`: timestamp
+
+## 11. 이용 통계(방문·클릭) 백엔드 (2026-12-08)
+
+`docs/TRAFFIC_API_HANDOFF.md`(프론트엔드 요청서) v1을 구현했다. **기본값은 꺼짐이다.** 개인정보 고지(`docs/TRAFFIC_PRIVACY_NOTICE.md` 초안)를 게시한 뒤에 `HWT_TRAFFIC=on`을 설정한다.
+
+| 항목 | 내용 |
+|---|---|
+| 켜기 | `HWT_TRAFFIC=on` (회원 기능 `HWT_ACCOUNTS=firebase` 필요). `/api/health`가 `traffic_collection: true`, `traffic_version: 1`을 보낸다 |
+| 수집 | `POST /api/traffic/events` → 204. 꺼져 있으면 404, 형식 오류 422, 잘못된 토큰 401(비회원으로 세지 않음), 관리자 토큰은 204만 돌려주고 집계하지 않음 |
+| 검증 | 요청서의 허용값(page, source, action 그룹)만 받는다. UUID v4 형식을 검사하고 알 수 없는 필드는 거부한다. action은 click과 milestone에서만 허용한다 |
+| 중복 | `trafficEvents/{event_id}`, `trafficSessions/{session_id}`를 만들기만 하는(create) 방식으로 기록해, 같은 이벤트·세션은 한 번만 센다. 도착 순서와 무관하다 |
+| 집계 | `trafficDaily/{KST 날짜}`: sources(session_start), pages(page_view), clicks(page×action), milestones. 회원/비회원으로 나눠 센다 |
+| 보관 | 이벤트·세션 ID 7일, 일별 합계 400일(13개월+). Firestore TTL 필드 `expireAt` (`firestore.indexes.json`) |
+| 보고 | `GET /api/admin/traffic?days=1~90` → `{version:1, days, from, to, sources, pages, clicks}`, `Cache-Control: no-store`. 비로그인 401, 비관리자 403. 데이터가 없으면 빈 배열 |
+
+- 저장하지 않는 것: 회원 아이디, IP, 원문 URL, 버튼 라벨, 문서 내용
+- milestone(reviewed/confirmed)은 저장만 하고, 아직 보고 응답에는 넣지 않았다. 요청서의 응답 형식이 세 배열로 정해져 있기 때문이다.
+- 내부 테스트 계정을 집계에서 빼는 기능은 없다. 관리자 계정만 뺀다.

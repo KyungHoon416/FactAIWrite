@@ -236,7 +236,8 @@ def _profile(claims, data, created=False):
     }
 
 
-def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_model=None, enforce_quota=True):
+def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_model=None, enforce_quota=True,
+                 traffic=False):
     router = APIRouter()
     lock = threading.Lock()
     holder = {"backend": None, "plans": None, "plans_at": 0.0}
@@ -376,8 +377,9 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     ctx = SimpleNamespace(backend=backend, claims=claims, admin=admin, enforce_quota=enforce_quota,
                           engine_accept=engine_accept, accept_model=accept_model)
     member_routes.add_routes(router, ctx)
-    from web_starter import model_admin
+    from web_starter import model_admin, traffic as traffic_routes
     model_admin.add_routes(router, ctx)
+    traffic_routes.add_routes(router, ctx, enabled=traffic)
     router.hwt_quota = member_routes.ReviewQuota(ctx)
     router.hwt_backend = backend
     return router

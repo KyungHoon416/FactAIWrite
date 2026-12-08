@@ -815,6 +815,17 @@
             ],
             "title": "Neural Mode",
             "default": "off"
+          },
+          "traffic_collection": {
+            "type": "boolean",
+            "title": "Traffic Collection",
+            "default": false
+          },
+          "traffic_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Traffic Version",
+            "default": 1
           }
         },
         "type": "object",
