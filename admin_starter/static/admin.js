@@ -7,7 +7,8 @@
   const ID_DOMAIN = 'id.factaiwrite.web.app';
   const ID_PATTERN = /^[a-z][a-z0-9_]{3,19}$/;
   const $ = id => document.getElementById(id);
-  let auth = null, target = null;
+  let auth = null, target = null, session = 0, query = 0;
+  const ops = window.createOperations(api);
 
   const authMessages = {
     'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -20,7 +21,9 @@
   function status(text) { $('admin-status').textContent = text; }
   function show(view) {
     $('login-view').hidden = view !== 'login';
-    $('console-view').hidden = view !== 'console';
+    $('welcome').hidden = view === 'console';
+    $('operations').hidden = view !== 'console';
+    if (view === 'console') ops.start(); else ops.clear();
     const signedIn = view === 'console';
     $('admin-logout').hidden = !signedIn && !auth?.currentUser;
     $('admin-who').hidden = !auth?.currentUser;
@@ -52,9 +55,10 @@
 
   async function search(prefix) {
     $('search-error').textContent = '';
-    const body = $('accounts-body');
+    const body = $('accounts-body'), ticket = ++query, epoch = session;
     try {
       const data = await api('/api/admin/accounts?q=' + encodeURIComponent(prefix), {method: 'GET'});
+      if (ticket !== query || epoch !== session) return;
       body.replaceChildren();
       for (const account of data.accounts) {
         const row = document.createElement('tr');
@@ -73,6 +77,7 @@
       $('accounts-table').hidden = !data.accounts.length;
       $('accounts-empty').hidden = !!data.accounts.length;
     } catch (error) {
+      if (ticket !== query || epoch !== session) return;
       $('search-error').textContent = error.detail || '회원 정보를 불러오지 못했습니다.';
     }
   }
@@ -91,10 +96,14 @@
   }
 
   async function refreshAdmin(user) {
+    const epoch = ++session;
+    show('checking'); $('accounts-body').replaceChildren(); $('accounts-table').hidden = true; $('accounts-empty').hidden = true;
+    $('search-id').value = ''; $('search-error').textContent = ''; if ($('reset-dialog').open) closeReset();
     if (!user) { $('admin-who').textContent = ''; show('login'); status('관리자 아이디로 로그인하세요.'); return; }
     const local = (user.email || '').endsWith('@' + ID_DOMAIN) ? user.email.split('@')[0] : (user.email || '');
     $('admin-who').textContent = local + ' 로그인';
     const token = await user.getIdTokenResult(true);
+    if (session !== epoch || auth.currentUser !== user) return;
     if (token.claims.role !== 'admin') {
       show('login'); $('admin-logout').hidden = false;
       status('이 계정에는 관리자 권한이 없습니다. 다른 아이디로 로그인하세요.');
@@ -155,10 +164,12 @@
     const reason = $('reset-reason').value.trim();
     if (!reason) { $('reset-error').textContent = '사유를 입력해 주세요.'; $('reset-reason').focus(); return; }
     if (!target) return;
+    const epoch = session, account = target;
     $('reset-submit').disabled = true;
     try {
       const data = await api(`/api/admin/accounts/${encodeURIComponent(target.uid)}/password-reset`,
         {method: 'POST', body: JSON.stringify({reason})});
+      if (epoch !== session || target !== account || !$('reset-dialog').open) return;
       $('reset-password').textContent = data.temporary_password;
       $('reset-copy').textContent = '복사';
       $('reset-form').hidden = true; $('reset-result').hidden = false; $('reset-done').focus();

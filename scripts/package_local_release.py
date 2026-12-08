@@ -26,6 +26,7 @@ REQUIRED_FILES = (
     "web_starter/generation.py",
     "web_starter/static/index.html",
     "web_starter/static/import.js",
+    "web_starter/static/traffic.js",
     "web_starter/static/pdf/LICENSE",
     "web_starter/static/pdf/pdf.min.mjs",
     "web_starter/static/pdf/pdf.worker.min.mjs",
