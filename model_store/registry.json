@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-08T13:40:47+0900",
+  "updated_at": "2026-12-08T19:55:42+0900",
   "active": {
     "gap_editor": "gap_42_v29"
   },
@@ -427,7 +427,7 @@
           "verified_injection_fix_improved": true,
           "verified_benchmark_fix_not_worse": true,
           "verified_benchmark_harm_not_worse": false,
-          "verified_benchmark_keep_not_worse": false,
+          "verified_benchmark_keep_not_worse": true,
           "passed": false
         },
         "raw_gate": {
@@ -439,13 +439,13 @@
         },
         "verified_engine_benchmark": {
           "fix_rate": 0.161,
-          "keep_rate": 0.986,
-          "harmful_change_rate": 0.0057
+          "keep_rate": 0.993,
+          "harmful_change_rate": 0.0029
         },
         "verified_injection_test": {
-          "fix_rate": 0.9112,
+          "fix_rate": 0.8683,
           "keep_rate": 1.0,
-          "harmful_change_rate": 0.0039
+          "harmful_change_rate": 0.0026
         }
       }
     },
@@ -493,7 +493,7 @@
           "harmful_change_rate": 0.0
         },
         "verified_injection_test": {
-          "fix_rate": 0.922,
+          "fix_rate": 0.8811,
           "keep_rate": 1.0,
           "harmful_change_rate": 0.0017
         }
@@ -543,7 +543,7 @@
           "harmful_change_rate": 0.0
         },
         "verified_injection_test": {
-          "fix_rate": 0.9418,
+          "fix_rate": 0.9048,
           "keep_rate": 1.0,
           "harmful_change_rate": 0.0
         }

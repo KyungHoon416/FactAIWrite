@@ -35,6 +35,22 @@ class Verifier(unittest.TestCase):
         ("몇일 동안 작업했습니다.", "며칠일 동안 작업했습니다.", False),
         ("“할수 있다”라는 원문을 인용했습니다.", "“할 수 있다”라는 원문을 인용했습니다.", False),
         ("매출이 30% 늘었습니다.", "매출이 31% 늘었습니다.", False),
+        # Real-document regression (2026-12-08): adjective forms are not particles.
+        ("더 나은 서비스를 만드는 개발자입니다.", "더 나는 서비스를 만드는 개발자입니다.", False),
+        ("더나은 서비스를 만듭니다.", "더나는 서비스를 만듭니다.", False),
+        ("직접 지은 집입니다.", "직접 지는 집입니다.", False),
+        ("앞으로 더 나을 것입니다.", "앞으로 더 나를 것입니다.", False),
+        ("회사은 성장했습니다.", "회사는 성장했습니다.", True),
+        # Real-document regression 2: particle-like syllables inside nouns and endings.
+        ("완성도 높은 결과물을 추구합니다.", "완성도 높은 결과 물을 추구합니다.", False),
+        ("성과급을 받았습니다.", "성과 급을 받았습니다.", False),
+        ("놀이터에서 만났습니다.", "놀이 터에서 만났습니다.", False),
+        ("공부하는데 시간이 걸렸습니다.", "공부하는 데 시간이 걸렸습니다.", False),
+        ("먹을수록 좋습니다.", "먹을 수록 좋습니다.", False),
+        ("그만큼 중요합니다.", "그 만큼 중요합니다.", False),
+        ("그리고 이 문제를 해결했습니다.", "그리고이 문제를 해결했습니다.", False),
+        ("자료를확인했습니다.", "자료를 확인했습니다.", True),
+        ("먹을수 있습니다.", "먹을 수 있습니다.", True),
         ("문제가 없습니다.", "문제가 있습니다.", False),
     ]
 
@@ -101,19 +117,35 @@ class StandardMode(unittest.TestCase):
         service.ReviewResponse.model_validate(report)
         return report
 
-    def test_verified_neural_edits_reach_preview_with_valid_offsets(self):
+    def test_neural_edits_are_offered_unselected_by_default(self):
         report = self.review()
         neural = [e for e in report["edits"] if e["source"] == "neural"]
         self.assertTrue(neural)
-        self.assertIn("보고서를", report["preview"])
+        # Preview = rule defaults only; neural corrections wait for an explicit choice.
+        self.assertNotIn("보고서를", report["preview"])
+        self.assertTrue(report["preview"].startswith("보고서을 작성할때"))
         for e in report["edits"]:
             self.assertEqual(TEXT[e["start"]:e["end"]], e["original"])
             if e["default_selected"] and e["preview_start"] is not None:
                 self.assertEqual(report["preview"][e["preview_start"]:e["preview_end"]], e["replacement"])
         for e in neural:
+            self.assertFalse(e["default_selected"])
+            self.assertIsNone(e["preview_start"]); self.assertIsNone(e["preview_end"])
             self.assertRegex(e["id"], r"^[0-9a-f]{24}$")
             self.assertIn(e["edit_type"], ("spacing", "spelling", "particle"))
             self.assertTrue(e["requires_human_review"])
+
+    def test_default_selected_switch_puts_neural_edits_in_preview(self):
+        os.environ["HWT_NEURAL_DEFAULT_SELECTED"] = "1"
+        try:
+            report = self.review()
+        finally:
+            os.environ.pop("HWT_NEURAL_DEFAULT_SELECTED", None)
+        neural = [e for e in report["edits"] if e["source"] == "neural"]
+        self.assertTrue(neural and all(e["default_selected"] for e in neural))
+        self.assertIn("보고서를", report["preview"])
+        for e in neural:
+            self.assertEqual(report["preview"][e["preview_start"]:e["preview_end"]], e["replacement"])
 
     def test_execution_record_is_honest(self):
         ex = self.review()["neural_execution"]

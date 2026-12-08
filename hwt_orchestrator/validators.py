@@ -15,11 +15,19 @@ from difflib import SequenceMatcher
 PARTICLE_PAIRS = {"을": "를", "를": "을", "은": "는", "는": "은", "과": "와", "와": "과", "이": "가", "가": "이"}
 NEEDS_BATCHIM = set("을은과이")
 PARTICLE_END = "을를이가은는에과와로도"
-BOUND_NOUNS = ("수", "것", "때", "만큼", "뿐", "줄", "데")
+# Bound nouns that follow an adnominal (-ㄴ/-ㄹ) form. "데" is excluded: "하는데" is
+# usually the connective ending, not "하는 데".
+BOUND_NOUNS = ("수", "것", "때", "만큼", "뿐", "줄")
+ADNOMINAL_FINALS = (4, 8)  # jong index of ㄴ, ㄹ (할, 한, 하는, 좋은 ...)
+# Particles whose syllable rarely occurs inside a noun. 이/가/과/와 are excluded:
+# 결과물, 성과급, 놀이터, 자가진단 would be split (found on a real document).
+SPLIT_AFTER = set("을를은는")
 SPELLING = {("되요", "돼요"), ("되서", "돼서"), ("되야", "돼야"), ("됬", "됐"), ("할께요", "할게요"),
             ("몇일", "며칠"), ("몇 일", "며칠"), ("안았", "않았"), ("안습", "않습"), ("안고", "않고")}
 BOUNDARY = " ,.!?)"
-CONTINUATION = set("게서는도의만나까부랑요야며고든다")
+# Syllables that continue an ending after 은/는/을/를/에 (하는데, 할지, 하는걸, 에게 ...).
+CONTINUATION = set("게서는도의만나까부랑요야며고든다데지걸")
+CONTINUATION_PREFIXES = ("수록",)  # 먹을수록 is one word
 
 
 def jong(ch: str) -> int:
@@ -39,8 +47,15 @@ def particle_ok(stem: str, particle: str) -> bool:
 # Directions that are safe without a lexicon. Disallowed directions collide with
 # very common words: 가->이 (전문가, 평가), 과->와 (효과, 소아과), 는->은 (있는, 없는).
 SAFE_SWAPS = {("을", "를"), ("를", "을"), ("은", "는"), ("이", "가"), ("와", "과")}
-MIN_STEM = {("을", "를"): 2, ("이", "가"): 2}          # 마을, 가을, 사이, 나이 ...
+# A vowel-final syllable + 은/을 is very often a verb/adjective form, not a
+# particle: 더 나은(낫다), 지은(짓다), 이은(잇다), 나을 수 ... One-syllable stems
+# are therefore never "corrected" (found on a real document: 더 나은 -> 나는).
+MIN_STEM = {("을", "를"): 2, ("이", "가"): 2, ("은", "는"): 2}  # 마을, 가을, 사이, 나이, 나은 ...
 NOUN_ENDINGS = ("마을", "가을", "노을", "고을", "가까이")
+# ㅅ/ㄷ/ㅂ-irregular adnominal forms that end like a particle (also inside longer
+# tokens written without a space, e.g. 더나은).
+ADNOMINAL_ENDINGS = tuple(stem + end for stem in ("나", "지", "이", "부", "그", "저", "자", "무", "누", "구")
+                          for end in ("은", "을"))
 
 
 def _token(src: str, i: int) -> str:
@@ -58,7 +73,7 @@ def _particle_change(src: str, cand: str, i: int, j: int, k: int, l: int) -> boo
     if i == 0 or j < len(src) and src[j] not in BOUNDARY:
         return False
     token = _token(src, i)
-    if len(token) - 1 < MIN_STEM.get((src[i], cand[k]), 1) or token.endswith(NOUN_ENDINGS):
+    if len(token) - 1 < MIN_STEM.get((src[i], cand[k]), 1) or token.endswith(NOUN_ENDINGS + ADNOMINAL_ENDINGS):
         return False
     stem = src[i - 1]
     return not particle_ok(stem, src[i]) and particle_ok(stem, cand[k])
@@ -81,16 +96,19 @@ def _space_insert(src: str, i: int) -> bool:
     """A space inserted at src[i] is licensed after a particle or before a bound noun."""
     if i <= 0 or i >= len(src) or src[i - 1] == " " or src[i] == " ":
         return False
-    # After a particle: agreeing allomorph (을/를/은/는/이/가/과/와) or 에, and the next
-    # syllable must not continue a longer particle/ending (에게, 에서, 과는, 이나 ...).
-    if src[i] in CONTINUATION:
+    # After a particle: agreeing 을/를/은/는, or 에; the next syllable must not
+    # continue a longer particle/ending (에게, 에서, 은데, 는다 ...).
+    if src[i] in CONTINUATION or src.startswith(CONTINUATION_PREFIXES, i):
         after_particle = False
-    elif src[i - 1] in PARTICLE_PAIRS:
+    elif src[i - 1] in SPLIT_AFTER:
         after_particle = i >= 2 and particle_ok(src[i - 2], src[i - 1])
     else:
         after_particle = src[i - 1] == "에"
-    before_bound = any(src.startswith(n, i) and (i + len(n) == len(src) or src[i + len(n)] in " 이을를은는도가에의과와이" + BOUNDARY)
-                       for n in BOUND_NOUNS)
+    # Before a bound noun only right after an adnominal form (할수 -> 할 수), never
+    # after a determiner or noun (그만큼, 이것, 그때, 나뿐 stay joined).
+    before_bound = jong(src[i - 1]) in ADNOMINAL_FINALS and any(
+        src.startswith(n, i) and (i + len(n) == len(src) or src[i + len(n)] in " 이을를은는도가에의과와" + BOUNDARY)
+        for n in BOUND_NOUNS)
     return after_particle or before_bound
 
 
@@ -98,8 +116,12 @@ def _space_delete(src: str, i: int) -> bool:
     """Deleting the space at src[i] is licensed only to re-attach a detached particle."""
     if src[i] != " " or i == 0 or i + 1 >= len(src):
         return False
-    m = re.match(r"(을|를|은|는|이|가|과|와|도|에서|에게|에|으로|로)(?=[ ,.!?]|$)", src[i + 1:])
-    return bool(m) and "가" <= src[i - 1] <= "힣"
+    # "이" is left out: "그리고 이 문제" (determiner) must keep its space.
+    m = re.match(r"(을|를|은|는|가|과|와|도|에서|에게|에|으로|로)(?=[ ,.!?]|$)", src[i + 1:])
+    if not m or not "가" <= src[i - 1] <= "힣":
+        return False
+    particle = m.group(1)
+    return particle not in PARTICLE_PAIRS or particle_ok(src[i - 1], particle)
 
 
 QUOTED = re.compile(r"“[^”]*”|\"[^\"]*\"|‘[^’]*’|'[^']*'|「[^」]*」|『[^』]*』")
