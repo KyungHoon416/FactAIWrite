@@ -66,6 +66,11 @@ usageReservations/{uid}_{idempotencyKey}  서버 전용 (TTL)
 billingEvents/{provider}_{eventId}        서버 전용
 consentEvents/{autoId}                    서버 전용, 추가만
 adminAuditLogs/{autoId}                   서버 전용, 추가만
+policyDocuments/{autoId}                  서버 전용 (관리자 정책 문서)
+serviceConfig/modelRelease                서버 전용 (활성 모델 버전·이력)
+trafficEvents/{eventId}                   서버 전용, TTL 7일 (중복 방지)
+trafficSessions/{sessionId}               서버 전용, TTL 7일 (세션 1회 집계)
+trafficDaily/{yyyy-mm-dd KST}             서버 전용, TTL 400일 (익명 일별 합계)
 ```
 
 원칙: **클라이언트 SDK는 읽기 위주, 쓰기는 Cloud Run(Admin SDK)을 거친다.** 개수 제한, 버전 충돌, 엔진 버전 기록, 쿼터 차감을 서버 한곳에서 검증하기 위해서다. 예외는 `users/{uid}.displayName` 하나다.

@@ -20,6 +20,9 @@ class Deployment:
     accounts: bool = False
     # Beta: member reviews are recorded but not capped (HWT_BETA_FREE=1).
     beta_free: bool = False
+    # Opt-in activity counts (HWT_TRAFFIC=on). Turn on only after the privacy
+    # notice is published; requires member accounts (Firestore).
+    traffic: bool = False
 
     @property
     def mode(self):
@@ -35,9 +38,15 @@ def load_deployment(environ=None):
     if beta not in ("0", "1"):
         raise ValueError("HWT_BETA_FREE must be '0' or '1'")
     beta_free = beta == "1"
+    traffic = environ.get("HWT_TRAFFIC", "off").strip().lower()
+    if traffic not in ("off", "on"):
+        raise ValueError("HWT_TRAFFIC must be 'off' or 'on'")
+    if traffic == "on" and accounts != "firebase":
+        raise ValueError("HWT_TRAFFIC=on requires HWT_ACCOUNTS=firebase")
+    traffic = traffic == "on"
     mode = environ.get("HWT_DEPLOYMENT", "local").strip().lower()
     if mode == "local":
-        return Deployment(accounts=accounts == "firebase", beta_free=beta_free)
+        return Deployment(accounts=accounts == "firebase", beta_free=beta_free, traffic=traffic)
     if mode != "hosted":
         raise ValueError("HWT_DEPLOYMENT must be 'local' or 'hosted'")
     hosts = _split(environ.get("HWT_ALLOWED_HOSTS", ""))
@@ -48,4 +57,4 @@ def load_deployment(environ=None):
     if any(not origin.startswith("https://") for origin in origins):
         raise ValueError("hosted origins must be https")
     return Deployment(hosted=True, allowed_hosts=hosts, allowed_origins=origins,
-                      accounts=accounts == "firebase", beta_free=beta_free)
+                      accounts=accounts == "firebase", beta_free=beta_free, traffic=traffic)

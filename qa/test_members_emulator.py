@@ -8,6 +8,7 @@ import importlib
 import os
 import unittest
 import urllib.request
+import uuid
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -408,3 +409,120 @@ class BetaFree(MemberData):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(EMULATOR, "Firestore emulator not running (use qa/run_emulator_tests.sh)")
+class TrafficCollection(unittest.TestCase):
+    """Opt-in activity counts (docs/TRAFFIC_API_HANDOFF.md) against the emulator."""
+    SESSION = "65c58d01-0b2d-4250-9011-721b94b1af24"
+
+    def setUp(self):
+        from google.cloud import firestore
+        req = urllib.request.Request(
+            f"http://{EMULATOR}/emulator/v1/projects/{PROJECT}/databases/(default)/documents", method="DELETE")
+        urllib.request.urlopen(req).read()
+        self.db = firestore.Client(project=PROJECT)
+        self.auth = FakeAuth()
+        backend = FirebaseBackend(auth=self.auth, db=self.db)
+        backend.verify = lambda token: self._verify(token)
+        router = build_router(lambda: backend, enforce_quota=False, traffic=True)
+        self.app = service.create_app(deployment=Deployment(
+            hosted=True, allowed_hosts=frozenset({HOST}), allowed_origins=frozenset({ORIGIN}), accounts=True,
+            traffic=True), account_router=router)
+        self.client = TestClient(self.app, client=("203.0.113.7", 5000))
+
+    def tearDown(self):
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def _verify(self, token):
+        if token not in self.auth.tokens:
+            raise InvalidToken
+        return self.auth.tokens[token]
+
+    def event(self, kind, page="editor", source="naver", action=None, who=None, event_id=None, session=None):
+        body = {"version": 1, "consent_version": 1, "event_id": event_id or str(uuid.uuid4()),
+                "session_id": session or self.SESSION, "kind": kind, "page": page, "source": source}
+        if action:
+            body["action"] = action
+        h = {"host": HOST, "origin": ORIGIN}
+        if who:
+            h["authorization"] = "Bearer " + who
+        return self.client.post("/api/traffic/events", json=body, headers=h)
+
+    def report(self, who="admin", days=7):
+        return self.client.get(f"/api/admin/traffic?days={days}",
+                               headers={"host": HOST, "origin": ORIGIN, "authorization": "Bearer " + who})
+
+    def test_health_advertises_collection(self):
+        body = self.client.get("/api/health", headers={"host": HOST}).json()
+        self.assertEqual((body["traffic_collection"], body["traffic_version"]), (True, 1))
+
+    def test_guest_and_member_counts_with_dedup_and_order_independence(self):
+        page_view = str(uuid.uuid4())
+        # page_view may arrive before session_start; counts must not depend on order.
+        self.assertEqual(self.event("page_view", event_id=page_view).status_code, 204)
+        self.assertEqual(self.event("session_start").status_code, 204)
+        self.assertEqual(self.event("page_view", event_id=page_view).status_code, 204)  # resend: not counted
+        self.assertEqual(self.event("session_start").status_code, 204)  # same session, new id: not counted
+        self.assertEqual(self.event("page_view", page="history").status_code, 204)
+        self.assertEqual(self.event("click", action="review", who="alice").status_code, 204)
+        self.assertEqual(self.event("click", action="review").status_code, 204)
+        self.assertEqual(self.event("milestone", action="reviewed", who="alice").status_code, 204)
+        r = self.report()
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        body = r.json()
+        self.assertEqual(body["version"], 1)
+        self.assertEqual(body["sources"], [{"source": "naver", "guest": 1, "member": 0}])
+        self.assertEqual(sorted((p["page"], p["guest"], p["member"]) for p in body["pages"]),
+                         [("editor", 1, 0), ("history", 1, 0)])
+        self.assertEqual(body["clicks"], [{"page": "editor", "action": "review", "guest": 1, "member": 1}])
+
+    def test_rejections_are_not_counted(self):
+        self.assertEqual(self.event("click", action="review", who="expired-or-forged").status_code, 401)
+        self.assertEqual(self.event("click", action="review", who="admin").status_code, 204)  # admin: not counted
+        self.assertEqual(self.event("click", action="document title").status_code, 422)
+        self.assertEqual(self.event("page_view", action="review").status_code, 422)
+        self.assertEqual(self.event("page_view", page="admin").status_code, 422)
+        bad = {"version": 1, "consent_version": 1, "event_id": str(uuid.uuid4()), "session_id": self.SESSION,
+               "kind": "page_view", "page": "editor", "source": "naver", "url": "https://example.com/?q=secret"}
+        self.assertEqual(self.client.post("/api/traffic/events", json=bad,
+                                          headers={"host": HOST, "origin": ORIGIN}).status_code, 422)
+        self.assertEqual(self.report().json()["clicks"], [])
+        self.assertEqual(list(self.db.collection("trafficEvents").stream()), [])
+
+    def test_hyphenated_actions_are_stored_as_map_keys(self):
+        for action in ("generation-example", "save-history", "open_editor"):
+            self.assertEqual(self.event("click", action=action).status_code, 204)
+        clicks = {c["action"]: c["guest"] for c in self.report().json()["clicks"]}
+        self.assertEqual(clicks, {"generation-example": 1, "save-history": 1, "open_editor": 1})
+
+    def test_admin_only_report(self):
+        self.assertEqual(self.report("alice").status_code, 403)
+        r = self.client.get("/api/admin/traffic?days=7", headers={"host": HOST, "origin": ORIGIN})
+        self.assertEqual(r.status_code, 401)
+        self.assertEqual(self.report(days=0).status_code, 422)
+        empty = self.report(days=30).json()
+        self.assertEqual((empty["sources"], empty["pages"], empty["clicks"]), ([], [], []))
+
+    def test_kst_day_boundary_and_ttl(self):
+        from datetime import datetime, timedelta, timezone
+        from web_starter.traffic import TrafficEvent, TrafficStore
+        store = TrafficStore(self.db)
+
+        def ev(kind="page_view"):
+            return TrafficEvent(version=1, consent_version=1, event_id=str(uuid.uuid4()),
+                                session_id=str(uuid.uuid4()), kind=kind, page="editor", source="google")
+        late = datetime(2026, 12, 8, 14, 59, 59, tzinfo=timezone.utc)   # 23:59:59 KST, Dec 8
+        early = datetime(2026, 12, 8, 15, 0, 0, tzinfo=timezone.utc)    # 00:00:00 KST, Dec 9
+        self.assertTrue(store.record(ev(), "guest", now=late))
+        self.assertTrue(store.record(ev(), "guest", now=early))
+        self.assertEqual({d.id for d in self.db.collection("trafficDaily").stream()}, {"2026-12-08", "2026-12-09"})
+        one_day = store.report(1, now=early)
+        self.assertEqual(one_day["pages"], [{"page": "editor", "guest": 1, "member": 0}])
+        self.assertEqual(store.report(2, now=early)["pages"][0]["guest"], 2)
+        ids = list(self.db.collection("trafficEvents").stream())
+        self.assertTrue(all(abs((d.to_dict()["expireAt"] - late) - timedelta(days=7)) < timedelta(days=1) for d in ids))
+        daily = self.db.collection("trafficDaily").document("2026-12-09").get().to_dict()
+        self.assertGreater(daily["expireAt"], early + timedelta(days=390))
+        self.assertNotIn("uid", str(daily))

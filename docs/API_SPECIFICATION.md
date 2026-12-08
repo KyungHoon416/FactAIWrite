@@ -95,7 +95,8 @@
 | `GET /api/admin/revenue?days=` | 관리자 | 구현 | KRW 승인·환불·순매출 집계 (`docs/BACKEND_HANDOFF.md` 10절) |
 | `GET/POST /api/admin/policies`, `PUT/DELETE /api/admin/policies/{id}` | 관리자 | 구현 | 정책 문서 관리, 변경마다 감사 기록 (본문 제외) |
 | `GET /api/admin/accounts` (확장) | 관리자 | 구현 | `payment_status`, `total_review_count` 추가 |
-| `GET /api/admin/traffic`, `POST /api/traffic/events` | 관리자 / 공개 | 보류 | 개인정보 검토 후 결정 |
+| `POST /api/traffic/events` | 공개 (선택 동의) | 구현, 기본 꺼짐 | `HWT_TRAFFIC=on`일 때만 수집 (`docs/BACKEND_HANDOFF.md` 11절) |
+| `GET /api/admin/traffic?days=` | 관리자 | 구현 | 회원·비회원별 유입, 조회, 클릭 기간 합계 |
 
 배포 상태 저장소:
 

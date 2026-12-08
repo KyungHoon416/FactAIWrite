@@ -66,8 +66,27 @@ class RoutesWithoutMemberStore(unittest.TestCase):
 
     def test_paths_are_registered(self):
         paths = set(self.app.openapi()["paths"])
-        self.assertTrue({"/api/admin/revenue", "/api/admin/policies", "/api/admin/policies/{policy_id}"} <= paths)
-        self.assertNotIn("/api/admin/traffic", paths)  # deferred until a privacy review
+        self.assertTrue({"/api/admin/revenue", "/api/admin/policies", "/api/admin/policies/{policy_id}",
+                         "/api/admin/traffic", "/api/traffic/events"} <= paths)
+
+    def test_traffic_off_by_default(self):
+        self.assertFalse(self.client.get("/api/health", headers={"host": HOST}).json()["traffic_collection"])
+        body = {"version": 1, "consent_version": 1, "event_id": "0aa1f668-6835-4763-9ae0-5af955127e69",
+                "session_id": "65c58d01-0b2d-4250-9011-721b94b1af24", "kind": "page_view", "page": "home",
+                "source": "direct_or_unknown"}
+        r = self.client.post("/api/traffic/events", json=body, headers={"host": HOST, "origin": ORIGIN})
+        self.assertEqual(r.status_code, 404)  # collection disabled: nothing is accepted or stored
+        self.assertEqual(self.get("/api/admin/traffic?days=7", "good").status_code, 403)
+
+
+class TrafficConfig(unittest.TestCase):
+    def test_flag_validation(self):
+        from web_starter.config import load_deployment
+        self.assertFalse(load_deployment({}).traffic)
+        self.assertTrue(load_deployment({"HWT_TRAFFIC": "on", "HWT_ACCOUNTS": "firebase"}).traffic)
+        for env in ({"HWT_TRAFFIC": "on"}, {"HWT_TRAFFIC": "yes", "HWT_ACCOUNTS": "firebase"}):
+            with self.subTest(env=env), self.assertRaises(ValueError):
+                load_deployment(env)
 
 
 if __name__ == "__main__":
