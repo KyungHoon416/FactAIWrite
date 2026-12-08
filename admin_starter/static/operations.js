@@ -12,6 +12,60 @@ window.createOperations = function (api) {
     for(const [label,value] of rows){const item=el('div');item.append(el('small',label),el('strong',value));box.append(item);}
     return box;
   }
+  const channelNames={google:'Google',naver:'네이버',daum:'다음',bing:'Bing',instagram:'인스타그램',facebook:'페이스북',youtube:'유튜브',kakao:'카카오',
+    newsletter:'뉴스레터',email:'이메일',paid_campaign:'유료 캠페인',other_campaign:'기타 캠페인',other_referral:'기타 외부 사이트',direct_or_unknown:'직접 방문·출처 미확인'};
+  const pageNames={home:'홈',editor:'문서 편집실',result:'편집 결과',about:'서비스 소개',help:'이용 안내',models:'신경망 정보',error:'페이지 안내',privacy:'개인정보 및 동의',
+    support:'고객 문의',settings:'문체 설정',login:'로그인',signup:'회원가입',account:'내 계정',usage:'사용량',pricing:'요금제',billing:'요금제 관리',history:'문서 이력'};
+  const actionNames={review:'문서 분석',accept:'선택한 수정 적용',clear:'원문 지우기',example:'예문으로 시작',pick:'파일 열기',copy:'결과 복사',
+    all:'전체 선택',none:'전체 해제','share-stats':'선택 통계 보내기','save-history':'문서 이력에 보관','auth-submit':'인증 양식 제출',
+    'generation-example':'신경망 예문','jump-suggestions':'제안으로 이동','restore-original':'원문 복원',locate_term:'원문 표현 위치',locate_edit:'수정 위치',
+    'change-password-submit':'비밀번호 변경','confirm-save':'문서 저장 확인','confirm-rename':'제목 저장','confirm-delete':'문서 삭제 확인',
+    'confirm-real-logout':'로그아웃 확인','confirm-real-logout-all':'전체 기기 로그아웃 확인','rename-document':'제목 수정','reopen-document':'편집기에서 다시 열기',
+    'download-document':'편집문 내려받기',rename_document:'제목 수정',rename_account:'이름 변경',delete:'삭제',view:'보기',close_account:'회원 탈퇴',
+    download_text:'편집문 내려받기',reopen_editor:'편집기에서 다시 열기',clear_search:'검색 조건 초기화',cancel:'취소',refresh:'새로고침',reconnect:'재연결',retry:'다시 시도',
+    sign_out_all:'모든 기기 로그아웃',more_documents:'문서 더 보기',save_settings:'설정 저장',submit_deletion:'삭제 요청 접수',close_dialog:'대화상자 닫기',
+    save_name:'이름 저장',confirm_close_account:'회원 탈퇴 확인',send_feedback:'통계 전송',revoke_consent:'동의 철회 확인',give_consent:'동의하기',manage_consent:'동의 관리',
+    open_source:'원문 입력으로 이동',open_analysis:'분석으로 이동',open_guide:'도움말로 이동',other_button:'기타 버튼',other_link:'기타 링크',other_submit:'기타 양식 제출',open_document:'문서 상세 보기',sign_out:'로그아웃',submit_ticket:'문의 접수'};
+  const caption=(names,key)=>Object.hasOwn(names,key)?names[key]:key;
+  const actionName=key=>key.startsWith('open_')&&Object.hasOwn(pageNames,key.slice(5))?pageNames[key.slice(5)]+' 열기':caption(actionNames,key);
+  const reportKinds=[
+    ['sources','유입 경로별 방문 세션',r=>caption(channelNames,r.source)],
+    ['pages','페이지별 조회수',r=>caption(pageNames,r.page)],
+    ['clicks','화면·버튼별 클릭 수',r=>caption(pageNames,r.page)+' · '+actionName(r.action)]
+  ];
+  function trafficReport(data) {
+    if(data?.version!==1)throw Error('통계 형식');
+    const output={};
+    for(const [key] of reportKinds){
+      const rows=data[key], fields=key==='sources'?['source']:key==='pages'?['page']:['page','action'];
+      if(!Array.isArray(rows))throw Error('통계 누락');
+      const seen=new Set();let guest=0,member=0;
+      for(const row of rows){
+        if(!row||fields.some(k=>typeof row[k]!=='string'||!/^[a-z][a-z0-9_-]{0,63}$/.test(row[k]))||
+          ![row.guest,row.member].every(n=>Number.isSafeInteger(n)&&n>=0))throw Error('통계 형식');
+        const id=fields.map(k=>row[k]).join('/');
+        if(seen.has(id))throw Error('중복 집계');seen.add(id);
+        guest+=row.guest;member+=row.member;
+      }
+      if(!Number.isSafeInteger(guest+member))throw Error('통계 범위');
+      output[key]={guest,member,rows:[...rows].sort((a,b)=>(b.guest+b.member)-(a.guest+a.member))};
+    }
+    return output;
+  }
+  function trafficTable(title,rows) {
+    const wrap=el('div');wrap.className='table-wrap traffic-table';
+    const table=el('table');table.append(el('caption',title));
+    const head=table.createTHead().insertRow();
+    for(const label of ['항목','비회원','회원','합계']){const th=el('th',label);th.scope='col';head.append(th);}
+    const body=table.createTBody();
+    for(const [label,guest,member] of rows){const row=body.insertRow();const th=el('th',label);th.scope='row';row.append(th);
+      for(const n of [guest,member,guest+member])row.insertCell().textContent=number(n);}
+    wrap.append(table);return wrap;
+  }
+  function trafficSummary(report) {
+    return trafficTable('회원·비회원 이용 통계',[['방문 세션',report.sources.guest,report.sources.member],
+      ['페이지 조회',report.pages.guest,report.pages.member],['버튼·링크 클릭',report.clicks.guest,report.clicks.member]]);
+  }
   function dashboard(ticket,note){
     note.textContent='매출과 방문 흐름을 확인하고, 사용자 홈페이지가 어떻게 소개되는지 살펴보세요.';
     const toggle=el('div');toggle.className='period';toggle.setAttribute('aria-label','집계 기간');
@@ -32,10 +86,12 @@ window.createOperations = function (api) {
       const total=el('strong',money(d.net));total.className='hero-number';
       sales.append(el('small','순매출'),total,cards([['승인 금액',money(d.approved)],['환불 금액',money(d.refunded)]]),button('매출 상세',()=>render('revenue')));
     });
-    const traffic=block('02   /   TRAFFIC','방문과 클릭','최근 '+days+'일 · 통계 제공에 동의한 방문만 집계');
+    const traffic=block('02   /   TRAFFIC','방문과 클릭','최근 '+days+'일 · 한국 시간 · 이용 통계 제공에 동의한 방문만 집계');
     load(traffic,()=>api('/api/admin/traffic?days='+days),d=>{
-      if(!Array.isArray(d?.events))throw Error();
-      traffic.append(cards([['방문 세션',number(d.sessions)],['로그인 전 클릭',number(d.guest_clicks)],['로그인 후 클릭',number(d.member_clicks)]]),button('유입·전환 상세',()=>render('traffic')));
+      const report=trafficReport(d);traffic.append(trafficSummary(report));
+      const first=report.sources.rows[0];
+      traffic.append(el('p',first?'최다 유입 경로 · '+caption(channelNames,first.source)+' ('+number(first.guest+first.member)+'세션)':'기간 내 집계된 방문 세션이 없습니다.'),
+        button('유입·조회·클릭 상세',()=>render('traffic')));
     });
     const members=block('03   /   MEMBERS','회원 현황','최근 가입 회원 최대 20명 · 기간 필터 제외');
     load(members,()=>api('/api/admin/accounts?q='),d=>{members.append(cards([['조회된 회원',number(d.accounts.length)],['이용 중',number(d.accounts.filter(a=>a.status==='active').length)],['변경 대기',number(d.accounts.filter(a=>a.must_change_password).length)]]),button('회원 목록 열기',()=>render('accounts')));});
@@ -87,15 +143,14 @@ window.createOperations = function (api) {
       }else{
         const traffic=page==='traffic';
         const filter=el('select');filter.setAttribute('aria-label','조회 기간');for(const n of [7,30]){const o=el('option','최근 '+n+'일');o.value=n;filter.append(o);}filter.value=days;filter.onchange=()=>{days=Number(filter.value);render();};add(filter);
-        note.textContent=traffic?'사용자 홈페이지의 방문 세션과 버튼 클릭을 로그인 전후로 구분합니다.':'PG 승인·환불 기준 집계입니다. 결제 수단과 PG 비밀키는 표시하지 않습니다.';
+        note.textContent=traffic?'한국 시간 기준 · 통계에 동의한 이용만 표시합니다. 유입은 세션 시작 시 로그인 여부, 조회와 클릭은 이벤트 당시 로그인 여부로 구분합니다. 클릭에는 링크가 포함됩니다.':'PG 승인·환불 기준 집계입니다. 결제 수단과 PG 비밀키는 표시하지 않습니다.';
         const data=await api('/api/admin/'+(traffic?'traffic':'revenue')+'?days='+days);if(ticket!==seq)return;
-        if(traffic){if(!Array.isArray(data.events))throw Error();add(cards([['방문 세션',number(data.sessions)],['로그인 전 클릭',number(data.guest_clicks)],['로그인 후 클릭',number(data.member_clicks)]]));
-          add(el('h3','유입 경로별 방문 세션'));
-          if(Array.isArray(data.sources)&&data.sources.length)for(const r of data.sources)add(el('p',r.source+' · '+number(r.sessions)+'세션'));
-          else add(el('p','유입 경로별 집계가 없습니다.'));
-          add(el('h3','버튼 및 진행 단계별 이벤트'));
-          if(!data.events.length)add(el('p','이 기간에 기록된 이벤트가 없습니다.'));
-          for(const r of data.events)add(el('p',r.action+' · 로그인 전 '+number(r.guest)+'회 / 로그인 후 '+number(r.member)+'회'));
+        if(traffic){const report=trafficReport(data);add(trafficSummary(report));
+          for(const [key,title,label] of reportKinds){
+            const rows=report[key].rows;
+            if(rows.length)add(trafficTable(title,rows.map(r=>[label(r),r.guest,r.member])));
+            else add(el('h3',title),el('p','이 기간에 기록이 없습니다.'));
+          }
         }else{if(data.currency!=='KRW')throw Error();add(cards([['승인 금액',number(data.approved)+'원'],['환불 금액',number(data.refunded)+'원'],['순매출',Number.isSafeInteger(data.net)?data.net.toLocaleString('ko-KR')+'원':'—']]));}
       }
     }catch(e){if(ticket!==seq)return;note.textContent=[404,405].includes(e.status)?'집계 API 연결 전입니다. 아직 조회할 수 있는 데이터가 없습니다.':e.status===403?'관리자 권한이 필요합니다.':'데이터를 불러오지 못했습니다.';add(button('다시 조회',()=>render()));}

@@ -29,3 +29,4 @@ body:has(#operations:not([hidden])) main{max-width:1350px;padding-top:24px}
 @media(max-width:900px){#operations:not([hidden]){display:block}.ops-rail{position:static;padding:0}.ops-rail>strong,.ops-rail>.eyebrow{display:none}#ops-nav{flex-direction:row}}
 @media(max-width:620px){.overview-grid{grid-template-columns:1fr}.overview-card{padding:16px}#ops-nav button{padding:0 10px}.ops-work{margin-top:16px}}
 #accounts-table{min-width:740px}#accounts-table td{vertical-align:middle}.grant-change{margin-inline-start:7px;padding:0 10px}#grant-plan{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px}
+.traffic-table{margin:14px 0}.traffic-table caption{text-align:left;font-weight:700;padding:4px 0 8px}.traffic-table th:not(:first-child),.traffic-table td{text-align:right;font-variant-numeric:tabular-nums}.traffic-table tbody th{color:var(--ink);font-size:13px}.overview-card .traffic-table th,.overview-card .traffic-table td{padding:7px 4px}

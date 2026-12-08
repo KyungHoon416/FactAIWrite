@@ -13,6 +13,7 @@ def main():
         browser = pw.chromium.launch(executable_path=os.environ.get('HWT_CHROMIUM') or None)
         page = browser.new_page()
         grant={'plan_code':'free'}
+        traffic = {'response': 'ok'}
         def route(r):
             if r.request.url == 'https://factaiwrite.web.app/':
                 assert 'authorization' not in r.request.headers
@@ -33,7 +34,12 @@ def main():
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
                     return r.fulfill(json={'currency':'KRW','approved':4000,'refunded':1000,'net':3000})
                 if path.startswith('/api/admin/traffic'):
-                    return r.fulfill(json={'sessions':4,'guest_clicks':3,'member_clicks':2,'events':[{'action':'review','guest':3,'member':2}],'sources':[{'source':'direct','sessions':4}]})
+                    if traffic['response']=='absent': return r.fulfill(status=404,json={})
+                    if traffic['response']=='malformed': return r.fulfill(json={'version':1,'sources':[],'pages':[]})
+                    if traffic['response']=='empty': return r.fulfill(json={'version':1,'sources':[],'pages':[],'clicks':[]})
+                    return r.fulfill(json={'version':1,'sources':[{'source':'naver','guest':3,'member':1}],
+                        'pages':[{'page':'editor','guest':6,'member':4}],
+                        'clicks':[{'page':'editor','action':'review','guest':3,'member':2}]})
                 return r.fulfill(status=404,json={})
             if path in ('/','/style.css','/operations.js','/admin.js'):
                 return r.fulfill(path=STATIC/(path[1:] or 'index.html'))
@@ -50,7 +56,9 @@ def main():
         expect(box.locator('.overview-card').first).to_contain_text('연동 대기')
         box.get_by_role('button',name='최근 30일').click()
         expect(box.locator('.hero-number')).to_have_text('3,000원')
-        expect(box.locator('.share-preview')).to_contain_text('FactAIwrite 문서 편집실')
+        expect(box.locator('.share-preview')).to_contain_text('한국어 문서 첨삭과 문장 교정')
+        expect(box.get_by_role('table',name='회원·비회원 이용 통계').get_by_role('row',name='페이지 조회 6 4 10')).to_be_visible()
+        expect(box).to_contain_text('네이버 (4세션)')
         box.get_by_text('태그별 실제 값 보기').click()
         expect(box.locator('dd').filter(has_text='https://factaiwrite.web.app/').first).to_be_visible()
         if os.environ.get('HWT_DASHBOARD_SCREENSHOT'):
@@ -72,7 +80,15 @@ def main():
         box.get_by_label('제목').fill('수정안');box.get_by_text('세션 초안 저장').click()
         box.locator('summary').click();page.once('dialog',lambda d:d.accept());box.get_by_text('삭제',exact=True).click()
         expect(box).to_contain_text('등록된 문서가 없습니다')
-        tab('traffic');expect(box).to_contain_text('direct · 4세션')
+        tab('traffic')
+        for title,row in [('유입 경로별 방문 세션','네이버 3 1 4'),('페이지별 조회수','문서 편집실 6 4 10'),('화면·버튼별 클릭 수','문서 편집실 · 문서 분석 3 2 5')]:
+            expect(box.get_by_role('table',name=title).get_by_role('row',name=row)).to_be_visible()
+        traffic['response']='empty';box.locator('select').select_option('30')
+        expect(box.get_by_role('row',name='페이지 조회 0 0 0')).to_be_visible()
+        traffic['response']='malformed';box.locator('select').select_option('7')
+        expect(box).to_contain_text('데이터를 불러오지 못했습니다')
+        traffic['response']='absent';box.get_by_role('button',name='다시 조회').click()
+        expect(box).to_contain_text('집계 API 연결 전')
         tab('revenue');expect(box).to_contain_text('집계 API 연결 전');box.locator('select').select_option('30');expect(box).to_contain_text('3,000원')
         page.locator('#admin-logout').click();expect(page.locator('#operations')).to_be_hidden();expect(page.locator('#login-view')).to_be_visible()
         browser.close()
