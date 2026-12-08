@@ -31,9 +31,9 @@ def main():
                 return r.fulfill(path=STATIC/(path[1:] or 'index.html'))
             return r.abort()
         page.route('**/*',route)
-        page.add_init_script("""const auth={currentUser:null,setPersistence:async()=>{},onAuthStateChanged:f=>{window.changed=f;f(null)},signOut:async()=>{auth.currentUser=null;changed(null)}};
+        page.add_init_script("""const auth={currentUser:null,setPersistence:async mode=>{if(mode!=='none')throw Error('persistent session')},onAuthStateChanged:f=>{window.changed=f;f(null)},signOut:async()=>{auth.currentUser=null;window.changed?.(null)}};
             window.login=role=>{auth.currentUser={uid:'test',email:'test@example.invalid',getIdTokenResult:async()=>({claims:{role}}),getIdToken:async()=>'fixture'};changed(auth.currentUser)};
-            window.firebase={initializeApp(){},auth:Object.assign(()=>auth,{Auth:{Persistence:{SESSION:'session'}}})}""")
+            window.firebase={initializeApp(){},auth:Object.assign(()=>auth,{Auth:{Persistence:{NONE:'none'}}})}""")
         page.goto(BASE)
         expect(page.locator('#login-view')).to_be_visible()
         page.evaluate("login('member')");expect(page.locator('#operations')).to_be_hidden()

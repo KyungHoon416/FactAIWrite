@@ -121,8 +121,9 @@
       await load(SDK + 'firebase-auth-compat.js');
       window.firebase.initializeApp(config);
       auth = window.firebase.auth();
-      // Admin sessions end with the tab.
-      await auth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION);
+      // Require explicit sign-in on each new page load, including legacy tab sessions.
+      await auth.setPersistence(window.firebase.auth.Auth.Persistence.NONE);
+      await auth.signOut();
       auth.onAuthStateChanged(user => { refreshAdmin(user).catch(() => status('권한을 확인하지 못했습니다. 새로고침해 주세요.')); });
     } catch (_) {
       status('관리자 로그인을 불러오지 못했습니다.');
