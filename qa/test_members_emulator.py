@@ -281,6 +281,64 @@ class MemberData(unittest.TestCase):
         self.assertEqual(len(stored("alice1")), before)
         self.assertEqual(stored("bob1"), [])
 
+    # -- admin operations dashboard ----------------------------------------------
+    def test_admin_revenue_sums_krw_payments_in_window(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        pay = self.db.collection("payments")
+        pay.document("p1").set({"uid": "alice1", "amount": 9900, "currency": "KRW", "status": "paid",
+                                "paidAt": now - timedelta(days=1), "createdAt": now - timedelta(days=1)})
+        pay.document("p2").set({"uid": "bob1", "amount": 4000, "currency": "KRW", "status": "paid",
+                                "paidAt": now - timedelta(days=10), "createdAt": now - timedelta(days=10),
+                                "refundedAmount": 1000, "refundedAt": now - timedelta(days=2)})
+        pay.document("p3").set({"uid": "bob1", "amount": 5, "currency": "USD", "status": "paid",
+                                "paidAt": now - timedelta(days=1), "createdAt": now - timedelta(days=1)})
+        self.assertEqual(self.call("GET", "/api/admin/revenue?days=7", "alice").status_code, 403)
+        week = self.call("GET", "/api/admin/revenue?days=7", "admin").json()
+        self.assertEqual((week["currency"], week["approved"], week["refunded"], week["net"]), ("KRW", 9900, 1000, 8900))
+        self.assertEqual(week["skipped_records"], 1)
+        month = self.call("GET", "/api/admin/revenue?days=30", "admin").json()
+        self.assertEqual((month["approved"], month["refunded"], month["net"]), (13900, 1000, 12900))
+        self.assertEqual(self.call("GET", "/api/admin/revenue?days=0", "admin").status_code, 422)
+        self.assertEqual(self.call("GET", "/api/admin/revenue?days=91", "admin").status_code, 422)
+
+    def test_admin_accounts_include_payment_status_and_review_totals(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        usage = self.db.collection("users").document("alice1").collection("usage")
+        usage.document("2026-11").set({"reviewCount": 3, "chars": 100})
+        usage.document("2026-12").set({"reviewCount": 2, "chars": 50})
+        pay = self.db.collection("payments")
+        pay.document("old").set({"uid": "alice1", "amount": 9900, "currency": "KRW", "status": "paid",
+                                 "createdAt": now - timedelta(days=40)})
+        pay.document("new").set({"uid": "alice1", "amount": 9900, "currency": "KRW", "status": "paid",
+                                 "refundedAmount": 3000, "createdAt": now - timedelta(days=1)})
+        rows = {a["username"]: a for a in self.call("GET", "/api/admin/accounts?q=", "admin").json()["accounts"]}
+        self.assertEqual((rows["alice"]["payment_status"], rows["alice"]["total_review_count"]), ("partial_refund", 5))
+        self.assertEqual((rows["bob"]["payment_status"], rows["bob"]["total_review_count"]), ("unpaid", 0))
+        self.assertNotIn("amount", rows["alice"])
+
+    def test_admin_policies_crud_with_audit_and_no_body_in_log(self):
+        body = {"kind": "개인정보방침", "title": " 개인정보 처리방침 ", "body": "수집 항목: 아이디"}
+        self.assertEqual(self.call("POST", "/api/admin/policies", "alice", body).status_code, 403)
+        r = self.call("POST", "/api/admin/policies", "admin", body)
+        self.assertEqual(r.status_code, 201, r.text)
+        created = r.json()
+        self.assertEqual((created["title"], created["version"]), ("개인정보 처리방침", 1))
+        listing = self.call("GET", "/api/admin/policies", "admin").json()["policies"]
+        self.assertEqual([p["id"] for p in listing], [created["id"]])
+        r = self.call("PUT", "/api/admin/policies/" + created["id"], "admin", {**body, "body": "수집 항목: 아이디, 이름"})
+        self.assertEqual((r.status_code, r.json()["version"]), (200, 2))
+        for bad in ({**body, "kind": "광고"}, {**body, "title": "   "}, {**body, "extra": 1}):
+            self.assertEqual(self.call("POST", "/api/admin/policies", "admin", bad).status_code, 422)
+        self.assertEqual(self.call("PUT", "/api/admin/policies/missing1", "admin", body).status_code, 404)
+        self.assertEqual(self.call("DELETE", "/api/admin/policies/" + created["id"], "admin").status_code, 200)
+        self.assertEqual(self.call("GET", "/api/admin/policies", "admin").json()["policies"], [])
+        logs = [d.to_dict() for d in self.db.collection("adminAuditLogs").stream()
+                if (d.to_dict() or {}).get("action", "").startswith("policy_")]
+        self.assertEqual(sorted(l["action"] for l in logs), ["policy_create", "policy_delete", "policy_update"])
+        self.assertTrue(all("body" not in l and l["actorUid"] == "admin1" for l in logs))
+
     def test_support_ticket_flow(self):
         r = self.call("POST", "/api/support/tickets", "alice",
                       {"category": "account", "subject": "비밀번호", "message": "로그인이 안 됩니다."})

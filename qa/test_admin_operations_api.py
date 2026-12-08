@@ -1,0 +1,74 @@
+"""Admin operations API: pure helpers and route behaviour without Firestore
+(Firestore-backed flows are in test_members_emulator)."""
+import unittest
+
+from fastapi.testclient import TestClient
+
+from qa.test_accounts import FakeBackend, HOST, ORIGIN
+from web_starter import app as service
+from web_starter.accounts import _admin_row, build_router
+from web_starter.config import Deployment
+from web_starter.members import PolicyRequest, payment_status
+
+
+class PaymentStatus(unittest.TestCase):
+    def test_mapping(self):
+        cases = [(None, "unpaid"), ({"status": "failed"}, "unpaid"), ({"status": "canceled"}, "unpaid"),
+                 ({"status": "paid", "amount": 9900}, "paid"), ({"status": "refunded"}, "refunded"),
+                 ({"status": "paid", "amount": 9900, "refundedAmount": 3000}, "partial_refund"),
+                 ({"status": "paid", "amount": 9900, "refundedAmount": 9900}, "refunded"),
+                 ({"status": "partially_refunded", "amount": 9900, "refundedAmount": 100}, "partial_refund")]
+        for payment, expected in cases:
+            with self.subTest(payment=payment):
+                self.assertEqual(payment_status(payment), expected)
+
+
+class AdminRow(unittest.TestCase):
+    def test_stats_are_omitted_not_guessed_when_unavailable(self):
+        row = _admin_row({"uid": "u1", "username": "kim"})
+        self.assertNotIn("payment_status", row)
+        self.assertNotIn("total_review_count", row)
+        row = _admin_row({"uid": "u1"}, {"payment_status": "paid", "total_review_count": 4})
+        self.assertEqual((row["payment_status"], row["total_review_count"]), ("paid", 4))
+
+
+class PolicyValidation(unittest.TestCase):
+    def test_kind_and_lengths(self):
+        ok = PolicyRequest(kind="이용약관", title=" 약관 ", body=" 내용 ")
+        self.assertEqual((ok.title, ok.body), ("약관", "내용"))
+        for bad in ({"kind": "광고", "title": "a", "body": "b"}, {"kind": "이용약관", "title": " ", "body": "b"},
+                    {"kind": "이용약관", "title": "a" * 121, "body": "b"},
+                    {"kind": "이용약관", "title": "a", "body": "b" * 60001}):
+            with self.subTest(bad=list(bad)), self.assertRaises(Exception):
+                PolicyRequest(**bad)
+
+
+class RoutesWithoutMemberStore(unittest.TestCase):
+    """The fake account backend has no Firestore member store: lists still load,
+    data-backed admin endpoints answer 503 instead of inventing numbers."""
+    def setUp(self):
+        self.backend = FakeBackend()
+        deployment = Deployment(hosted=True, allowed_hosts=frozenset({HOST}), allowed_origins=frozenset({ORIGIN}),
+                                accounts=True)
+        self.app = service.create_app(deployment=deployment, account_router=build_router(lambda: self.backend))
+        self.client = TestClient(self.app, client=("203.0.113.7", 5000))
+
+    def tearDown(self):
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def get(self, path, token="admin"):
+        return self.client.get(path, headers={"host": HOST, "origin": ORIGIN, "authorization": "Bearer " + token})
+
+    def test_admin_only_and_unavailable_store(self):
+        for path in ("/api/admin/revenue?days=7", "/api/admin/policies"):
+            self.assertEqual(self.get(path, "good").status_code, 403, path)
+            self.assertEqual(self.get(path).status_code, 503, path)
+
+    def test_paths_are_registered(self):
+        paths = set(self.app.openapi()["paths"])
+        self.assertTrue({"/api/admin/revenue", "/api/admin/policies", "/api/admin/policies/{policy_id}"} <= paths)
+        self.assertNotIn("/api/admin/traffic", paths)  # deferred until a privacy review
+
+
+if __name__ == "__main__":
+    unittest.main()

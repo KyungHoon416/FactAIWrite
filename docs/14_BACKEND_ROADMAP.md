@@ -46,7 +46,7 @@
 | `plans/{code}` | name, description, currency, prices{monthly, yearly}, limits{monthlyReviews, monthlyChars, maxCharsPerReview, maxDocuments, generation}, active, example, sortOrder, version | 사용 중 |
 | `subscriptions/{uid}` | provider, providerCustomerId, providerSubscriptionId, planCode, cycle, status(active/past_due/canceled/expired), currentPeriodEnd, cancelAtPeriodEnd, lastEventAt, updatedAt | **권한 계산이 이미 읽음**(active/past_due + 기간 내면 그 플랜 적용). 탈퇴 시 이용 중이면 차단 |
 | `billingEvents/{provider}_{eventId}` | uid, type, eventCreatedAt, status(received/processed/ignored/failed), receivedAt, processedAt | 인덱스(uid, receivedAt) 준비. Webhook 구현 시 문서 ID로 중복 처리 |
-| `payments/{paymentId}` | uid, provider, providerPaymentId, planCode, cycle, amount, currency, status(paid/failed/canceled/refunded), paidAt, canceledAt, createdAt. 카드번호·인증정보 저장 금지 | 본인 읽기 규칙·인덱스(uid, createdAt) 준비 |
+| `payments/{paymentId}` | uid, provider, providerPaymentId, planCode, cycle, amount, currency, status(paid/failed/canceled/refunded/partially_refunded), paidAt, canceledAt, createdAt, refundedAmount(부분·전체 환불 금액), refundedAt. 카드번호·인증정보 저장 금지 | 본인 읽기 규칙·인덱스(uid, createdAt) 준비 |
 
 ## 2-4. AI 신경망 학습 및 고도화
 

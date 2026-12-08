@@ -121,3 +121,36 @@ standard 모드로 실제 UI에서 분석하면 `editor-api.js`의 응답 검증
 2. `app.js` 문구
    - 미선택 neural 항목이 지금은 "제외됨"으로 보인다. 생성 제안처럼 "개별 선택 필요"로 보이게 하면 자연스럽다.
    - "기본 제안 선택" 버튼을 누르면 나오는 문구 "기본 선택된 교정·규칙 제안을 선택했습니다"를 "규칙 제안을 선택했습니다. 신경망 교정은 내용을 확인한 뒤 개별 선택해 주세요."로 바꾼다.
+
+## 10. 관리자 운영 API (2026-12-08)
+
+관리자 화면(`admin_starter/static/`)이 호출하던 API 중 백엔드에 없던 것을 구현했다. 모두 `role=admin` 토큰이 필요하다.
+
+| 경로 | 응답 | 비고 |
+|---|---|---|
+| `GET /api/admin/accounts?q=` | 기존 필드 + `payment_status`, `total_review_count` | 집계할 수 없으면 두 필드를 **보내지 않는다**(화면에 "미확인/미집계") |
+| `GET /api/admin/revenue?days=1~90` | `{currency:"KRW", approved, refunded, net, days, since, paid_count, refund_count, skipped_records}` | `payments` 컬렉션 기준. PG 연동 전이라 지금은 0 |
+| `GET /api/admin/policies` | `{policies:[{id, kind, title, body, version, updated_at, updated_by}]}` | 최근 수정순, 최대 200개 |
+| `POST /api/admin/policies` | 201 + 문서 | 본문 `{kind, title, body}` |
+| `PUT /api/admin/policies/{id}` | 문서 (`version` +1) | 없는 id는 404 |
+| `DELETE /api/admin/policies/{id}` | `{deleted:true, id}` | |
+
+필드와 값 규칙:
+
+- `payment_status`: `paid` / `unpaid` / `refunded` / `partial_refund`
+  - 회원의 가장 최근 `payments` 문서로 정한다. 결제 기록이 없으면 `unpaid`.
+- `total_review_count`: `users/{uid}/usage/*`의 `reviewCount` 합계. 성공한 분석만 센다.
+- 정책 `kind`: `개인정보방침` / `이용약관` / `기타 설정`
+  - `title`은 1~120자, `body`는 1~60,000자이고 앞뒤 공백은 잘라낸다.
+- 정책 문서를 바꿀 때마다 `adminAuditLogs`에 기록한다. 기록 항목은 actorUid, action, policyId, kind, title, at이고, **본문은 기록하지 않는다**.
+- 정책 문서는 관리자 전용 저장소다. 사용자 사이트에 자동으로 게시되지 않는다.
+
+**아직 없는 것:** `GET /api/admin/traffic`(유입·전환)과 `POST /api/traffic/events`(방문·클릭 수집)는 일부러 만들지 않았다.
+
+- 수집 대상, 보관 기간, 개인정보 방침, 동의 버전을 먼저 정해야 한다.
+- 그 전까지 관리자 화면은 "집계 API 연결 전"을 보여주고, `traffic.js`는 서버가 `traffic_collection`을 켜지 않아 아무것도 보내지 않는다.
+
+`payments` 문서에 환불 필드 두 개를 추가했다 (스키마는 `docs/14_BACKEND_ROADMAP.md` 참조):
+
+- `refundedAmount`: 정수, 원 단위. 부분 환불이면 환불된 금액
+- `refundedAt`: timestamp

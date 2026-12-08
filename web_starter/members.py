@@ -374,6 +374,87 @@ class MemberStore:
         batch.commit()
         return ticket_view(ticket_id, ref.get().to_dict() or {}, admin=True)
 
+    # -- admin operations: member stats, revenue, policy documents --------------
+    def account_stats(self, uids):
+        """Per-member payment status and lifetime review count for the admin list.
+
+        payment_status comes from the member's latest payments document (no card
+        data is stored there); total_review_count sums users/{uid}/usage/*.reviewCount.
+        """
+        out = {}
+        for uid in uids:
+            total = 0
+            for doc in self._user(uid).collection("usage").stream():
+                count = (doc.to_dict() or {}).get("reviewCount", 0)
+                total += count if isinstance(count, int) and count > 0 else 0
+            latest = list(self.db.collection("payments").where(filter=self._eq("uid", uid))
+                          .order_by("createdAt", direction=self.fs.Query.DESCENDING).limit(1).stream())
+            out[uid] = {"payment_status": payment_status(latest[0].to_dict() or {} if latest else None),
+                        "total_review_count": total}
+        return out
+
+    def revenue(self, days):
+        """KRW approved, refunded and net amounts for payments in the last ``days``."""
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        since = datetime.now(timezone.utc) - timedelta(days=days)
+        payments = self.db.collection("payments")
+        approved = refunded = paid_count = refund_count = skipped = 0
+        for doc in payments.where(filter=FieldFilter("paidAt", ">=", since)).stream():
+            d = doc.to_dict() or {}
+            amount = d.get("amount")
+            if d.get("currency", "KRW") != "KRW" or not isinstance(amount, int) or amount < 0:
+                skipped += 1
+                continue
+            approved += amount; paid_count += 1
+        for doc in payments.where(filter=FieldFilter("refundedAt", ">=", since)).stream():
+            d = doc.to_dict() or {}
+            amount = d.get("refundedAmount", d.get("amount") if d.get("status") == "refunded" else None)
+            if d.get("currency", "KRW") != "KRW" or not isinstance(amount, int) or amount < 0:
+                skipped += 1
+                continue
+            refunded += amount; refund_count += 1
+        return {"currency": "KRW", "days": days, "since": since.isoformat(), "approved": approved,
+                "refunded": refunded, "net": approved - refunded, "paid_count": paid_count,
+                "refund_count": refund_count, "skipped_records": skipped}
+
+    def list_policies(self, limit=200):
+        query = self.db.collection("policyDocuments").order_by("updatedAt", direction=self.fs.Query.DESCENDING)
+        return [policy_view(d.id, d.to_dict() or {}) for d in query.limit(limit).stream()]
+
+    def save_policy(self, actor, policy_id, fields):
+        """Create (policy_id None) or update a policy document; audited without its body."""
+        coll = self.db.collection("policyDocuments")
+        ref = coll.document(policy_id) if policy_id else coll.document()
+        batch = self.db.batch()
+        if policy_id:
+            snap = ref.get()
+            if not snap.exists:
+                raise Missing
+            version = int((snap.to_dict() or {}).get("version", 0)) + 1
+            batch.update(ref, {**fields, "version": version, "updatedAt": self.fs.SERVER_TIMESTAMP, "updatedBy": actor})
+        else:
+            batch.set(ref, {**fields, "version": 1, "createdAt": self.fs.SERVER_TIMESTAMP, "createdBy": actor,
+                            "updatedAt": self.fs.SERVER_TIMESTAMP, "updatedBy": actor})
+        batch.set(self.db.collection("adminAuditLogs").document(), {
+            "actorUid": actor, "action": "policy_update" if policy_id else "policy_create", "policyId": ref.id,
+            "kind": fields["kind"], "title": fields["title"], "at": self.fs.SERVER_TIMESTAMP})
+        batch.commit()
+        return policy_view(ref.id, ref.get().to_dict() or {})
+
+    def delete_policy(self, actor, policy_id):
+        ref = self.db.collection("policyDocuments").document(policy_id)
+        snap = ref.get()
+        if not snap.exists:
+            raise Missing
+        data = snap.to_dict() or {}
+        batch = self.db.batch()
+        batch.delete(ref)
+        batch.set(self.db.collection("adminAuditLogs").document(), {
+            "actorUid": actor, "action": "policy_delete", "policyId": policy_id, "kind": data.get("kind"),
+            "title": data.get("title"), "at": self.fs.SERVER_TIMESTAMP})
+        batch.commit()
+        return {"deleted": True, "id": policy_id}
+
     # -- deletion (14) --------------------------------------------------------
     def delete_member(self, uid):
         sub = self.db.collection("subscriptions").document(uid).get()
@@ -520,6 +601,46 @@ class TicketRequest(Strict):
 class AnswerRequest(Strict):
     status: Literal["open", "answered", "closed"]
     reply: Optional[StrictStr] = Field(default=None, max_length=2000)
+
+
+def payment_status(payment):
+    """Admin display status from the latest payments document (None = no payment)."""
+    if not payment:
+        return "unpaid"
+    status = payment.get("status")
+    amount, refunded = payment.get("amount"), payment.get("refundedAmount")
+    if status == "refunded":
+        return "refunded"
+    if status in ("partially_refunded", "partial_refund") or (
+            status == "paid" and isinstance(refunded, int) and refunded > 0):
+        return "refunded" if isinstance(amount, int) and refunded is not None and refunded >= amount else "partial_refund"
+    return "paid" if status == "paid" else "unpaid"
+
+
+def policy_view(policy_id, data):
+    return {"id": policy_id, "kind": data.get("kind"), "title": data.get("title"), "body": data.get("body"),
+            "version": data.get("version", 1), "updated_at": _iso(data.get("updatedAt")),
+            "updated_by": data.get("updatedBy")}
+
+
+def _iso(value):
+    return value.isoformat() if hasattr(value, "isoformat") else None
+
+
+POLICY_KINDS = Literal["개인정보방침", "이용약관", "기타 설정"]
+
+
+class PolicyRequest(Strict):
+    kind: POLICY_KINDS
+    title: StrictStr = Field(min_length=1, max_length=120)
+    body: StrictStr = Field(min_length=1, max_length=60000)
+
+    @field_validator("title", "body")
+    @classmethod
+    def not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("blank")
+        return value.strip()
 
 
 class PlanRequest(Strict):
@@ -690,6 +811,28 @@ def add_routes(router, ctx):
     async def answer_ticket(req: AnswerRequest, ticket_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(ctx.admin)):
         reply = (req.reply or "").strip() or None
         return await call(store().answer_ticket, token["uid"], ticket_id, req.status, reply)
+
+    # -- admin operations dashboard ---------------------------------------------
+    @router.get("/api/admin/revenue", summary="결제 승인·환불 집계 (관리자)")
+    async def admin_revenue(days: int = Query(default=7, ge=1, le=90), token=Depends(ctx.admin)):
+        return await call(store().revenue, days)
+
+    @router.get("/api/admin/policies", summary="정책 문서 목록 (관리자)")
+    async def admin_policies(token=Depends(ctx.admin)):
+        return {"policies": await call(store().list_policies)}
+
+    @router.post("/api/admin/policies", summary="정책 문서 등록 (관리자)", status_code=201)
+    async def admin_policy_create(req: PolicyRequest, token=Depends(ctx.admin)):
+        return await call(store().save_policy, token["uid"], None, req.model_dump())
+
+    @router.put("/api/admin/policies/{policy_id}", summary="정책 문서 수정 (관리자)")
+    async def admin_policy_update(req: PolicyRequest, policy_id: str = Path(pattern=DOC_ID_PATTERN),
+                                  token=Depends(ctx.admin)):
+        return await call(store().save_policy, token["uid"], policy_id, req.model_dump())
+
+    @router.delete("/api/admin/policies/{policy_id}", summary="정책 문서 삭제 (관리자)")
+    async def admin_policy_delete(policy_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(ctx.admin)):
+        return await call(store().delete_policy, token["uid"], policy_id)
 
     # -- admin plan grant (13, 19) -----------------------------------------------
     @router.post("/api/admin/accounts/{uid}/plan", summary="플랜 지정 (관리자)")
