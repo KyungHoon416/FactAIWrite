@@ -72,7 +72,7 @@ def main():
         expect(page.locator("#copy")).to_be_disabled()
         page.evaluate("location.hash='admin'")
         expect(page.locator("#editor-view")).to_be_visible()
-        expect(page).to_have_url(SITE + "/#editor")
+        expect(page).to_have_url(SITE + "/pages/editor/#editor")
         assert not errors, errors
         health = ctx.request.get(SITE + "/api/health").json()
         assert health["status"] == "ok" and health["accounts"] == "firebase"

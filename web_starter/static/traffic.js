@@ -14,7 +14,7 @@
   const source=['google','naver','instagram','facebook','newsletter','kakao'].includes(channel)?channel:channel?'other_campaign':document.referrer?'referral':'direct';
   function send(action){
     if(!session)return;
-    const raw=location.hash.slice(1).split('?')[0]||'home';
+    const raw=window.FactSEO?.entry()||location.hash.slice(1).split('?')[0]||'home';
     fetch('/api/traffic/events',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,headers:{'Content-Type':'application/json'},
       body:JSON.stringify({session,action,route:routes.has(raw)?raw:'other',source,stage:window.HWTAuth?.user?'member':'guest'})}).catch(()=>{});
   }

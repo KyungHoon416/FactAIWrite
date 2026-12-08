@@ -1388,7 +1388,7 @@
     return false;
   }
   function renderRoute(focus = true) {
-    let hash=location.hash.slice(1).split('?')[0];
+    let hash=window.FactSEO?.entry() || location.hash.slice(1).split('?')[0];
     if(hash==='admin'){
       history.replaceState(null,'',location.pathname+location.search+'#editor');
       hash='editor';
@@ -1397,14 +1397,16 @@
     routeName=!hash?'home':editorAliases.includes(hash)?'editor':Object.hasOwn(titles,hash)?hash:'error';
     if(activeDialog){const old=activeDialog;activeDialog=null;old.dataset.replacing="true";old.close();old.remove();}
     editor.hidden=routeName!=='editor';portal.hidden=routeName==='editor';
-    portal.replaceChildren();updateHeader();document.title=(!localDemo()&&realTitles[routeName]||titles[routeName])+' · FactAIwrite';
+    portal.replaceChildren();updateHeader();
+    if(window.FactSEO)window.FactSEO.update(hash);
+    else document.title=(!localDemo()&&realTitles[routeName]||titles[routeName])+' · FactAIwrite';
     if(routeName!=='editor') {
       if (!auth.ready && !['home','about','models','error','help','privacy'].includes(routeName)) portal.append(node('p','계정을 확인하고 있습니다…','portal-muted'));
       else renderers[routeName]();
     }
     if(!focus)return;
     requestAnimationFrame(()=>{
-      if(location.hash.slice(1).split('?')[0]!==hash)return;
+      if((window.FactSEO?.entry() || location.hash.slice(1).split('?')[0])!==hash)return;
       if(focusEditorAnchor(hash))return;
       const title=routeName==='editor'?document.getElementById('page-title'):portal.querySelector('h1');
       if(title){title.tabIndex=-1;title.focus();}
@@ -1458,8 +1460,8 @@
   });
   auth.onChange(sessionChanged);
   if(auth.ready)sessionChanged(); else renderRoute(false);
-  const initialAnchor=location.hash.slice(1).split('?')[0];
+  const initialAnchor=window.FactSEO?.entry() || location.hash.slice(1).split('?')[0];
   if(['source','guide','analysis','result'].includes(initialAnchor))requestAnimationFrame(()=>{
-    if(location.hash.slice(1).split('?')[0]===initialAnchor)focusEditorAnchor(initialAnchor);
+    if((window.FactSEO?.entry() || location.hash.slice(1).split('?')[0])===initialAnchor)focusEditorAnchor(initialAnchor);
   });
 })();
