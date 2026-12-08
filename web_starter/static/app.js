@@ -303,7 +303,7 @@ function buttons() {
   $('accept').textContent = selected.size ? '선택한 수정 적용' : report ? '원문 유지 확인' : '선택한 수정 적용';
   $('all').disabled = busy || !report?.edits.some(edit => !generated(edit)) || committed;
   $('none').disabled = busy || !has || committed;
-  $('all').textContent = report && hasNeuralCorrection(report.edits) ? '기본 제안 선택' : $('generator').checked ? '규칙만 선택' : '전체 선택';
+  $('all').textContent = report && hasNeuralCorrection(report.edits) ? '규칙 제안 선택' : $('generator').checked ? '규칙만 선택' : '전체 선택';
   $('copy').disabled = busy || !committed;
   $('share-stats').hidden = !committed || !report?.edits.length || !window.HWTAuth?.profile;
   $('share-stats').disabled = busy || report?.shared === true;
@@ -411,7 +411,7 @@ function renderList() {
     check.setAttribute('aria-label', `제안 ${index + 1} 적용: ${edit.original} → ${edit.replacement || '삭제'}`);
     const body = element('span', undefined, 'item-body');
     const meta = element('span', undefined, 'item-meta');
-    const decision = element('span', selected.has(edit.id) ? committed ? '적용 완료' : '선택됨' : generated(edit) && !committed ? '개별 선택 필요' : '제외됨');
+    const decision = element('span', selected.has(edit.id) ? committed ? '적용 완료' : '선택됨' : (generated(edit) || edit.source === 'neural') && !committed ? '개별 선택 필요' : '제외됨');
     const neural = edit.source === 'neural';
     const category = generated(edit) ? '신경망 문장 제안' : neural ? (Object.hasOwn(NEURAL_TYPES, edit.edit_type) ? NEURAL_TYPES[edit.edit_type] : '교정') :
       (showRuleSource ? '규칙 · ' : '') + (edit.structure ? '문장 구조' : '표현 다듬기');
@@ -529,7 +529,7 @@ $('accept').addEventListener('click', async () => {
 $('all').addEventListener('click', () => {
   if (!report || busy || committed) return;
   selected = defaultChoices(report.edits); renderList(); draw();
-  status(hasNeuralCorrection(report.edits) ? '기본 선택된 교정·규칙 제안을 선택했습니다. 아직 원문에는 적용되지 않았습니다.' :
+  status(hasNeuralCorrection(report.edits) ? '규칙 제안을 선택했습니다. 신경망 교정은 내용을 확인한 뒤 개별 선택해 주세요.' :
     $('generator').checked ? '규칙 제안을 선택했습니다. 신경망 제안은 내용을 확인한 뒤 개별 선택해 주세요.' : '모든 제안을 선택했습니다. 아직 원문에는 적용되지 않았습니다.');
 });
 $('none').addEventListener('click', () => { if (!report || busy || committed) return; selected.clear(); renderList(); draw(); status('모든 제안을 제외했습니다. 원문을 유지할 수 있습니다.'); });

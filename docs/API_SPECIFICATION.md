@@ -44,6 +44,7 @@
 | `edits[].rank_score` | editorial_rank_v50 점수 (0~1). 확률이나 정확도가 아니다 |
 | `edits[].checks` | 검증 항목별 통과 여부 |
 | `edits[].applicable` | 기본 미리보기에 들어갔는지 여부 |
+| (neural 편집) | `default_selected: false`, `preview_start/end: null`. 사용자가 개별 선택해야 적용된다. 서버 설정 `HWT_NEURAL_DEFAULT_SELECTED=1`이면 기본 선택되고 미리보기에도 반영된다 |
 | `neural_execution` | 아래 표 |
 | `rejected_candidates` | 검증에서 떨어진 후보 수를 사유별로 집계한 값. 후보 문장 자체는 반환하지 않는다 |
 | `timing_ms` | 전체와 단계별 처리 시간 |

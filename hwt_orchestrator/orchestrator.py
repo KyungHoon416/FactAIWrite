@@ -37,6 +37,17 @@ NOTE = ("parameters_invoked는 실제 추론에 참여한 모델의 구성 파�
 
 # --------------------------------------------------------------------------- config
 
+def neural_default_selected() -> bool:
+    """Neural corrections start unselected unless HWT_NEURAL_DEFAULT_SELECTED=1.
+
+    Real-document checks (2026-12-08) found wrong corrections reaching the
+    preview, so a person must opt in to each one until quality is proven."""
+    value = os.environ.get("HWT_NEURAL_DEFAULT_SELECTED", "0").strip()
+    if value not in ("0", "1"):
+        raise ValueError("HWT_NEURAL_DEFAULT_SELECTED must be '0' or '1'")
+    return value == "1"
+
+
 def neural_mode_default() -> str:
     mode = os.environ.get("HWT_NEURAL_MODE", "off").strip().lower()
     if mode not in ("off", "standard"):
@@ -378,6 +389,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
                 "rule": "neural_correction", "reason": "신경망 교정 제안: " + {"spacing": "띄어쓰기", "spelling": "맞춤법",
                                                                         "particle": "조사"}.get(edit_type, edit_type),
                 "source": "neural", "default_selected": True, "structure": False, "priority": 1,
+                "preview_start": None, "preview_end": None,
                 "unit": unit["id"], "paragraph": unit["paragraph"], "checks": checks,
                 "edit_type": edit_type, "model_id": cfg["gap_id"] if "gap_editor" in best["models"] else best["models"][0],
                 "models": [cfg["gap_id"] if m == "gap_editor" else m for m in best["models"]],
@@ -417,7 +429,20 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
             key = "gap_editor" if m == cfg["gap_id"] else m
             if key in tracker.accepted:
                 tracker.accepted[key] += 1
-    if kept:
+    selected_by_default = neural_default_selected()
+    for p in kept:
+        p["default_selected"] = selected_by_default
+    if kept and not selected_by_default:
+        # Offered for individual selection only: the preview, its checks and the
+        # rule edits' preview offsets stay exactly as the engine produced them.
+        # admit() above already verified every kept edit together with the rule
+        # defaults, so any combination a user selects is re-checked at accept.
+        report["edits"] = sorted(report["edits"] + kept, key=lambda e: e["start"])
+        report["status"] = "review_required"
+        for unit in report["units"]:
+            if any(e["unit"] == unit["id"] for e in kept) and unit.get("status") == "unchanged":
+                unit["status"] = "review_required"
+    elif kept:
         all_defaults = defaults + kept
         preview, mapped = compose(text, all_defaults)
         positions = {(e["start"], e["end"]): (e["preview_start"], e["preview_end"]) for e in mapped}

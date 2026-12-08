@@ -248,11 +248,17 @@ test('health exposes actual reported versions without claiming supported editing
 test('checked-in neural review validates when the client leaves neural_mode unspecified', () => {
   const f = neuralFixture();
   assert.equal(Object.hasOwn(f.payload, 'neural_mode'), false);
-  assert(f.review.edits.some(edit => edit.source === 'neural' && edit.default_selected));
+  const neural = f.review.edits.filter(edit => edit.source === 'neural');
+  assert(neural.length > 0);
+  for (const edit of neural) {
+    assert.equal(edit.default_selected, false);
+    assert.equal(edit.preview_start, null);
+    assert.equal(edit.preview_end, null);
+  }
   assert(f.review.edits.some(edit => edit.source === 'rule' && edit.default_selected));
   assert.equal(f.review.source_sha256, digest(f.payload.text));
   assert.equal(api.validateReview(f.review, f.payload), f.review);
-  assert.equal(api.compose(f.payload.text, f.review.edits.filter(edit => edit.source !== 'generator' && edit.default_selected)).output,
+  assert.equal(api.compose(f.payload.text, f.review.edits.filter(edit => edit.source === 'rule' && edit.default_selected)).output,
     f.review.preview);
 });
 
@@ -267,16 +273,20 @@ test('checked-in neural accept request and response validate unchanged with wire
   assert.deepEqual(f, original, 'validation must not mutate the stored wire examples');
 });
 
-test('neural review rejects replacement and preview corruption from the real sample', () => {
+test('neural review rejects forged originals and previews; accept rejects a forged selected replacement', () => {
   const mutations = [
-    r => r.edits.find(edit => edit.source === 'neural').replacement += '변조',
+    r => r.edits.find(edit => edit.source === 'neural').original += '변조',
     r => r.preview += '변조',
-    r => r.edits.find(edit => edit.source === 'neural').preview_end++,
   ];
   for (const mutate of mutations) {
     const f = neuralFixture(); mutate(f.review);
     assert.throws(() => api.validateReview(f.review, f.payload), {code: 'INVALID_RESPONSE'});
   }
+  const f = neuralFixture();
+  const chosen = f.accept.edits.find(edit => edit.source === 'neural' && f.acceptPayload.selected_ids.includes(edit.id));
+  assert(chosen);
+  chosen.replacement += '변조';
+  assert.throws(() => api.validateAccept(f.accept, f.acceptPayload, f.review), {code: 'INVALID_RESPONSE'});
 });
 
 test('unknown edit sources are rejected in both real neural review and accept samples', () => {

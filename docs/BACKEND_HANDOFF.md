@@ -99,3 +99,25 @@ standard 모드로 실제 UI에서 분석하면 `editor-api.js`의 응답 검증
   | `neural_stage_unavailable` | 신경망 교정 단계 오류. 규칙 결과는 정상이다 |
 
 - `contracts/samples/review.neural.response.json`을 갱신했다. 생성 모델이 꺼진 사유가 추가됐다.
+
+## 9. 신경망 교정은 기본 미선택으로 변경 (2026-12-08)
+
+실제 문서 2편으로 점검하는 동안 잘못된 신경망 교정 2건이 미리보기에 그대로 들어갔다 ("더 나은 → 더 나는", "결과물을 → 결과 물을"). 검증기는 보완했지만, 품질이 충분히 확인될 때까지 **사람이 하나씩 골라야 적용되도록** 바꿨다.
+
+- `source: "neural"` 편집의 `default_selected`가 **false**, `preview_start`/`preview_end`가 **null**이 되었다. 생성 제안(generator)과 같은 형태다.
+- `preview`, `checks`, 규칙 편집의 미리보기 좌표는 엔진 결과를 그대로 쓴다. 즉 기본 미리보기는 규칙 편집만 반영한다.
+- 미선택 neural 편집도 서버에서 규칙 기본 편집과 함께 적용해 검증을 통과한 것만 내려준다. 사용자가 고르면 accept할 때 다시 검증한다.
+- 서버 설정 `HWT_NEURAL_DEFAULT_SELECTED=1`이면 예전처럼 기본 선택 + 미리보기 반영으로 돌아간다. 기본값은 `0`이다.
+- 2절의 "neural은 default_selected true" 설명은 이 절로 대체한다. 미리보기 계산 규칙 `source !== 'generator' && default_selected`은 그대로 맞다.
+- 샘플 `contracts/samples/review.neural.response.json`과 `accept.neural.response.json`을 갱신했다.
+
+프론트엔드에서 맞춰야 할 부분:
+
+1. `qa/editor-api.test.cjs`의 테스트 2개가 예전 가정(neural 기본 선택)에 묶여 있어 실패한다.
+   - 22번 "checked-in neural review validates when the client leaves neural_mode unspecified": `edit.source === 'neural' && edit.default_selected`를 단정한다.
+   - 24번 "neural review rejects replacement and preview corruption from the real sample": neural 치환 위조를 미리보기 불일치로 잡을 것으로 기대한다.
+     - neural 편집이 미리보기에 들어가지 않으므로 이 방법으로는 잡을 수 없다.
+     - 위조는 accept 단계에서 막힌다: 서버가 ID를 다시 계산해 재검증하고, `validateAccept`가 결과를 비교한다.
+2. `app.js` 문구
+   - 미선택 neural 항목이 지금은 "제외됨"으로 보인다. 생성 제안처럼 "개별 선택 필요"로 보이게 하면 자연스럽다.
+   - "기본 제안 선택" 버튼을 누르면 나오는 문구 "기본 선택된 교정·규칙 제안을 선택했습니다"를 "규칙 제안을 선택했습니다. 신경망 교정은 내용을 확인한 뒤 개별 선택해 주세요."로 바꾼다.

@@ -31,7 +31,7 @@
         "copy_rate": 0.8492,
         "harmful_change_rate": 0.1357,
         "terminated_rate": 1.0,
-        "p50_ms": 0.41,
+        "p50_ms": 0.48,
         "by_group": {
           "keep": "73/84",
           "particle": "0/168",
@@ -94,7 +94,7 @@
         "copy_rate": 0.523,
         "harmful_change_rate": 0.1006,
         "terminated_rate": 1.0,
-        "p50_ms": 0.43,
+        "p50_ms": 0.56,
         "by_group": {
           "editorial_v50": "11/26",
           "lexical": "4/4",
@@ -128,7 +128,7 @@
         "copy_rate": 0.9799,
         "harmful_change_rate": 0.005,
         "terminated_rate": 1.0,
-        "p50_ms": 0.41,
+        "p50_ms": 0.53,
         "by_group": {
           "keep": "84/84",
           "particle": "0/168",
@@ -154,7 +154,7 @@
         "copy_rate": 0.9052,
         "harmful_change_rate": 0.0,
         "terminated_rate": 1.0,
-        "p50_ms": 0.42,
+        "p50_ms": 0.5,
         "by_group": {
           "editorial_v50": "10/26",
           "lexical": "0/4",
@@ -191,7 +191,7 @@
         "copy_rate": 0.1407,
         "harmful_change_rate": 0.0034,
         "terminated_rate": 1.0,
-        "p50_ms": 0.44,
+        "p50_ms": 0.49,
         "by_group": {
           "keep": "84/84",
           "particle": "168/168",
@@ -254,7 +254,7 @@
         "copy_rate": 0.4511,
         "harmful_change_rate": 0.2328,
         "terminated_rate": 1.0,
-        "p50_ms": 0.41,
+        "p50_ms": 0.47,
         "by_group": {
           "editorial_v50": "7/26",
           "lexical": "3/4",
@@ -282,25 +282,25 @@
       "verified_injection_test": {
         "n": 597,
         "errors": 0,
-        "exact_rate": 0.933,
-        "fix_rate": 0.922,
+        "exact_rate": 0.8978,
+        "fix_rate": 0.8811,
         "keep_rate": 1.0,
-        "copy_rate": 0.206,
+        "copy_rate": 0.2412,
         "harmful_change_rate": 0.0017,
         "terminated_rate": 1.0,
-        "p50_ms": 0.42,
+        "p50_ms": 0.48,
         "by_group": {
           "keep": "84/84",
-          "particle": "146/168",
+          "particle": "134/168",
           "particle+spacing_after_particle": "2/7",
           "particle+spacing_detached_particle": "1/1",
-          "spacing_after_particle": "170/179",
-          "spacing_after_particle+particle": "4/5",
+          "spacing_after_particle": "163/179",
+          "spacing_after_particle+particle": "3/5",
           "spacing_after_particle+spelling": "0/2",
           "spacing_bound_noun": "5/5",
           "spacing_detached_particle": "129/129",
           "spacing_detached_particle+particle": "0/1",
-          "spacing_detached_particle+spacing_after_particle": "4/4",
+          "spacing_detached_particle+spacing_after_particle": "3/4",
           "spelling": "11/11",
           "spelling+particle": "1/1"
         }
@@ -314,7 +314,7 @@
         "copy_rate": 0.9109,
         "harmful_change_rate": 0.0,
         "terminated_rate": 1.0,
-        "p50_ms": 0.42,
+        "p50_ms": 0.5,
         "by_group": {
           "editorial_v50": "10/26",
           "lexical": "0/4",
@@ -355,10 +355,10 @@
       "exact_rate": -0.1178
     },
     "verified_injection_test": {
-      "fix_rate": 0.9045,
+      "fix_rate": 0.8636,
       "keep_rate": 0.0,
       "harmful_change_rate": -0.0033,
-      "exact_rate": 0.7772
+      "exact_rate": 0.742
     },
     "verified_engine_benchmark": {
       "fix_rate": -0.0098,

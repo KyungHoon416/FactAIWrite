@@ -2,7 +2,7 @@
   "version": "5.0.0",
   "original": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다. 팀원들과 협력하여 문제를 해결했습니다.",
   "output": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다. 팀원들과 협력하여 문제를 해결했습니다.",
-  "preview": "보고서를 작성할때 자료를 꼼꼼히 확인했습니다. 팀원들과 협력해 문제를 해결했습니다.",
+  "preview": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다. 팀원들과 협력해 문제를 해결했습니다.",
   "edits": [
     {
       "start": 0,
@@ -12,9 +12,11 @@
       "rule": "neural_correction",
       "reason": "신경망 교정 제안: 조사",
       "source": "neural",
-      "default_selected": true,
+      "default_selected": false,
       "structure": false,
       "priority": 1,
+      "preview_start": null,
+      "preview_end": null,
       "unit": 0,
       "paragraph": 0,
       "checks": {
@@ -47,9 +49,7 @@
       },
       "requires_human_review": true,
       "semantic_equivalence_verified": false,
-      "id": "550e8c4fdc4adfc60ab26ffa",
-      "preview_start": 0,
-      "preview_end": 4
+      "id": "550e8c4fdc4adfc60ab26ffa"
     },
     {
       "start": 10,
@@ -59,9 +59,11 @@
       "rule": "neural_correction",
       "reason": "신경망 교정 제안: 띄어쓰기",
       "source": "neural",
-      "default_selected": true,
+      "default_selected": false,
       "structure": false,
       "priority": 1,
+      "preview_start": null,
+      "preview_end": null,
       "unit": 0,
       "paragraph": 0,
       "checks": {
@@ -94,9 +96,7 @@
       },
       "requires_human_review": true,
       "semantic_equivalence_verified": false,
-      "id": "099a1caff4d50ed4c447c100",
-      "preview_start": 10,
-      "preview_end": 13
+      "id": "099a1caff4d50ed4c447c100"
     },
     {
       "start": 32,
@@ -117,8 +117,8 @@
       "unit": 1,
       "paragraph": 0,
       "id": "8c67813578dedf1ea532c7bf",
-      "preview_start": 31,
-      "preview_end": 34,
+      "preview_start": 32,
+      "preview_end": 35,
       "source": "rule",
       "default_selected": true
     }
@@ -227,7 +227,7 @@
   "offset_unit": "unicode_codepoint",
   "candidate_count": 1,
   "router_calls": 0,
-  "changed_units": 2,
+  "changed_units": 1,
   "unmatched_delimiter": false,
   "generation_mode": "off",
   "service_version": "0.2.0",
@@ -271,7 +271,7 @@
         "model_id": "edit_router_v32",
         "parameters": 98548,
         "calls": 2,
-        "ms": 0.54,
+        "ms": 0.45,
         "candidates": 0,
         "candidates_accepted": 0,
         "role": "routing"
@@ -280,7 +280,7 @@
         "model_id": "gap_editor:r3",
         "parameters": 52624,
         "calls": 2,
-        "ms": 1.51,
+        "ms": 1.57,
         "candidates": 1,
         "candidates_accepted": 2,
         "role": "correction_candidates"
@@ -289,7 +289,7 @@
         "model_id": "semantic_pair_v24",
         "parameters": 53547,
         "calls": 1,
-        "ms": 0.38,
+        "ms": 0.36,
         "candidates": 0,
         "candidates_accepted": 0,
         "role": "meaning_cross_check"
@@ -298,7 +298,7 @@
         "model_id": "editorial_rank_v50",
         "parameters": 74313,
         "calls": 2,
-        "ms": 0.31,
+        "ms": 0.32,
         "candidates": 0,
         "candidates_accepted": 0,
         "role": "candidate_scoring"
@@ -320,6 +320,6 @@
   },
   "release_id": "e215475e774a2760",
   "timing_ms": {
-    "neural_stage": 19.8
+    "neural_stage": 19.15
   }
 }

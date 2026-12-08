@@ -10,9 +10,11 @@
       "rule": "neural_correction",
       "reason": "신경망 교정 제안: 조사",
       "source": "neural",
-      "default_selected": true,
+      "default_selected": false,
       "structure": false,
       "priority": 1,
+      "preview_start": 0,
+      "preview_end": 4,
       "unit": 0,
       "paragraph": 0,
       "checks": {
@@ -45,9 +47,7 @@
       },
       "requires_human_review": true,
       "semantic_equivalence_verified": false,
-      "id": "550e8c4fdc4adfc60ab26ffa",
-      "preview_start": 0,
-      "preview_end": 4
+      "id": "550e8c4fdc4adfc60ab26ffa"
     },
     {
       "start": 10,
@@ -57,9 +57,11 @@
       "rule": "neural_correction",
       "reason": "신경망 교정 제안: 띄어쓰기",
       "source": "neural",
-      "default_selected": true,
+      "default_selected": false,
       "structure": false,
       "priority": 1,
+      "preview_start": 10,
+      "preview_end": 13,
       "unit": 0,
       "paragraph": 0,
       "checks": {
@@ -92,9 +94,7 @@
       },
       "requires_human_review": true,
       "semantic_equivalence_verified": false,
-      "id": "099a1caff4d50ed4c447c100",
-      "preview_start": 10,
-      "preview_end": 13
+      "id": "099a1caff4d50ed4c447c100"
     }
   ],
   "checks": {
