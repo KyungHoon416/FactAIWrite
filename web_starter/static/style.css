@@ -40,3 +40,6 @@ main{max-width:1280px;margin:auto;padding:52px 40px 0}.intro{display:flex;align-
 @media(pointer:coarse) and (max-width:720px){
  #editor-view:has(textarea:focus) .editor-shortcuts{display:none}
 }
+.neural-badge{display:inline-block;margin-inline-start:.55em;padding:2px 6px;border-radius:4px;background:#e1ecf6;color:#24506e;font-weight:650}
+.neural-execution{margin:14px 0;padding:12px 14px;border-inline-start:3px solid var(--line)}
+.neural-execution h3,.neural-execution h4{margin:7px 0 3px}.neural-execution ul{margin:0 0 8px;padding-inline-start:1.5em}

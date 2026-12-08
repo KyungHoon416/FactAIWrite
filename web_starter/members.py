@@ -495,7 +495,7 @@ class PreferencesRequest(Strict):
 
 class FeedbackEvent(Strict):
     rule: StrictStr = Field(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")
-    source: Literal["rule", "generator"] = "rule"
+    source: Literal["rule", "generator", "neural"] = "rule"
     decision: Literal["accepted", "rejected"]
 
 

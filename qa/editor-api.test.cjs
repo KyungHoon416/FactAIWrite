@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const {readFileSync} = require('node:fs');
+const {join} = require('node:path');
 const api = require('../web_starter/static/editor-api.js');
 const clone = value => JSON.parse(JSON.stringify(value));
 const digest = text => crypto.createHash('sha256').update(text).digest('hex');
@@ -29,6 +31,16 @@ function fixture(mode = 'off') {
     checks: review.checks, applied: true, semantic_equivalence_verified: false, generation_mode: mode,
     generation: mode === 'off' ? null : generation};
   return {payload, review, acceptPayload, accept};
+}
+
+// Read the checked-in engine/service wire examples without rewriting their
+// neural sources or accept defaults into the older synthetic rule contract.
+function neuralFixture() {
+  const sample = name => JSON.parse(readFileSync(join(__dirname, '../contracts/samples', name), 'utf8'));
+  const review = sample('review.neural.response.json');
+  const payload = {text: review.original, genre: 'resume', allow_structure: false, required: [], generation_mode: 'off'};
+  return {payload, review, wireReviewPayload: sample('review.neural.request.json'),
+    acceptPayload: sample('accept.neural.request.json'), accept: sample('accept.neural.response.json')};
 }
 
 test('Unicode codepoint offsets convert to UTF-16 without splitting astral or combining text', () => {
@@ -231,4 +243,131 @@ test('health exposes actual reported versions without claiming supported editing
   const result = await api.createClient({fetch: async () => response(data)}).health();
   assert.deepEqual(result.data, data);
   assert.throws(() => api.validateHealth({status: 'ok'}));
+});
+
+test('checked-in neural review validates when the client leaves neural_mode unspecified', () => {
+  const f = neuralFixture();
+  assert.equal(Object.hasOwn(f.payload, 'neural_mode'), false);
+  assert(f.review.edits.some(edit => edit.source === 'neural' && edit.default_selected));
+  assert(f.review.edits.some(edit => edit.source === 'rule' && edit.default_selected));
+  assert.equal(f.review.source_sha256, digest(f.payload.text));
+  assert.equal(api.validateReview(f.review, f.payload), f.review);
+  assert.equal(api.compose(f.payload.text, f.review.edits.filter(edit => edit.source !== 'generator' && edit.default_selected)).output,
+    f.review.preview);
+});
+
+test('checked-in neural accept request and response validate unchanged with wire defaults', () => {
+  const f = neuralFixture(), original = clone(f);
+  assert.equal(Object.hasOwn(f.acceptPayload, 'allow_structure'), false);
+  assert.equal(Object.hasOwn(f.acceptPayload, 'required'), false);
+  assert.equal(Object.hasOwn(f.acceptPayload, 'generation_mode'), false);
+  api.validateReview(f.review, f.payload);
+  assert.equal(api.validateAccept(f.accept, f.acceptPayload, f.review), f.accept);
+  assert.equal(api.validateSelection(f.acceptPayload, f.review).output, f.accept.output);
+  assert.deepEqual(f, original, 'validation must not mutate the stored wire examples');
+});
+
+test('neural review rejects replacement and preview corruption from the real sample', () => {
+  const mutations = [
+    r => r.edits.find(edit => edit.source === 'neural').replacement += '변조',
+    r => r.preview += '변조',
+    r => r.edits.find(edit => edit.source === 'neural').preview_end++,
+  ];
+  for (const mutate of mutations) {
+    const f = neuralFixture(); mutate(f.review);
+    assert.throws(() => api.validateReview(f.review, f.payload), {code: 'INVALID_RESPONSE'});
+  }
+});
+
+test('unknown edit sources are rejected in both real neural review and accept samples', () => {
+  for (const source of ['unknown', '', null, 'Neural']) {
+    const f = neuralFixture(); f.review.edits[0].source = source;
+    assert.throws(() => api.validateReview(f.review, f.payload), {code: 'INVALID_RESPONSE'});
+    const accepted = neuralFixture(); accepted.accept.edits[0].source = source;
+    assert.throws(() => api.validateAccept(accepted.accept, accepted.acceptPayload, accepted.review), {code: 'INVALID_RESPONSE'});
+  }
+});
+
+test('optional neural mode accepts omission, off and standard but rejects explicit null and unknown values before fetch', async () => {
+  const f = neuralFixture();
+  api.validateReview(f.review, {...f.payload, neural_mode: 'standard'});
+  const legacy = fixture();
+  api.validateReview({...legacy.review, neural_mode: 'off'}, {...legacy.payload, neural_mode: 'off'});
+  let calls = 0;
+  const client = api.createClient({fetch: async () => { calls++; return response(f.review); }});
+  for (const neural_mode of [null, '', 'automatic', true, 0, [], {}])
+    await assert.rejects(client.review({...f.payload, neural_mode}), {code: 'INVALID_REQUEST'});
+  assert.equal(calls, 0);
+  await client.review(f.payload);
+  assert.equal(calls, 1, 'omission remains a valid server-default request');
+});
+
+test('explicit neural mode mismatches and changed selection modes cannot reuse the review', () => {
+  const f = neuralFixture();
+  assert.throws(() => api.validateReview(f.review, {...f.payload, neural_mode: 'off'}));
+  assert.throws(() => api.validateSelection({...f.acceptPayload, neural_mode: 'off'}, f.review), {code: 'STALE_SELECTION'});
+  const response = {...f.accept, neural_mode: 'off'};
+  assert.throws(() => api.validateAccept(response, f.acceptPayload, f.review));
+});
+
+test('a release-bound neural review requires the identical release on accept, including against omission', () => {
+  const f = neuralFixture();
+  assert.equal(typeof f.review.release_id, 'string');
+  assert.equal(f.review.release_id, f.accept.release_id);
+  api.validateAccept(f.accept, f.acceptPayload, f.review);
+  for (const release_id of ['f'.repeat(16), null, undefined, 42, {}]) {
+    const accepted = clone(f.accept);
+    if (release_id === undefined) delete accepted.release_id;
+    else accepted.release_id = release_id;
+    assert.throws(() => api.validateAccept(accepted, f.acceptPayload, f.review),
+      {code: 'VERSION_MISMATCH', message: '모델 버전이 바뀌었습니다. 다시 분석해 주세요.'});
+  }
+  const legacy = fixture();
+  assert.equal(Object.hasOwn(legacy.review, 'release_id'), false);
+  assert.equal(Object.hasOwn(legacy.accept, 'release_id'), false);
+  api.validateAccept(legacy.accept, legacy.acceptPayload, legacy.review);
+});
+
+test('real neural accept rejects changed source slices, selected edits, output and checks', () => {
+  const mutations = [a => a.edits[0].original += '변조', a => a.edits[0].replacement += '변조',
+    a => a.edits[0].start++, a => a.edits[0].preview_end++, a => a.edits[0].source = 'rule',
+    a => a.edits[0].id = 'e'.repeat(24), a => a.edits.pop(), a => a.output += '변조',
+    a => a.checks.forward_patch = false];
+  for (const mutate of mutations) {
+    const f = neuralFixture(); mutate(f.accept);
+    assert.throws(() => api.validateAccept(f.accept, f.acceptPayload, f.review), {code: 'INVALID_RESPONSE'});
+  }
+});
+
+test('neural correction defaults remain separate from opt-in generator overlap policy', () => {
+  const f = neuralFixture();
+  f.payload.generation_mode = f.review.generation_mode = 'suggest';
+  Object.assign(f.review.generation, {mode: 'suggest', status: 'complete', attempted: 1, suggested: 1, model_sha256: 'f'.repeat(64)});
+  const generated = {...f.review.edits[0], id: 'd'.repeat(24), start: 0, end: Array.from(f.payload.text).length,
+    original: f.payload.text, replacement: f.review.preview, source: 'generator', rule: 'neural_generation',
+    default_selected: false, preview_start: null, preview_end: null};
+  f.review.edits.push(generated);
+  api.validateReview(f.review, f.payload);
+  const selection = {...f.acceptPayload, generation_mode: 'suggest', selected_ids: [f.review.edits[0].id, generated.id]};
+  assert.throws(() => api.validateSelection(selection, f.review), {code: 'OVERLAPPING_EDITS'});
+  assert.equal(api.validateSelection({...selection, selected_ids: [generated.id]}, f.review).output, generated.replacement);
+  generated.default_selected = true;
+  assert.throws(() => api.validateReview(f.review, f.payload), {code: 'INVALID_RESPONSE'});
+});
+
+test('transport validates actual neural samples end to end while preserving the accept selection', async () => {
+  const f = neuralFixture(), calls = [];
+  const client = api.createClient({fetch: async (path, options) => {
+    calls.push({path, payload: JSON.parse(options.body)});
+    return response(path === '/api/review' ? f.review : f.accept);
+  }});
+  const reviewed = await client.review(f.wireReviewPayload);
+  const accepted = await client.accept(f.acceptPayload, reviewed.data);
+  assert.equal(accepted.data.output, f.accept.output);
+  assert.deepEqual(calls.map(call => call.path), ['/api/review', '/api/accept']);
+  assert.deepEqual(calls[0].payload, f.wireReviewPayload, 'request defaults must not rewrite the wire request');
+  assert.deepEqual(calls[1].payload, f.acceptPayload);
+  assert.equal(calls[1].payload.source_sha256, f.acceptPayload.source_sha256);
+  assert.deepEqual(calls[1].payload.selected_ids, f.acceptPayload.selected_ids);
+  assert.equal(calls[1].payload.neural_mode, 'standard');
 });

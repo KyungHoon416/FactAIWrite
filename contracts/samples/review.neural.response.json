@@ -271,7 +271,7 @@
         "model_id": "edit_router_v32",
         "parameters": 98548,
         "calls": 2,
-        "ms": 0.38,
+        "ms": 0.54,
         "candidates": 0,
         "candidates_accepted": 0,
         "role": "routing"
@@ -280,7 +280,7 @@
         "model_id": "gap_editor:r3",
         "parameters": 52624,
         "calls": 2,
-        "ms": 1.44,
+        "ms": 1.51,
         "candidates": 1,
         "candidates_accepted": 2,
         "role": "correction_candidates"
@@ -289,7 +289,7 @@
         "model_id": "semantic_pair_v24",
         "parameters": 53547,
         "calls": 1,
-        "ms": 0.33,
+        "ms": 0.38,
         "candidates": 0,
         "candidates_accepted": 0,
         "role": "meaning_cross_check"
@@ -309,6 +309,10 @@
       {
         "model_id": "attention_editor_v23",
         "reason": "no_eligible_input"
+      },
+      {
+        "model_id": "style_generator_v50",
+        "reason": "generation_mode_off"
       }
     ],
     "rejection_counts": {},
@@ -316,6 +320,6 @@
   },
   "release_id": "e215475e774a2760",
   "timing_ms": {
-    "neural_stage": 20.25
+    "neural_stage": 19.8
   }
 }

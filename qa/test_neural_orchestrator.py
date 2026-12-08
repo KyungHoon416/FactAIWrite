@@ -66,6 +66,12 @@ class DefaultOff(unittest.TestCase):
         self.assertFalse([e for e in report["edits"] if e["source"] == "neural"])
         names = [m["model_id"] for m in report["neural_execution"]["models_not_invoked"]]
         self.assertIn("neural_orchestrator", names)
+        self.assertIn("style_generator_v50", names)
+        # With generation on but neural off, the generator still appears as invoked.
+        gen = self.client.post("/api/review", json={"text": TEXT, "generation_mode": "suggest"}).json()
+        if gen["generation"]["attempted"]:
+            ids = [m["model_id"] for m in gen["neural_execution"]["models_invoked"]]
+            self.assertIn("style_generator_v50", ids)
         self.assertIsNone(report["release_id"])
 
 
@@ -120,6 +126,27 @@ class StandardMode(unittest.TestCase):
         self.assertLessEqual(ex["parameters_invoked"], ex["parameters_loaded"] + 74313)
         self.assertEqual(len(invoked), len(ex["models_invoked"]))
         self.assertTrue(ex["release_id"])
+
+    def test_generator_runs_are_recorded(self):
+        # generation_mode=suggest runs style_generator_v50 outside the orchestrator;
+        # it must still appear in the execution record with its real call count.
+        self.req["generation_mode"] = "suggest"
+        report = self.review()
+        attempted = report["generation"]["attempted"]
+        self.assertGreater(attempted, 0)
+        ex = report["neural_execution"]
+        invoked = {m["model_id"]: m for m in ex["models_invoked"]}
+        self.assertEqual(invoked["style_generator_v50"]["calls"], attempted)
+        self.assertEqual(invoked["style_generator_v50"]["parameters"], 143083)
+        self.assertEqual(invoked["style_generator_v50"]["candidates_accepted"], report["generation"]["suggested"])
+        self.assertIn("style_generator_v50", ex["models_loaded"])
+        self.assertEqual(ex["parameters_invoked"], sum(m["parameters"] for m in invoked.values()))
+        self.assertNotIn("style_generator_v50", [m["model_id"] for m in ex["models_not_invoked"]])
+
+    def test_generator_off_is_listed_with_reason(self):
+        ex = self.review()["neural_execution"]
+        self.assertIn({"model_id": "style_generator_v50", "reason": "generation_mode_off"}, ex["models_not_invoked"])
+        self.assertNotIn("style_generator_v50", [m["model_id"] for m in ex["models_invoked"]])
 
     def test_accept_revalidates_and_applies_selected_neural_edit(self):
         report = self.review()
@@ -256,3 +283,11 @@ class AdminReleases(unittest.TestCase):
     def test_rollback_without_history_is_conflict(self):
         r = self.call("post", "/api/admin/models/rollback", {"reason": "없음", "confirm": True})
         self.assertEqual(r.status_code, 409)
+
+
+class FeedbackSchema(unittest.TestCase):
+    def test_member_feedback_accepts_neural_source(self):
+        from web_starter.members import FeedbackEvent
+        self.assertEqual(FeedbackEvent(rule="neural_correction", source="neural", decision="accepted").source, "neural")
+        with self.assertRaises(Exception):
+            FeedbackEvent(rule="neural_correction", source="unknown", decision="accepted")

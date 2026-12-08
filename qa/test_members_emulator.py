@@ -239,6 +239,48 @@ class MemberData(unittest.TestCase):
                   "policy_version": POLICY_VERSIONS["feedback_stats"], "decision": "withdrawn"})
         self.assertEqual(list(self.db.collection("feedbackEvents").stream()), [])
 
+    def test_feedback_keeps_neural_source(self):
+        # One accepted particle correction, one rejected, one rejected rule edit.
+        body = {"engine_version": "5.0.0", "events": [
+            {"rule": "neural_correction", "source": "neural", "decision": "accepted"},
+            {"rule": "neural_correction", "source": "neural", "decision": "rejected"},
+            {"rule": "cooperation", "source": "rule", "decision": "rejected"}]}
+
+        def stored(uid):
+            return sorted((d["rule"], d["source"], d["decision"]) for d in
+                          (s.to_dict() for s in self.db.collection("feedbackEvents").stream()) if d["uid"] == uid)
+
+        # Without consent: 403 and nothing written.
+        self.assertEqual(self.call("POST", "/api/feedback", "bob", body).status_code, 403)
+        self.assertEqual(list(self.db.collection("feedbackEvents").stream()), [])
+        self.grant("alice", "feedback_stats")
+        r = self.call("POST", "/api/feedback", "alice", body)
+        self.assertEqual((r.status_code, r.json()), (201, {"stored": 3}))
+        self.assertEqual(stored("alice1"), [("cooperation", "rule", "rejected"),
+                                            ("neural_correction", "neural", "accepted"),
+                                            ("neural_correction", "neural", "rejected")])
+        for doc in self.db.collection("feedbackEvents").stream():
+            self.assertEqual(set(doc.to_dict()) - {"createdAt", "retentionUntil"},
+                             {"uid", "rule", "source", "decision", "engineVersion"})
+        self.assertEqual(self.call("GET", "/api/feedback/summary", "alice").json(),
+                         {"counts": {"accepted": 1, "rejected": 2}})
+        # Existing generator events and old clients that omit source still work.
+        legacy = {"engine_version": "5.0.0", "events": [
+            {"rule": "neural_generation", "source": "generator", "decision": "rejected"},
+            {"rule": "experience", "decision": "accepted"}]}
+        self.assertEqual(self.call("POST", "/api/feedback", "alice", legacy).status_code, 201)
+        self.assertIn(("neural_generation", "generator", "rejected"), stored("alice1"))
+        self.assertIn(("experience", "rule", "accepted"), stored("alice1"))
+        # Unknown source and over-limit batches are rejected without writing.
+        before = len(stored("alice1"))
+        unknown = {"engine_version": "5.0.0", "events": [{"rule": "x", "source": "unknown", "decision": "accepted"}]}
+        self.assertEqual(self.call("POST", "/api/feedback", "alice", unknown).status_code, 422)
+        too_many = {"engine_version": "5.0.0",
+                    "events": [{"rule": "x", "source": "neural", "decision": "accepted"}] * 51}
+        self.assertEqual(self.call("POST", "/api/feedback", "alice", too_many).status_code, 422)
+        self.assertEqual(len(stored("alice1")), before)
+        self.assertEqual(stored("bob1"), [])
+
     def test_support_ticket_flow(self):
         r = self.call("POST", "/api/support/tickets", "alice",
                       {"category": "account", "subject": "비밀번호", "message": "로그인이 안 됩니다."})
