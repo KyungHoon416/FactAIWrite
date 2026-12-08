@@ -52,9 +52,11 @@ def rebuild() -> dict:
             ev_path = d / "eval_report.json"
             ev = json.loads(ev_path.read_text(encoding="utf-8")) if ev_path.exists() else None
             prev = old.get("models", {}).get(f"{family}:{d.name}", {})
+            # Span-level gate (matches the service) when present; older reports used the
+            # sentence-level gate.
+            gate = (ev or {}).get("span_service_gate") or (ev or {}).get("service_gate") or {}
             status = prev.get("status") if prev.get("status") in ("active", "retired") else (
-                "candidate_passed" if ev and ev.get("service_gate", {}).get("passed") else
-                "candidate_rejected" if ev else "trained")
+                "candidate_passed" if gate.get("passed") else "candidate_rejected" if ev else "trained")
             models[f"{family}:{d.name}"] = {
                 "model_id": f"{family}:{d.name}", "family": family, "version": d.name, "origin": "retrained",
                 "status": status, "previous": base, "path": str((d / "weights.pt").relative_to(ROOT)),
@@ -64,6 +66,10 @@ def rebuild() -> dict:
                                                    "train_rows", "validation_rows", "best_valid_loss")},
                 "trained_at": time.strftime("%Y-%m-%d", time.localtime((d / "weights.pt").stat().st_mtime)),
                 "evaluation": None if not ev else {
+                    "span_service_gate": ev.get("span_service_gate"),
+                    "span_verified_injection_test": {k: ev["results"]["candidate"].get("span_verified_injection_test", {}).get(k)
+                                                     for k in ("fix_rate", "keep_rate", "partial_fix_rate",
+                                                               "unsupported_change_rate")},
                     "service_gate": ev["service_gate"], "raw_gate": ev["gate"],
                     "verified_engine_benchmark": {k: ev["results"]["candidate"]["verified_engine_benchmark"][k]
                                                   for k in ("fix_rate", "keep_rate", "harmful_change_rate")},

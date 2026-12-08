@@ -29,6 +29,15 @@ def benchmark_rows() -> list[dict]:
     return rows
 
 
+def supported(source: str, output: str, reference: str) -> bool:
+    """True if every word-level change in output also appears in the reference
+    (a partial fix of a multi-error sentence is supported; a new change is not)."""
+    from hwt_orchestrator.orchestrator import span_edits
+    out_spans = span_edits(source, output)
+    ref_spans = span_edits(source, reference) if reference != source else []
+    return out_spans is not None and ref_spans is not None and set(out_spans) <= set(ref_spans)
+
+
 def score(editor, rows: list[dict]) -> dict:
     stats, groups, times = Counter(), {}, []
     for r in rows:
@@ -52,6 +61,11 @@ def score(editor, rows: list[dict]) -> dict:
             stats["keep_cases"] += 1
             stats["kept"] += cand == r["source"]
         stats["harmful_change"] += cand not in (r["source"], r["reference"])
+        if cand not in (r["source"], r["reference"]):
+            if supported(r["source"], cand, r["reference"]):
+                stats["partial_fix"] += 1
+            else:
+                stats["unsupported_change"] += 1
         gs = groups.setdefault(r.get("group") or r.get("rule", "all"), Counter())
         gs["n"] += 1; gs["exact"] += cand == r["reference"]
     n = max(stats["n"], 1)
@@ -62,7 +76,11 @@ def score(editor, rows: list[dict]) -> dict:
         "fix_rate": round(stats["fixed"] / max(stats["needs_edit"], 1), 4),
         "keep_rate": round(stats["kept"] / max(stats["keep_cases"], 1), 4),
         "copy_rate": round(stats["copy"] / n, 4),
+        # Strict: anything other than source or reference (partial fixes included).
         "harmful_change_rate": round(stats["harmful_change"] / n, 4),
+        # Split of the strict number: only-correct-but-incomplete vs. real new changes.
+        "partial_fix_rate": round(stats["partial_fix"] / n, 4),
+        "unsupported_change_rate": round(stats["unsupported_change"] / n, 4),
         "terminated_rate": round(stats["terminated"] / n, 4),
         "p50_ms": round(times[len(times) // 2], 2) if times else None,
         "by_group": {k: f"{v['exact']}/{v['n']}" for k, v in sorted(groups.items())},

@@ -51,6 +51,18 @@ class Verifier(unittest.TestCase):
         ("그리고 이 문제를 해결했습니다.", "그리고이 문제를 해결했습니다.", False),
         ("자료를확인했습니다.", "자료를 확인했습니다.", True),
         ("먹을수 있습니다.", "먹을 수 있습니다.", True),
+        # r4/r5 licenses: ending typos, ㅆ typed as ㅅ, 지않, repeated words.
+        ("중요하다고 생각합니니다.", "중요하다고 생각합니다.", True),
+        ("기술을 습득하고 있습니디.", "기술을 습득하고 있습니다.", True),
+        ("업무를 수행하겠습나다.", "업무를 수행하겠습니다.", True),
+        ("노력해 왔읍니다.", "노력해 왔습니다.", True),
+        ("지원하게 되엇습니다.", "지원하게 되었습니다.", True),
+        ("역량에 안주하지않고 노력합니다.", "역량에 안주하지 않고 노력합니다.", True),
+        ("목표를 위해 노력 노력해 왔습니다.", "목표를 위해 노력해 왔습니다.", True),
+        ("결과를 빼앗습니다.", "결과를 빼았습니다.", False),
+        ("크게 웃습니다.", "크게 웄습니다.", False),
+        ("팀원과 함께 일했습니다.", "팀원과 함께 일햇습니다.", False),
+        ("문제 해결 능력입니다.", "문제 능력입니다.", False),
         ("문제가 없습니다.", "문제가 있습니다.", False),
     ]
 
@@ -213,7 +225,7 @@ class StandardMode(unittest.TestCase):
         self.assertFalse([e for e in report["edits"] if e["source"] == "neural"])
 
     def test_registry_rejects_unapproved_version(self):
-        os.environ["HWT_GAP_VERSION"] = "gap_editor:r1"
+        os.environ["HWT_GAP_VERSION"] = "gap_editor:r4"
         reset_caches()
         try:
             with self.assertRaises(ValueError):
@@ -291,7 +303,7 @@ class AdminReleases(unittest.TestCase):
         self.assertEqual(self.call("post", "/api/admin/models/deploy", body, token="good").status_code, 403)
 
     def test_gate_and_presence_are_enforced(self):
-        for version in ("gap_editor:r1", "gap_editor:r9", "evil/../path"):
+        for version in ("gap_editor:r4", "gap_editor:r9", "evil/../path"):  # r4: over-editing gate failed
             r = self.call("post", "/api/admin/models/deploy", {"version": version, "reason": "test", "confirm": True})
             self.assertIn(r.status_code, (409, 422), version)
         self.assertEqual(self.releases.active_version(), "gap_42_v29")

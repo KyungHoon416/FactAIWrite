@@ -117,6 +117,62 @@ RULES = {
     "particle": ("grammar", particle_swap),
 }
 
+# --- r4 additions (real-document review 2026-12-08: typos seen in a cover letter) ---
+# Ending typos of 습니다 (the clean corpus has 1,148 such sentences).
+ENDING_TYPOS = ("습니디", "습나다", "슴니다", "습니니다")
+# Past/future syllables whose final ㅆ is often typed as ㅅ (했 -> 햇, 겠 -> 겟).
+# Ambiguous stems (낫, 짓, 잇, 웃, 씻, 벗, 빗, 솟) are never used.
+PAST_SYLLABLES = "했았었겠됐왔봤졌셨웠렸였갔섰썼냈쳤켰혔"
+PAST_NEXT = ("습", "다", "고", "지")
+
+
+def _drop_ssang(ch: str) -> str:
+    return chr(ord(ch) - 1)  # jong ㅆ (20) -> ㅅ (19)
+
+
+def ending_typo(s: str) -> list[str]:
+    out = []
+    for m in re.finditer("습니다", s):
+        for typo in ENDING_TYPOS:
+            out.append(s[:m.start()] + typo + s[m.end():])
+        if m.start() > 0 and jong(s[m.start() - 1]) == 20:  # 했습니다 -> 했읍니다 (old spelling)
+            out.append(s[:m.start()] + "읍니다" + s[m.end():])
+    return out
+
+
+def past_typo(s: str) -> list[str]:
+    out = []
+    for i, ch in enumerate(s):
+        if ch in PAST_SYLLABLES and s.startswith(PAST_NEXT, i + 1):
+            out.append(s[:i] + _drop_ssang(ch) + s[i + 1:])
+    return out
+
+
+def negation_spacing(s: str) -> list[str]:
+    return [s[:m.start()] + "지" + s[m.end():] for m in re.finditer(r"지 (?=않|못)", s)]
+
+
+def duplicate_word(s: str) -> list[str]:
+    out = []
+    for m in re.finditer(r"(?<![가-힣])[가-힣]{2,}", s):
+        token = m.group()
+        head = token if len(token) <= 2 else token[:2]
+        out.append(s[:m.start()] + head + " " + s[m.start():])
+    return out
+
+
+RULES_R4 = {
+    **RULES,
+    "ending_typo": ("gap", ending_typo),
+    "past_typo": ("gap", past_typo),
+    "spacing_negation": ("gap", negation_spacing),
+    "duplicate_word": ("gap", duplicate_word),
+}
+# r5: r4 without duplicate_word. Learning to delete repeated words taught r4 to
+# delete syllables across real sentences ("맡은바 업무를 수행" -> "맡는업를 행").
+RULES_R5 = {k: v for k, v in RULES_R4.items() if k != "duplicate_word"}
+RULE_SETS = {"base": RULES, "r4": RULES_R4, "r5": RULES_R5}
+
 
 # --- corpus ------------------------------------------------------------------
 
@@ -160,14 +216,15 @@ def split_of(sentence: str) -> str:
 
 
 def build(seed: int = 42, max_per_rule: int = 2, keep_ratio: float = 0.6, profile: str = "r2",
-          keep_copies: int = 1) -> tuple[dict, dict]:
+          keep_copies: int = 1, rule_set: str = "base") -> tuple[dict, dict]:
     rng = random.Random(seed)
+    rules = RULE_SETS[rule_set]
     bases, stats = clean_sentences(profile)
     rows = {"train": [], "validation": [], "test": []}
     for base in bases:
         split = split_of(base)
         made = []
-        for rule, (route, fn) in RULES.items():
+        for rule, (route, fn) in rules.items():
             variants = sorted(set(v for v in fn(base) if v != base))
             rng.shuffle(variants)
             for v in variants[:max_per_rule]:
@@ -176,7 +233,7 @@ def build(seed: int = 42, max_per_rule: int = 2, keep_ratio: float = 0.6, profil
         if len(made) >= 2 and rng.random() < 0.3:
             a, b = rng.sample(made, 2)
             if a["rule"] != b["rule"]:
-                for v in RULES[b["rule"]][1](a["source"]):
+                for v in rules[b["rule"]][1](a["source"]):
                     if v != a["source"]:
                         made.append({"source": v, "reference": base, "rule": a["rule"] + "+" + b["rule"],
                                      "route": a["route"]}); break
@@ -191,7 +248,7 @@ def build(seed: int = 42, max_per_rule: int = 2, keep_ratio: float = 0.6, profil
             r["id"] = f"inj-{split}-{i:05d}"
             r["provenance"] = "rule_injection_over_project_synthetic"
     summary = {
-        "profile": profile, "seed": seed, "max_per_rule": max_per_rule, "keep_ratio": keep_ratio, "keep_copies": keep_copies,
+        "profile": profile, "rule_set": rule_set, "seed": seed, "max_per_rule": max_per_rule, "keep_ratio": keep_ratio, "keep_copies": keep_copies,
         "base_sentences": len(bases), "base_stats": dict(stats),
         "split_rows": {k: len(v) for k, v in rows.items()},
         "split_rules": {k: dict(Counter(r["rule"] for r in v)) for k, v in rows.items()},
@@ -213,8 +270,9 @@ def main() -> None:
     ap.add_argument("--keep-ratio", type=float, default=0.6)
     ap.add_argument("--keep-copies", type=int, default=1)
     ap.add_argument("--max-per-rule", type=int, default=2)
+    ap.add_argument("--rules", choices=sorted(RULE_SETS), default="base")
     args = ap.parse_args()
-    rows, summary = build(args.seed, args.max_per_rule, args.keep_ratio, args.profile, args.keep_copies)
+    rows, summary = build(args.seed, args.max_per_rule, args.keep_ratio, args.profile, args.keep_copies, args.rules)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for split, items in rows.items():
         with (args.out_dir / f"{split}.jsonl").open("w", encoding="utf-8") as f:
