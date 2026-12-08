@@ -92,6 +92,10 @@
 | `POST /api/admin/models/rollback` | 관리자 | 구현 | 본문 `{"reason", "confirm": true}`. 마지막 변경 직전 버전으로 되돌린다. 이력이 없으면 `409` |
 | `POST /api/feedback` | 로그인 | 미구현 | 후보별 좋아요/싫어요 |
 | `POST /api/admin/training/*` | 관리자 | 미구현 | 학습은 추론 서버 밖에서 실행한다 (`hwt_orchestrator/training/`) |
+| `GET /api/admin/revenue?days=` | 관리자 | 구현 | KRW 승인·환불·순매출 집계 (`docs/BACKEND_HANDOFF.md` 10절) |
+| `GET/POST /api/admin/policies`, `PUT/DELETE /api/admin/policies/{id}` | 관리자 | 구현 | 정책 문서 관리, 변경마다 감사 기록 (본문 제외) |
+| `GET /api/admin/accounts` (확장) | 관리자 | 구현 | `payment_status`, `total_review_count` 추가 |
+| `GET /api/admin/traffic`, `POST /api/traffic/events` | 관리자 / 공개 | 보류 | 개인정보 검토 후 결정 |
 
 배포 상태 저장소:
 

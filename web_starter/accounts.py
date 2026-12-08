@@ -205,12 +205,16 @@ def _timestamp(value):
     return value.isoformat() if hasattr(value, "isoformat") else None
 
 
-def _admin_row(data):
-    return {"uid": data["uid"], "username": data.get("username"), "display_name": data.get("displayName") or "",
-            "status": data.get("status") or "active", "role": data.get("roleMirror") or "member",
-            "plan_code": data.get("planCode") or "free",
-            "must_change_password": bool(data.get("mustChangePassword")),
-            "created_at": _timestamp(data.get("createdAt")), "last_login_at": _timestamp(data.get("lastLoginAt"))}
+def _admin_row(data, stats=None):
+    row = {"uid": data["uid"], "username": data.get("username"), "display_name": data.get("displayName") or "",
+           "status": data.get("status") or "active", "role": data.get("roleMirror") or "member",
+           "plan_code": data.get("planCode") or "free",
+           "must_change_password": bool(data.get("mustChangePassword")),
+           "created_at": _timestamp(data.get("createdAt")), "last_login_at": _timestamp(data.get("lastLoginAt"))}
+    # Omitted (not guessed) when member stats are unavailable; the console shows 미확인/미집계.
+    if stats:
+        row.update(payment_status=stats["payment_status"], total_review_count=stats["total_review_count"])
+    return row
 
 
 def _profile(claims, data, created=False):
@@ -323,7 +327,14 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             raise
         except Exception:
             raise HTTPException(503, "회원 정보를 불러오지 못했습니다.") from None
-        return {"accounts": [_admin_row(row) for row in rows]}
+        stats = {}
+        members = getattr(backend(), "members", None)
+        if members is not None and rows:
+            try:
+                stats = members.account_stats([row["uid"] for row in rows])
+            except Exception:
+                stats = {}  # the list still loads; stats show as unavailable
+        return {"accounts": [_admin_row(row, stats.get(row["uid"])) for row in rows]}
 
     @router.post("/api/admin/accounts/{uid}/password-reset", summary="임시 비밀번호 발급 (관리자)")
     def admin_reset(req: ResetRequest, uid: str = Path(pattern=UID_PATTERN), token=Depends(admin)):
