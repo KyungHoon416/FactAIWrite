@@ -1,0 +1,136 @@
+{
+  "status": "user_selected",
+  "output": "보고서를 작성할때 자료를 꼼꼼히 확인했습니다. 팀원들과 협력하여 문제를 해결했습니다.",
+  "edits": [
+    {
+      "start": 0,
+      "end": 4,
+      "original": "보고서을",
+      "replacement": "보고서를",
+      "rule": "neural_correction",
+      "reason": "신경망 교정 제안: 조사",
+      "source": "neural",
+      "default_selected": true,
+      "structure": false,
+      "priority": 1,
+      "unit": 0,
+      "paragraph": 0,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "document_context": true
+      },
+      "edit_type": "particle",
+      "model_id": "gap_editor:r3",
+      "models": [
+        "gap_editor:r3"
+      ],
+      "rank_score": 0.9712,
+      "router": {
+        "identity": 0.9988,
+        "gap": 0.0007,
+        "grammar": 0.0002,
+        "structure": 0.0003
+      },
+      "semantic": {
+        "equivalent": 0.8309,
+        "changed": 0.1005,
+        "insufficient": 0.0686
+      },
+      "requires_human_review": true,
+      "semantic_equivalence_verified": false,
+      "id": "550e8c4fdc4adfc60ab26ffa",
+      "preview_start": 0,
+      "preview_end": 4
+    },
+    {
+      "start": 10,
+      "end": 14,
+      "original": "자료 를",
+      "replacement": "자료를",
+      "rule": "neural_correction",
+      "reason": "신경망 교정 제안: 띄어쓰기",
+      "source": "neural",
+      "default_selected": true,
+      "structure": false,
+      "priority": 1,
+      "unit": 0,
+      "paragraph": 0,
+      "checks": {
+        "surface": true,
+        "signature": true,
+        "scope_markers": true,
+        "linebreaks": true,
+        "protected_count": true,
+        "forward_patch": true,
+        "reverse_patch": true,
+        "no_structural_warning": true,
+        "document_context": true
+      },
+      "edit_type": "spacing",
+      "model_id": "gap_editor:r3",
+      "models": [
+        "gap_editor:r3"
+      ],
+      "rank_score": 0.9712,
+      "router": {
+        "identity": 0.9988,
+        "gap": 0.0007,
+        "grammar": 0.0002,
+        "structure": 0.0003
+      },
+      "semantic": {
+        "equivalent": 0.8309,
+        "changed": 0.1005,
+        "insufficient": 0.0686
+      },
+      "requires_human_review": true,
+      "semantic_equivalence_verified": false,
+      "id": "099a1caff4d50ed4c447c100",
+      "preview_start": 10,
+      "preview_end": 13
+    }
+  ],
+  "checks": {
+    "surface": true,
+    "signature": true,
+    "scope_markers": true,
+    "linebreaks": true,
+    "protected_count": true,
+    "forward_patch": true,
+    "reverse_patch": true,
+    "no_structural_warning": true,
+    "document_context": true,
+    "unit_0": true
+  },
+  "applied": true,
+  "semantic_equivalence_verified": false,
+  "generation_mode": "off",
+  "generation": {
+    "status": "disabled",
+    "mode": "off",
+    "attempted": 0,
+    "suggested": 0,
+    "rejected": 0,
+    "skipped": 0,
+    "limit": 12,
+    "max_unit_chars": 180,
+    "budget_seconds": 6.0,
+    "call_timeout_seconds": 2.0,
+    "model_version": "style_generator_v50",
+    "model_sha256": null,
+    "failure": null,
+    "rejection_counts": {},
+    "skip_counts": {},
+    "semantic_equivalence_verified": false,
+    "human_review_required": true
+  },
+  "neural_mode": "standard",
+  "release_id": "e215475e774a2760"
+}

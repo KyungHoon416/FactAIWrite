@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from scripts.package_local_release import ROOT, build_bundle, source_files
+from scripts.package_local_release import ROOT, build_bundle, neural_complete, source_files
 
 
 class ReleasePackageTests(unittest.TestCase):
@@ -84,6 +84,23 @@ with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         assert len(static.content) > 100, asset
     for path in ("/api/v1/feedback", "/api/v1/editorial/review", "/private_reference/hwt_self_intro_input.txt"):
         assert client.get(path).status_code in (404, 405)
+    # Neural correction stage: off by default, runnable from packaged files only.
+    if Path("hwt_engine_v50/models/edit_router_v32/weights.pt").is_file():
+        import hwt_orchestrator.orchestrator as orch
+        assert Path(orch.__file__).resolve().is_relative_to(Path.cwd())
+        assert client.get("/api/health").json()["neural_mode"] == "off"
+        catalog = client.get("/api/models")
+        assert catalog.status_code == 200, catalog.text
+        neural_req = {"text": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다.", "genre": "resume"}
+        default = client.post("/api/review", json=neural_req).json()
+        assert default["neural_mode"] == "off" and not [e for e in default["edits"] if e["source"] == "neural"]
+        on = client.post("/api/review", json={**neural_req, "neural_mode": "standard"})
+        assert on.status_code == 200, on.text
+        invoked = {m["model_id"] for m in on.json()["neural_execution"]["models_invoked"]}
+        assert {"edit_router_v32", "semantic_pair_v24"} & invoked or "gap_42_v29" in invoked, invoked
+        assert "neural_stage_unavailable" not in " ".join(on.json().get("warnings", []))
+        status = client.get("/api/models/status").json()
+        assert status["models_loaded"] is True and status["stats"]["reviews"]["standard"] >= 1
 assert not list(Path.cwd().rglob("*.jsonl"))
 assert not list(Path.cwd().rglob("*.db"))
 assert not any(name.startswith("clre.train_") for name in sys.modules)
@@ -106,8 +123,12 @@ print("isolated bundle real rule and generation review/accept/static/private-pat
         files = source_files(ROOT)
         self.assertNotIn("hwt_engine_v50/clre/api.py", files)
         self.assertFalse(any(Path(name).name.startswith("train_") for name in files))
-        self.assertEqual(sum(name.endswith("weights.pt") for name in files), 2)
-        self.assertEqual(sum("/models/" in name for name in files), 3)
+        # editorial_rank, style_generator; with the full local handoff also the neural
+        # stage: router, gap, attention, semantic (engine) + retrained gap_editor r3.
+        neural = neural_complete(ROOT)
+        self.assertEqual(sum(name.endswith("weights.pt") for name in files), 7 if neural else 2)
+        self.assertEqual(sum("/models/" in name for name in files), 10 if neural else 3)
+        self.assertFalse(any("/datasets/" in name or "/training/" in name for name in files))
         self.assertIn("hwt_engine_v50/models/style_generator_v50/metadata.json", files)
 
 

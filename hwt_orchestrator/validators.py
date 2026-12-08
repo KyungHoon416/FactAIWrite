@@ -1,0 +1,142 @@
+"""Deterministic verifier for correction candidates from HWT neural editors.
+
+A neural editor may *propose* any string; a candidate is accepted only if every
+difference from the source is one of the correction types below and each
+change is linguistically licensed. This is how free model output is kept from
+reaching the preview (e.g. "팀장은 -> 팀장는", "도서관에서 책 -> 도서관에 서책").
+
+Pure Python, no model, no LLM.
+"""
+from __future__ import annotations
+
+import re
+from difflib import SequenceMatcher
+
+PARTICLE_PAIRS = {"을": "를", "를": "을", "은": "는", "는": "은", "과": "와", "와": "과", "이": "가", "가": "이"}
+NEEDS_BATCHIM = set("을은과이")
+PARTICLE_END = "을를이가은는에과와로도"
+BOUND_NOUNS = ("수", "것", "때", "만큼", "뿐", "줄", "데")
+SPELLING = {("되요", "돼요"), ("되서", "돼서"), ("되야", "돼야"), ("됬", "됐"), ("할께요", "할게요"),
+            ("몇일", "며칠"), ("몇 일", "며칠"), ("안았", "않았"), ("안습", "않습"), ("안고", "않고")}
+BOUNDARY = " ,.!?)"
+CONTINUATION = set("게서는도의만나까부랑요야며고든다")
+
+
+def jong(ch: str) -> int:
+    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else -1
+
+
+def particle_ok(stem: str, particle: str) -> bool:
+    """Allomorph agrees with the stem's final consonant."""
+    j = jong(stem)
+    if j < 0:
+        return False
+    if particle in ("으로", "로"):
+        return (particle == "으로") == (j > 0 and j != 8)
+    return (particle in NEEDS_BATCHIM) == (j > 0)
+
+
+# Directions that are safe without a lexicon. Disallowed directions collide with
+# very common words: 가->이 (전문가, 평가), 과->와 (효과, 소아과), 는->은 (있는, 없는).
+SAFE_SWAPS = {("을", "를"), ("를", "을"), ("은", "는"), ("이", "가"), ("와", "과")}
+MIN_STEM = {("을", "를"): 2, ("이", "가"): 2}          # 마을, 가을, 사이, 나이 ...
+NOUN_ENDINGS = ("마을", "가을", "노을", "고을", "가까이")
+
+
+def _token(src: str, i: int) -> str:
+    """Hangul run ending at src[i] (the eojeol up to and including the particle)."""
+    start = i
+    while start > 0 and "가" <= src[start - 1] <= "힣":
+        start -= 1
+    return src[start:i + 1]
+
+
+def _particle_change(src: str, cand: str, i: int, j: int, k: int, l: int) -> bool:
+    """One particle syllable swapped for its allomorph, fixing agreement."""
+    if j - i != 1 or l - k != 1 or (src[i], cand[k]) not in SAFE_SWAPS:
+        return False
+    if i == 0 or j < len(src) and src[j] not in BOUNDARY:
+        return False
+    token = _token(src, i)
+    if len(token) - 1 < MIN_STEM.get((src[i], cand[k]), 1) or token.endswith(NOUN_ENDINGS):
+        return False
+    stem = src[i - 1]
+    return not particle_ok(stem, src[i]) and particle_ok(stem, cand[k])
+
+
+def _ro_change(src: str, cand: str, i: int, j: int, k: int, l: int) -> bool:
+    a, b = src[i:j], cand[k:l]
+    if {a, b} not in ({"으", ""},):
+        return False
+    # Only "X으로 -> X로" is safe; "로 -> 으로" collides with 경로, 진로, 통로 ...
+    if src[i:i + 2] != "으로" or cand[k:k + 1] != "로" or i == 0:
+        return False
+    if i + 2 < len(src) and src[i + 2] not in BOUNDARY:
+        return False
+    stem = src[i - 1]
+    return not particle_ok(stem, "으로") and particle_ok(stem, "로")
+
+
+def _space_insert(src: str, i: int) -> bool:
+    """A space inserted at src[i] is licensed after a particle or before a bound noun."""
+    if i <= 0 or i >= len(src) or src[i - 1] == " " or src[i] == " ":
+        return False
+    # After a particle: agreeing allomorph (을/를/은/는/이/가/과/와) or 에, and the next
+    # syllable must not continue a longer particle/ending (에게, 에서, 과는, 이나 ...).
+    if src[i] in CONTINUATION:
+        after_particle = False
+    elif src[i - 1] in PARTICLE_PAIRS:
+        after_particle = i >= 2 and particle_ok(src[i - 2], src[i - 1])
+    else:
+        after_particle = src[i - 1] == "에"
+    before_bound = any(src.startswith(n, i) and (i + len(n) == len(src) or src[i + len(n)] in " 이을를은는도가에의과와이" + BOUNDARY)
+                       for n in BOUND_NOUNS)
+    return after_particle or before_bound
+
+
+def _space_delete(src: str, i: int) -> bool:
+    """Deleting the space at src[i] is licensed only to re-attach a detached particle."""
+    if src[i] != " " or i == 0 or i + 1 >= len(src):
+        return False
+    m = re.match(r"(을|를|은|는|이|가|과|와|도|에서|에게|에|으로|로)(?=[ ,.!?]|$)", src[i + 1:])
+    return bool(m) and "가" <= src[i - 1] <= "힣"
+
+
+QUOTED = re.compile(r"“[^”]*”|\"[^\"]*\"|‘[^’]*’|'[^']*'|「[^」]*」|『[^』]*』")
+
+
+def _inside_quotes(src: str, i: int, j: int) -> bool:
+    return any(m.start() <= i and j <= m.end() or m.start() < j and i < m.end() for m in QUOTED.finditer(src))
+
+
+def verify_correction(src: str, cand: str) -> dict:
+    """Return {'ok': bool, 'types': [...], 'reason': str|None}."""
+    if not isinstance(cand, str) or not cand or cand == src:
+        return {"ok": False, "types": [], "reason": "no_change"}
+    if abs(len(cand) - len(src)) > max(4, len(src) // 10):
+        return {"ok": False, "types": [], "reason": "length_change"}
+    types = []
+    # Spelling-table fixes are applied as exact substring replacements first;
+    # whatever difference remains must be licensed by the rules below.
+    base = src
+    for wrong, right in sorted(SPELLING, key=lambda p: -len(p[0])):
+        if wrong in base and right in cand and wrong not in cand:
+            for m in re.finditer(re.escape(wrong), base):
+                if _inside_quotes(base, m.start(), m.end()):
+                    return {"ok": False, "types": [], "reason": "quoted_text"}
+            base = base.replace(wrong, right); types.append("spelling")
+    for tag, i, j, k, l in SequenceMatcher(None, base, cand, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        if _inside_quotes(base, i, max(j, i + 1)):
+            return {"ok": False, "types": types, "reason": "quoted_text"}
+        if tag == "insert" and cand[k:l] == " " and _space_insert(base, i):
+            types.append("spacing"); continue
+        if tag == "delete" and base[i:j] == " " and _space_delete(base, i):
+            types.append("spacing"); continue
+        if tag == "replace" and _particle_change(base, cand, i, j, k, l):
+            types.append("particle"); continue
+        if tag in ("insert", "delete") and _ro_change(base, cand, i, j, k, l):
+            types.append("particle"); continue
+        return {"ok": False, "types": types, "reason": f"unlicensed_{tag}"}
+    return {"ok": bool(types), "types": sorted(set(types)), "reason": None if types else "no_change"}

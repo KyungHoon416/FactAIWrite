@@ -365,5 +365,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     ctx = SimpleNamespace(backend=backend, claims=claims, admin=admin, enforce_quota=enforce_quota,
                           engine_accept=engine_accept, accept_model=accept_model)
     member_routes.add_routes(router, ctx)
+    from web_starter import model_admin
+    model_admin.add_routes(router, ctx)
     router.hwt_quota = member_routes.ReviewQuota(ctx)
+    router.hwt_backend = backend
     return router

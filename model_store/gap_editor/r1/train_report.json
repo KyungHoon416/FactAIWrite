@@ -1,0 +1,105 @@
+{
+  "model_id": "gap_editor",
+  "version": "r1",
+  "class": "clre.gap_editor.GapNetwork",
+  "warm_start": "hwt_engine_v50/models/gap_42_v29",
+  "warm_start_sha256": "75eb0598cc8f16c2e2f9047b90439eb113b3e0641953e0059566d89cc5d38882",
+  "parameters": 52737,
+  "base_parameters": 50468,
+  "vocab": {
+    "base": 144,
+    "new": 195
+  },
+  "actions": {
+    "base": [
+      "COPY",
+      "EMIT:",
+      "EMIT:게",
+      "EMIT:다시",
+      "EMIT:돼",
+      "EMIT:됐",
+      "EMIT:뒤",
+      "EMIT:를",
+      "EMIT:며칠",
+      "EMIT:을"
+    ],
+    "added": [
+      "EMIT: 됐",
+      "EMIT: 며칠",
+      "EMIT:가",
+      "EMIT:가 ",
+      "EMIT:과",
+      "EMIT:는",
+      "EMIT:는 ",
+      "EMIT:를 ",
+      "EMIT:않",
+      "EMIT:은",
+      "EMIT:은 ",
+      "EMIT:을 ",
+      "EMIT:이"
+    ]
+  },
+  "insertions": {
+    "base": [
+      "",
+      " "
+    ],
+    "added": []
+  },
+  "dataset": "model_store/datasets/inject_r1",
+  "train_rows": 7182,
+  "legacy_rows": 755,
+  "validation_rows": 804,
+  "optimizer": "AdamW",
+  "lr": 0.002,
+  "batch_size": 64,
+  "max_epochs": 12,
+  "early_stopping": "patience 2 on validation loss",
+  "initial_valid_loss": 1.989629681293781,
+  "best_valid_loss": 0.009865048305632977,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.33347027994958417,
+      "valid_loss": 0.054945782686655335,
+      "seconds": 2.0
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.038124913283224614,
+      "valid_loss": 0.015031964733050419,
+      "seconds": 2.0
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.016229541481672122,
+      "valid_loss": 0.011775403247716336,
+      "seconds": 1.9
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.009944576051826257,
+      "valid_loss": 0.011185250298764843,
+      "seconds": 2.0
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.006212864627221799,
+      "valid_loss": 0.009865048305632977,
+      "seconds": 2.0
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.004352388480453685,
+      "valid_loss": 0.018489306497101027,
+      "seconds": 2.0
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.0032082932359896532,
+      "valid_loss": 0.013399488870233584,
+      "seconds": 2.0
+    }
+  ],
+  "weights_sha256": "33352e74a770258dc0b40ca8c4bc6129833eee6c314ccfd28fcdcb6e4435131f"
+}
