@@ -32,7 +32,7 @@ cd hwt_engine_v50
 
 macOS에 Google Chrome이 있으면 자동 선택한다. 그 외에는 Playwright Chromium을 설치하거나 `--browser`/`HWT_CHROMIUM`으로 실행 파일을 지정한다. 서버 주소는 `--url`/`HWT_BASE_URL`로 지정할 수 있다. 모든 정상 경로는 실제 엔진을 사용하고, 오류·stale·rollback·클립보드 거부만 테스트에서 장애를 주입한다. 기본 rate limit은 60 POST/60초라 반복 실행 시 직전 실행과 최소60초 간격을 둔다.
 
-성능 검사는 비어 있는127.0.0.1:8002에서 전용 서버를 실행했다가 종료한다:
+성능 검사는 HTTP 문서 수신이 종료(410)되었으므로 서버를 띄우지 않고, 종료된 경로가 쓰던 `review` 함수를 서비스의 엔진 실행기(작업자 2개, 초과 시 503)로 직접 호출해 측정한다. 결과는 `ENGINE_PERFORMANCE_RESULTS.json/.md`에 쓴다:
 
 ```sh
 .venv/bin/python qa/benchmark_service.py
@@ -73,7 +73,8 @@ macOS에 Google Chrome이 있으면 자동 선택한다. 그 외에는 Playwrigh
 | `FINAL_RESULTS_20261206.json` | 최종 서비스41, JS 구문, 엔진349 무결성 |
 | `FINAL_TEST_RESULTS_20261206.txt` | 서비스41 상세 로그 |
 | `BROWSER_RESULTS_20261206.json/.txt` | 실제 브라우저13개 시나리오 및 한계 |
-| `PERFORMANCE_RESULTS_20261206.json/.md` | 실제 HTTP review36회+워밍업3회, 동시성·지연·RSS·오류율 |
+| `PERFORMANCE_RESULTS_20261206.json/.md` | (기록 보존) HTTP 문서 수신 종료 전 실제 HTTP review36회+워밍업3회, 동시성·지연·RSS·오류율 |
+| `ENGINE_PERFORMANCE_RESULTS.json/.md` | 엔진 실행기 직접 호출 36회+워밍업3회, 동시성·지연·RSS·과부하 응답 (HTTP 미포함) |
 | `RELEASE_RESULTS_20261206.json` | 최종32파일 ZIP 무결성·독립 실행 검증 |
 | `artifacts/desktop.png`, `artifacts/mobile.png` | 합성 예문의 실제 적용 화면 |
 

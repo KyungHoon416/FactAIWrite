@@ -1,0 +1,706 @@
+{
+  "started_at": "2026-12-10T08:31:08.280504+09:00",
+  "environment": {
+    "python": "3.11.14",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "cpu_count": 12,
+    "omp_num_threads": "1",
+    "hwt_neural_mode": "standard",
+    "hwt_gap_version": "gap_editor:r5",
+    "packages": {
+      "torch": "2.10.0",
+      "fastapi": "0.128.2",
+      "pydantic": "2.14.4",
+      "starlette": "0.50.0"
+    }
+  },
+  "source_sha256_before": {
+    "web_starter/app.py": "7b31b31bf4eeb9188b9b16ee1a78ed4e1eb2c0e31cca1c29cfd65b4a7b05e10b",
+    "web_starter/security.py": "5a18c823c99e6fcadd68f562637f47f7576962f0f4a7046bd53726bbd6b75693"
+  },
+  "http_review_status": 410,
+  "neural_mode": "standard",
+  "warmup_calls": [
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "status": "ok",
+      "elapsed_ms": 1040.887,
+      "edits": 62,
+      "unit_status_counts": {
+        "review_required": 62,
+        "unchanged": 1
+      },
+      "original_preserved": true,
+      "applied": false,
+      "neural_mode": "standard"
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "status": "ok",
+      "elapsed_ms": 8718.375,
+      "edits": 0,
+      "unit_status_counts": {
+        "unit_limit": 1
+      },
+      "original_preserved": true,
+      "applied": false,
+      "neural_mode": "standard"
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "status": "ok",
+      "elapsed_ms": 1037.602,
+      "edits": 1250,
+      "unit_status_counts": {
+        "review_required": 1250
+      },
+      "original_preserved": true,
+      "applied": false,
+      "neural_mode": "standard"
+    }
+  ],
+  "scenarios": [
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "codepoints": 1000,
+      "concurrency": 1,
+      "status_counts": {
+        "ok": 4
+      },
+      "failure_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 50.264,
+        "p95_ms": 52.136,
+        "p99_ms": 52.263,
+        "min_ms": 47.014,
+        "max_ms": 52.295
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 50.264,
+        "p95_ms": 52.136,
+        "p99_ms": 52.263,
+        "min_ms": 47.014,
+        "max_ms": 52.295
+      },
+      "rss_peak_mib": 216.297,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 52.295,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 51.237,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 47.014,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 49.29,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        }
+      ]
+    },
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "codepoints": 1000,
+      "concurrency": 2,
+      "status_counts": {
+        "ok": 4
+      },
+      "failure_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 131.819,
+        "p95_ms": 136.538,
+        "p99_ms": 136.794,
+        "min_ms": 128.17,
+        "max_ms": 136.858
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 131.819,
+        "p95_ms": 136.538,
+        "p99_ms": 136.794,
+        "min_ms": 128.17,
+        "max_ms": 136.858
+      },
+      "rss_peak_mib": 216.594,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 134.725,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 136.858,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 128.17,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 128.913,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        }
+      ]
+    },
+    {
+      "document": "1,000자 짧은 반복 문장",
+      "codepoints": 1000,
+      "concurrency": 4,
+      "status_counts": {
+        "ok": 2,
+        "503": 2
+      },
+      "failure_rate": 0.5,
+      "success_latency": {
+        "n": 2,
+        "p50_ms": 124.65,
+        "p95_ms": 125.721,
+        "p99_ms": 125.816,
+        "min_ms": 123.461,
+        "max_ms": 125.84
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 61.748,
+        "p95_ms": 125.483,
+        "p99_ms": 125.769,
+        "min_ms": 0.002,
+        "max_ms": 125.84
+      },
+      "rss_peak_mib": 216.594,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 125.84,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 123.461,
+          "edits": 62,
+          "unit_status_counts": {
+            "review_required": 62,
+            "unchanged": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "503",
+          "elapsed_ms": 0.036
+        },
+        {
+          "status": "503",
+          "elapsed_ms": 0.002
+        }
+      ]
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "codepoints": 20000,
+      "concurrency": 1,
+      "status_counts": {
+        "ok": 4
+      },
+      "failure_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 8657.419,
+        "p95_ms": 8983.204,
+        "p99_ms": 9025.994,
+        "min_ms": 8614.264,
+        "max_ms": 9036.692
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 8657.419,
+        "p95_ms": 8983.204,
+        "p99_ms": 9025.994,
+        "min_ms": 8614.264,
+        "max_ms": 9036.692
+      },
+      "rss_peak_mib": 216.594,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 8680.107,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 8614.264,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 8634.732,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 9036.692,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        }
+      ]
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "codepoints": 20000,
+      "concurrency": 2,
+      "status_counts": {
+        "ok": 4
+      },
+      "failure_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 17455.842,
+        "p95_ms": 17515.245,
+        "p99_ms": 17515.255,
+        "min_ms": 17396.466,
+        "max_ms": 17515.258
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 17455.842,
+        "p95_ms": 17515.245,
+        "p99_ms": 17515.255,
+        "min_ms": 17396.466,
+        "max_ms": 17515.258
+      },
+      "rss_peak_mib": 63.719,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 17515.168,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 17515.258,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 17396.466,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 17396.517,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        }
+      ]
+    },
+    {
+      "document": "20,000자 단일 문장",
+      "codepoints": 20000,
+      "concurrency": 4,
+      "status_counts": {
+        "ok": 2,
+        "503": 2
+      },
+      "failure_rate": 0.5,
+      "success_latency": {
+        "n": 2,
+        "p50_ms": 17551.703,
+        "p95_ms": 17551.788,
+        "p99_ms": 17551.796,
+        "min_ms": 17551.608,
+        "max_ms": 17551.798
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 8775.855,
+        "p95_ms": 17551.769,
+        "p99_ms": 17551.792,
+        "min_ms": 0.002,
+        "max_ms": 17551.798
+      },
+      "rss_peak_mib": 33.016,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 17551.608,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 17551.798,
+          "edits": 0,
+          "unit_status_counts": {
+            "unit_limit": 1
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "503",
+          "elapsed_ms": 0.101
+        },
+        {
+          "status": "503",
+          "elapsed_ms": 0.002
+        }
+      ]
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "codepoints": 20000,
+      "concurrency": 1,
+      "status_counts": {
+        "ok": 4
+      },
+      "failure_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 1066.146,
+        "p95_ms": 1134.776,
+        "p99_ms": 1140.49,
+        "min_ms": 1036.381,
+        "max_ms": 1141.918
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 1066.146,
+        "p95_ms": 1134.776,
+        "p99_ms": 1140.49,
+        "min_ms": 1036.381,
+        "max_ms": 1141.918
+      },
+      "rss_peak_mib": 43.594,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 1094.303,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 1141.918,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 1037.988,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 1036.381,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        }
+      ]
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "codepoints": 20000,
+      "concurrency": 2,
+      "status_counts": {
+        "ok": 4
+      },
+      "failure_rate": 0.0,
+      "success_latency": {
+        "n": 4,
+        "p50_ms": 2639.4,
+        "p95_ms": 2678.658,
+        "p99_ms": 2679.145,
+        "min_ms": 2597.902,
+        "max_ms": 2679.267
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 2639.4,
+        "p95_ms": 2678.658,
+        "p99_ms": 2679.145,
+        "min_ms": 2597.902,
+        "max_ms": 2679.267
+      },
+      "rss_peak_mib": 113.0,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 2603.59,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 2597.902,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 2675.21,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 2679.267,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        }
+      ]
+    },
+    {
+      "document": "20,000자 짧은 반복 문장",
+      "codepoints": 20000,
+      "concurrency": 4,
+      "status_counts": {
+        "ok": 2,
+        "503": 2
+      },
+      "failure_rate": 0.5,
+      "success_latency": {
+        "n": 2,
+        "p50_ms": 2688.155,
+        "p95_ms": 2692.312,
+        "p99_ms": 2692.682,
+        "min_ms": 2683.537,
+        "max_ms": 2692.774
+      },
+      "all_latency": {
+        "n": 4,
+        "p50_ms": 1341.795,
+        "p95_ms": 2691.388,
+        "p99_ms": 2692.497,
+        "min_ms": 0.002,
+        "max_ms": 2692.774
+      },
+      "rss_peak_mib": 113.016,
+      "calls": [
+        {
+          "status": "ok",
+          "elapsed_ms": 2683.537,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "ok",
+          "elapsed_ms": 2692.774,
+          "edits": 1250,
+          "unit_status_counts": {
+            "review_required": 1250
+          },
+          "original_preserved": true,
+          "applied": false,
+          "neural_mode": "standard"
+        },
+        {
+          "status": "503",
+          "elapsed_ms": 0.054
+        },
+        {
+          "status": "503",
+          "elapsed_ms": 0.002
+        }
+      ]
+    }
+  ],
+  "method": {
+    "entry": "EngineRunner.run(review, text, 'resume', False, [])",
+    "limits": {
+      "engine_workers": 2,
+      "engine_timeout_seconds": 30.0
+    },
+    "measured_calls": 36,
+    "samples_per_scenario": 4,
+    "rss_interval_seconds": 0.05,
+    "quantile": "linear interpolation",
+    "http": false
+  },
+  "source_sha256_after": {
+    "web_starter/app.py": "7b31b31bf4eeb9188b9b16ee1a78ed4e1eb2c0e31cca1c29cfd65b4a7b05e10b",
+    "web_starter/security.py": "5a18c823c99e6fcadd68f562637f47f7576962f0f4a7046bd53726bbd6b75693"
+  },
+  "source_unchanged_during_measurement": true,
+  "aggregate_status_counts": {
+    "ok": 30,
+    "503": 6
+  },
+  "rss_peak_mib": 216.594,
+  "finished_at": "2026-12-10T08:32:59.460235+09:00"
+}
