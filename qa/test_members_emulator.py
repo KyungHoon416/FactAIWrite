@@ -26,6 +26,23 @@ HOST = "hwt-api-123.asia-northeast3.run.app"
 TEXT = "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다."
 
 
+# Document intake is retired at the gateway (web_starter/security.py) and answers
+# 410 in production. These tests exercise the retired handlers *below* that block
+# (gateway checks, engine, neural, storage), so the intake check is disabled for
+# this module only. Production code has no switch for it; the block itself is
+# tested in qa/test_document_intake_retired.py and qa/test_retired_intake_emulator.py.
+from unittest.mock import patch as _retired_patch  # noqa: E402
+_LEGACY_PIPELINE = _retired_patch("web_starter.security.retired_intake", return_value=False)
+
+
+def setUpModule():
+    _LEGACY_PIPELINE.start()
+
+
+def tearDownModule():
+    _LEGACY_PIPELINE.stop()
+
+
 class FakeAuth:
     def __init__(self):
         self.tokens = {
@@ -219,10 +236,13 @@ class MemberData(unittest.TestCase):
     # -- preferences, feedback, support -----------------------------------------
     def test_preferences_round_trip(self):
         self.assertEqual(self.call("GET", "/api/account/preferences", "alice").json()["default_genre"], "general")
+        # Protected terms come from documents and are no longer accepted (browser-only editor).
         body = {"default_genre": "resume", "allow_structure": False, "generation_mode": "off",
                 "protected_terms": [" 삼성전자 ", "삼성전자", "KPI"]}
+        self.assertEqual(self.call("PUT", "/api/account/preferences", "alice", body).status_code, 422)
+        body["protected_terms"] = []
         r = self.call("PUT", "/api/account/preferences", "alice", body)
-        self.assertEqual(r.json()["protected_terms"], ["삼성전자", "KPI"])
+        self.assertEqual((r.status_code, r.json()["protected_terms"]), (200, []))
         self.assertEqual(self.call("GET", "/api/account/preferences", "alice").json()["default_genre"], "resume")
         self.assertEqual(self.call("PUT", "/api/account/preferences", "alice", {**body, "theme": "x"}).status_code, 422)
 

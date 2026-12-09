@@ -172,3 +172,16 @@ standard 모드로 실제 UI에서 분석하면 `editor-api.js`의 응답 검증
 - 저장하지 않는 것: 회원 아이디, IP, 원문 URL, 버튼 라벨, 문서 내용
 - milestone(reviewed/confirmed)은 저장만 하고, 아직 보고 응답에는 넣지 않았다. 요청서의 응답 형식이 세 배열로 정해져 있기 때문이다.
 - 내부 테스트 계정을 집계에서 빼는 기능은 없다. 관리자 계정만 뺀다.
+
+## 12. 서버 문서 수신 종료 (2026-12-10)
+
+브라우저 전용 편집기(PR #11)로 전환하면서, 서버가 문서 원문·파일명·제목·교정 결과를 받던 경로를 닫았다.
+
+- **고정 410 경로:** `POST /api/review`, `POST /api/accept`(모든 메서드), `POST /api/documents`, `PATCH|PUT|POST /api/documents/{id}`
+  - 끝 슬래시, 중복 슬래시, 대소문자, `;` 파라미터, 하위 경로도 같은 응답이다.
+  - 게이트웨이(`web_starter/security.py`)가 메서드와 경로만 보고 `receive()` 전에 응답한다.
+  - 본문 `{"detail": "이 기능은 종료되었습니다. …"}`, 헤더 `Cache-Control: no-store`, `Connection: close`.
+  - 이 경로를 다시 여는 설정은 없다.
+- **유지:** `GET /api/documents`, `GET /api/documents/{id}`, `DELETE /api/documents/{id}`(기존 회원 문서 조회·삭제), 계정·동의·문의·피드백(열거값만)·통계(열거값만)·관리자 API.
+- **보호 표현:** `PUT /api/account/preferences`는 `protected_terms`가 비어 있을 때만 받는다(아니면 422). 이미 저장된 값은 지우지 않고 조회 응답에 그대로 보여 준다.
+- **프론트엔드 영향:** 위 410 경로를 부르는 편집기 코드는 PR #11 이전 버전뿐이다. **이 백엔드를 PR #11보다 먼저 운영에 배포하면 현재 편집기가 동작하지 않는다.**

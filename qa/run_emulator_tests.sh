@@ -4,4 +4,4 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 exec firebase emulators:exec --only firestore --project demo-hwt \
-  "$ROOT/.venv/bin/python -m unittest qa.test_members_emulator -v"
+  "$ROOT/.venv/bin/python -m unittest qa.test_members_emulator qa.test_retired_intake_emulator -v"

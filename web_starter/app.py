@@ -243,6 +243,8 @@ ERROR_DESCRIPTIONS = {
     500: "안전하게 정제한 서비스 처리 오류",
     503: "엔진/모델 장애, 동시 처리 한도 또는 응답 대기 시간 초과",
 }
+RETIRED_RESPONSE = {"model": ErrorResponse,
+                    "description": "종료된 문서 수신 경로. 본문을 읽기 전에 고정 응답 (Cache-Control: no-store)"}
 POST_ERRORS = {code: {"model": ErrorResponse, "description": message}
                for code, message in ERROR_DESCRIPTIONS.items()}
 
@@ -414,8 +416,9 @@ def create_app(limits=None, deployment=None, account_router=None):
     def models_status():
         return model_status()
 
-    @application.post("/api/review", summary="실제 엔진 편집 제안 검토",
-                      responses={200: {"model": ReviewResponse}, **POST_ERRORS})
+    # Retired: LocalGateway answers 410 before these handlers can run (security.py).
+    @application.post("/api/review", summary="(종료) 서버 문서 분석 — 항상 410", deprecated=True,
+                      responses={200: {"model": ReviewResponse}, **POST_ERRORS, 410: RETIRED_RESPONSE})
     async def do_review(req: Review, request: Request):
         # Signed-in members are metered against their plan; anonymous use is unchanged.
         reservation = await quota.begin(request, req.text, req.generation_mode) if quota else None
@@ -431,8 +434,8 @@ def create_app(limits=None, deployment=None, account_router=None):
             await reservation.finish(result.get("status") != "rolled_back", result.get("status"))
         return result
 
-    @application.post("/api/accept", summary="선택한 제안 재검증 및 적용",
-                      responses={200: {"model": AcceptResponse}, **POST_ERRORS})
+    @application.post("/api/accept", summary="(종료) 서버 제안 적용 — 항상 410", deprecated=True,
+                      responses={200: {"model": AcceptResponse}, **POST_ERRORS, 410: RETIRED_RESPONSE})
     async def do_accept(req: Accept):
         return await runner.run(accept, req.text, req.selected_ids, req.source_sha256, req.genre,
                                 req.allow_structure, req.required, False, False, req.generation_mode, req.neural_mode)

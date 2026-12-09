@@ -3,6 +3,7 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass
 import ipaddress
+import json
 import time
 from urllib.parse import urlsplit
 
@@ -37,6 +38,39 @@ SECURITY_HEADERS = {
 
 # Every state-changing method gets the same origin, type, size and rate checks.
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+# Document intake is retired: the editor corrects text in the browser only.
+# These requests are refused from method and path alone, before receive() is
+# called, so no body (original text, file name, title, correction) is read,
+# parsed, authenticated, metered, sent to the engine or stored. There is no
+# setting that reopens them.
+RETIRED_DETAIL = "이 기능은 종료되었습니다. 문서는 브라우저에서만 처리되며 서버로 받지 않습니다."
+_RETIRED_BODY = json.dumps({"detail": RETIRED_DETAIL}, ensure_ascii=False).encode()
+_BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
+
+
+def _normal_path(path: str) -> str:
+    """Lower-case, ';' parameters dropped, duplicate and trailing slashes collapsed."""
+    path = path.split(";", 1)[0].lower()
+    return "/" + "/".join(part for part in path.split("/") if part)
+
+
+def retired_intake(method: str, path: str) -> bool:
+    p = _normal_path(path)
+    if p.startswith(("/api/review", "/api/accept")):  # every method, alias and sub-path
+        return True
+    # Creating or renaming a stored document; reading and deleting stay available.
+    return method.upper() in _BODY_METHODS and (p == "/api/documents" or p.startswith("/api/documents/"))
+
+
+async def send_retired(send):
+    await send({"type": "http.response.start", "status": 410, "headers": [
+        (b"content-type", b"application/json; charset=utf-8"),
+        (b"content-length", str(len(_RETIRED_BODY)).encode()),
+        # The unread body must not be parsed as a following request.
+        (b"connection", b"close"),
+        *((k.encode(), v.encode()) for k, v in SECURITY_HEADERS.items())]})
+    await send({"type": "http.response.body", "body": _RETIRED_BODY})
 
 
 class LocalGateway:
@@ -78,6 +112,9 @@ class LocalGateway:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        # First, before host/origin checks: nothing about the request is read or echoed.
+        if retired_intake(scope.get("method", ""), scope.get("path", "")):
+            return await send_retired(send)
 
         started = False
 

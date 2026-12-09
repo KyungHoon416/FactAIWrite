@@ -40,43 +40,38 @@ from pathlib import Path
 import json
 import sys
 from fastapi.testclient import TestClient
-from web_starter.app import app
+from web_starter.app import app, review, accept
 import clre.unified_editorial as engine
 assert Path(engine.__file__).resolve().is_relative_to(Path.cwd())
 with TestClient(app, base_url="http://127.0.0.1:8000") as client:
-    req = {"text": "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다.", "genre": "resume"}
-    review = client.post("/api/review", json=req)
-    assert review.status_code == 200, review.text
-    report = review.json()
+    # Document intake is retired over HTTP: fixed 410 before any body is read.
+    for method, path in (("POST", "/api/review"), ("POST", "/api/accept"), ("POST", "/api/documents"),
+                         ("PATCH", "/api/documents/abc")):
+        r = client.request(method, path, json={"text": "합성원문 bundle"})
+        assert r.status_code == 410 and "합성원문" not in r.text, (path, r.status_code)
+        assert r.headers["cache-control"] == "no-store"
+    # The packaged engine and models still load and run (called directly, not over HTTP).
+    text = "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다."
+    report = review(text, "resume", False, [], False, False, "off", "off")
     assert len(report["edits"]) == 2
-    accepted = client.post("/api/accept", json={**req, "source_sha256": report["source_sha256"], "selected_ids": [report["edits"][0]["id"]]})
-    assert accepted.status_code == 200, accepted.text
-    assert accepted.json()["output"] == "실무 경험을 쌓았습니다. 자료를 검토하여 전달했습니다."
-    # This synthetic example has no current rule proposal. It must be generated
-    # by the real packaged model, then explicitly selected and revalidated.
-    generated_req = {"text": "자료를 검토해서 전달했습니다.", "genre": "general", "allow_structure": False}
-    off = client.post("/api/review", json={**generated_req, "generation_mode": "off"})
-    assert off.status_code == 200, off.text
-    assert off.json()["edits"] == []
-    generated = client.post("/api/review", json={**generated_req, "generation_mode": "suggest"})
-    assert generated.status_code == 200, generated.text
-    proposal = generated.json()
-    assert proposal["original"] == generated_req["text"] == proposal["output"]
-    assert proposal["applied"] is False
+    accepted = accept(text, [report["edits"][0]["id"]], report["source_sha256"], "resume", False, [],
+                      False, False, "off", "off")
+    assert accepted["output"] == "실무 경험을 쌓았습니다. 자료를 검토하여 전달했습니다."
+    # Generator: a proposal from the real packaged model, unselected, then revalidated.
+    gtext = "자료를 검토해서 전달했습니다."
+    assert review(gtext, "general", False, [], False, False, "off", "off")["edits"] == []
+    proposal = review(gtext, "general", False, [], False, False, "suggest", "off")
+    assert proposal["original"] == gtext == proposal["output"] and proposal["applied"] is False
     assert len(proposal["edits"]) == 1, proposal
-    assert proposal["preview"] == generated_req["text"], proposal
+    assert proposal["preview"] == gtext, proposal
     assert proposal["edits"][0]["replacement"] == "자료를 검토해 전달했습니다.", proposal
-    assert proposal["edits"][0]["source"] == "generator"
-    assert proposal["edits"][0]["default_selected"] is False
+    assert proposal["edits"][0]["source"] == "generator" and proposal["edits"][0]["default_selected"] is False
     assert proposal["edits"][0]["preview_start"] is None
     release = json.loads(Path("RELEASE.json").read_text())
     assert proposal["generation"]["model_sha256"] == release["generator_identity_sha256"]
-    generated_accept = client.post("/api/accept", json={**generated_req,
-        "generation_mode": "suggest", "source_sha256": proposal["source_sha256"],
-        "selected_ids": [proposal["edits"][0]["id"]]})
-    assert generated_accept.status_code == 200, generated_accept.text
-    assert generated_accept.json()["applied"] is True
-    assert generated_accept.json()["output"] == "자료를 검토해 전달했습니다."
+    gaccept = accept(gtext, [proposal["edits"][0]["id"]], proposal["source_sha256"], "general", False, [],
+                     False, False, "suggest", "off")
+    assert gaccept["applied"] is True and gaccept["output"] == "자료를 검토해 전달했습니다."
     assert client.get("/").status_code == 200
     for asset in ("/portal.js", "/portal.css"):
         static = client.get(asset)
@@ -91,20 +86,19 @@ with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         assert client.get("/api/health").json()["neural_mode"] == "off"
         catalog = client.get("/api/models")
         assert catalog.status_code == 200, catalog.text
-        neural_req = {"text": "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다.", "genre": "resume"}
-        default = client.post("/api/review", json=neural_req).json()
+        ntext = "보고서을 작성할때 자료 를 꼼꼼히 확인했습니다."
+        default = review(ntext, "resume", False, [], False, False, "off", None)
         assert default["neural_mode"] == "off" and not [e for e in default["edits"] if e["source"] == "neural"]
-        on = client.post("/api/review", json={**neural_req, "neural_mode": "standard"})
-        assert on.status_code == 200, on.text
-        invoked = {m["model_id"] for m in on.json()["neural_execution"]["models_invoked"]}
+        on = review(ntext, "resume", False, [], False, False, "off", "standard")
+        invoked = {m["model_id"] for m in on["neural_execution"]["models_invoked"]}
         assert {"edit_router_v32", "semantic_pair_v24"} & invoked or "gap_42_v29" in invoked, invoked
-        assert "neural_stage_unavailable" not in " ".join(on.json().get("warnings", []))
+        assert "neural_stage_unavailable" not in " ".join(on.get("warnings", []))
         status = client.get("/api/models/status").json()
         assert status["models_loaded"] is True and status["stats"]["reviews"]["standard"] >= 1
 assert not list(Path.cwd().rglob("*.jsonl"))
 assert not list(Path.cwd().rglob("*.db"))
 assert not any(name.startswith("clre.train_") for name in sys.modules)
-print("isolated bundle real rule and generation review/accept/static/private-path smoke passed")
+print("isolated bundle: retired HTTP intake 410; packaged engine, generator and neural stage run directly")
 '''
             process = subprocess.run([sys.executable, "-c", smoke], cwd=out,
                                      capture_output=True, text=True, timeout=90)
