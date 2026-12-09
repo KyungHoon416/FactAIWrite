@@ -173,6 +173,50 @@ standard 모드로 실제 UI에서 분석하면 `editor-api.js`의 응답 검증
 - milestone(reviewed/confirmed)은 저장만 하고, 아직 보고 응답에는 넣지 않았다. 요청서의 응답 형식이 세 배열로 정해져 있기 때문이다.
 - 내부 테스트 계정을 집계에서 빼는 기능은 없다. 관리자 계정만 뺀다.
 
+### 11.1 운영 수집 켜기 절차 (예정일 2026-12-12)
+
+`deploy/cloudrun/deploy.sh`는 운영 서비스에 지금 설정된 `HWT_TRAFFIC` 값을 읽어 그대로 유지한다. 그래서 재배포해도 수집이 켜지거나 꺼지지 않는다. 운영 값을 읽지 못하면 배포를 멈추고, 이때는 `HWT_TRAFFIC=on|off`로 직접 지정한다. 수집을 켜고 끄는 것은 아래 명령으로만 한다.
+
+**켜기 전 확인.** 하나라도 맞지 않으면 켜지 않는다.
+1. 한국 시간으로 2026-12-12 이후일 것. 이용 통계 고지와 개인정보 처리방침의 시행일이 이날이다.
+2. 운영 `privacy-policy.html`에 자리표시자(`[보유기간 기재]`, `[담당 연락처 기재]`)가 없을 것.
+   - 서비스 이용기록 보유기간은 실제 동작과 같아야 한다. 중복 방지용 이벤트·세션 번호는 7일 후, 일별 합계는 집계일 시작부터 400일 후 만료되어 자동 삭제 대상이 된다.
+   - 접속기록 보유기간도 실제와 같아야 한다. Cloud Run 요청 로그는 30일 보관한다.
+3. 로그아웃 상태에서 운영 `#privacy`를 열면 이용 통계 고지에 운영 주체·문의처·시행일이 보이고, "검토용 초안" 표시가 없을 것.
+4. 운영 Firestore에서 `trafficEvents`, `trafficSessions`, `trafficDaily`의 `expireAt` TTL이 ACTIVE일 것: `gcloud firestore fields ttls list --collection-group=<이름>`
+
+**켜기**
+
+```bash
+gcloud run services update hwt-api --region asia-northeast3 --project factaiwrite --update-env-vars HWT_TRAFFIC=on
+```
+
+- 다른 환경변수와 이미지는 그대로 두고 새 리비전을 만든다.
+- 사용자 사이트 `/api/health`에서 `traffic_collection=true`, `traffic_version=1`을 확인한다.
+
+**운영 대조**
+
+계정 두 개를 따로 쓴다. 집계 대상인 일반 테스트 회원과, 별도의 관리자 계정이다. 관리자 계정으로 만든 클릭은 대조에 쓰지 않는다.
+
+1. 관리자 API 권한을 확인한다. `GET /api/admin/traffic`은 로그인하지 않으면 401, 일반 회원이면 403이어야 한다.
+2. 관리자 사이트에서 7일·30일 표의 기준값을 기록한다.
+3. 새 탭에서 비회원으로 `https://factaiwrite.web.app/?utm_source=newsletter`에 들어간다. 다른 방문과 섞이지 않도록 드문 출처를 쓴다.
+4. 이용 통계에 동의한다.
+5. 페이지 조회와 버튼 클릭을 한다.
+6. 같은 탭에서 일반 회원으로 로그인한다.
+7. 회원 상태로 클릭한다.
+8. 동의를 철회한다.
+9. 관리자 표에서 `newsletter` 출처, 해당 페이지, 해당 버튼 행의 guest·member 증가분이 예상과 같은지 대조한다.
+   - 요청 성공만으로 판단하지 않는다.
+   - 동시간대 다른 방문이 있으면 전체 합계만으로 성공이라고 판단하지 않는다.
+   - 철회 뒤에는 증가하지 않아야 한다.
+
+**되돌리기.** 고지, TTL, 집계 중 어느 하나라도 문제가 있으면 바로 끈다. 그다음 `/api/health`에서 `traffic_collection=false`를 확인한다.
+
+```bash
+gcloud run services update hwt-api --region asia-northeast3 --project factaiwrite --update-env-vars HWT_TRAFFIC=off
+```
+
 ## 12. 서버 문서 수신 종료 (2026-12-10)
 
 브라우저 전용 편집기(PR #11)로 전환하면서, 서버가 문서 원문·파일명·제목·교정 결과를 받던 경로를 닫았다.
