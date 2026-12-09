@@ -312,8 +312,11 @@ class MemberStore:
         return (self._user(uid).get().to_dict() or {}).get("preferences") or {}
 
     def set_preferences(self, uid, prefs):
-        self._user(uid).update({"preferences": prefs, "updatedAt": self.fs.SERVER_TIMESTAMP})
-        return prefs
+        # Field-level update: previously stored protected_terms are neither
+        # replaced nor deleted (they go with the account on deletion).
+        self._user(uid).update({**{f"preferences.{k}": v for k, v in prefs.items() if k != "protected_terms"},
+                                "updatedAt": self.fs.SERVER_TIMESTAMP})
+        return self.preferences(uid) or prefs
 
     # -- feedback (17) --------------------------------------------------------
     def add_feedback(self, uid, events, engine_version):
@@ -564,14 +567,21 @@ class PreferencesRequest(Strict):
     @field_validator("protected_terms")
     @classmethod
     def terms(cls, value):
-        cleaned = []
-        for term in value:
-            term = term.strip()
-            if not term or len(term) > 40:
-                raise ValueError("term")
-            if term not in cleaned:
-                cleaned.append(term)
-        return cleaned
+        # Protected expressions come from documents (names, products). The browser
+        # editor keeps them in the tab; the server no longer accepts new ones.
+        if value:
+            raise ValueError("protected terms are no longer accepted")
+        return []
+
+
+def preferences_view(saved):
+    """Stored preferences for display; legacy protected_terms are returned as stored."""
+    base = PreferencesRequest().model_dump()
+    saved = saved or {}
+    base.update({k: saved[k] for k in ("default_genre", "allow_structure", "generation_mode") if k in saved})
+    legacy = saved.get("protected_terms")
+    base["protected_terms"] = [t for t in legacy if isinstance(t, str)] if isinstance(legacy, list) else []
+    return base
 
 
 class FeedbackEvent(Strict):
@@ -716,7 +726,8 @@ def add_routes(router, ctx):
         return {**(await call(store().consents, token["uid"])), "removed": removed}
 
     # -- documents -----------------------------------------------------------
-    @router.post("/api/documents", summary="확정 결과를 문서로 저장", status_code=201)
+    # Retired: LocalGateway answers 410 before create/rename handlers can run.
+    @router.post("/api/documents", summary="(종료) 문서 저장 — 항상 410", status_code=201, deprecated=True)
     async def create_document(req: SaveDocumentRequest, token=Depends(member)):
         uid = token["uid"]
         if not await call(store().has_consent, uid, "document_storage"):
@@ -759,7 +770,7 @@ def add_routes(router, ctx):
     async def get_document(doc_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(member)):
         return await call(store().get_document, token["uid"], doc_id)
 
-    @router.patch("/api/documents/{doc_id}", summary="문서 제목 변경")
+    @router.patch("/api/documents/{doc_id}", summary="(종료) 문서 제목 변경 — 항상 410", deprecated=True)
     async def rename_document(req: RenameRequest, doc_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(member)):
         return await call(store().rename_document, token["uid"], doc_id, req.title, req.expected_version)
 
@@ -772,11 +783,11 @@ def add_routes(router, ctx):
     @router.get("/api/account/preferences", summary="문체·편집 기본 설정")
     async def get_preferences(token=Depends(member)):
         saved = await call(store().preferences, token["uid"])
-        return PreferencesRequest(**saved).model_dump() if saved else PreferencesRequest().model_dump()
+        return preferences_view(saved)
 
     @router.put("/api/account/preferences", summary="문체·편집 기본 설정 저장")
     async def put_preferences(req: PreferencesRequest, token=Depends(member)):
-        return await call(store().set_preferences, token["uid"], req.model_dump())
+        return preferences_view(await call(store().set_preferences, token["uid"], req.model_dump()))
 
     # -- feedback -------------------------------------------------------------
     @router.post("/api/feedback", summary="편집 선택 통계 (동의 시에만)", status_code=201)

@@ -128,7 +128,7 @@
     },
     "/api/review": {
       "post": {
-        "summary": "실제 엔진 편집 제안 검토",
+        "summary": "(종료) 서버 문서 분석 — 항상 410",
         "operationId": "do_review_api_review_post",
         "requestBody": {
           "content": {
@@ -240,13 +240,24 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "종료된 문서 수신 경로. 본문을 읽기 전에 고정 응답 (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/accept": {
       "post": {
-        "summary": "선택한 제안 재검증 및 적용",
+        "summary": "(종료) 서버 제안 적용 — 항상 410",
         "operationId": "do_accept_api_accept_post",
         "requestBody": {
           "content": {
@@ -358,8 +369,19 @@
                 }
               }
             }
+          },
+          "410": {
+            "description": "종료된 문서 수신 경로. 본문을 읽기 전에 고정 응답 (Cache-Control: no-store)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
-        }
+        },
+        "deprecated": true
       }
     }
   },

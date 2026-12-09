@@ -13,6 +13,23 @@ SOURCE = "자료를 검토해서 전달했습니다."
 CANDIDATE = "자료를 검토해 전달했습니다."
 
 
+# Document intake is retired at the gateway (web_starter/security.py) and answers
+# 410 in production. These tests exercise the retired handlers *below* that block
+# (gateway checks, engine, neural, storage), so the intake check is disabled for
+# this module only. Production code has no switch for it; the block itself is
+# tested in qa/test_document_intake_retired.py and qa/test_retired_intake_emulator.py.
+from unittest.mock import patch as _retired_patch  # noqa: E402
+_LEGACY_PIPELINE = _retired_patch("web_starter.security.retired_intake", return_value=False)
+
+
+def setUpModule():
+    _LEGACY_PIPELINE.start()
+
+
+def tearDownModule():
+    _LEGACY_PIPELINE.stop()
+
+
 class GenerationIntegration(unittest.TestCase):
     def setUp(self):
         self.app = service.create_app()
