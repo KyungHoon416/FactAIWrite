@@ -43,3 +43,4 @@ main{max-width:1280px;margin:auto;padding:52px 40px 0}.intro{display:flex;align-
 .neural-badge{display:inline-block;margin-inline-start:.55em;padding:2px 6px;border-radius:4px;background:#e1ecf6;color:#24506e;font-weight:650}
 .neural-execution{margin:14px 0;padding:12px 14px;border-inline-start:3px solid var(--line)}
 .neural-execution h3,.neural-execution h4{margin:7px 0 3px}.neural-execution ul{margin:0 0 8px;padding-inline-start:1.5em}
+.document-privacy{padding:14px 18px;border-block:1px solid var(--line);background:#f5f9f5;color:var(--ink);line-height:1.55;font-size:.86rem}.document-privacy strong{font-size:1rem}.document-privacy strong span{color:#215c48}.document-privacy p{margin:5px 0}.document-privacy a{color:#215c48;text-decoration:underline;text-underline-offset:3px}

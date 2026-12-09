@@ -75,7 +75,7 @@
     ready = false;
     try {
       const health = retry
-        ? (await window.HWTEditingAPI.createClient().health()).data
+        ? await window.readServiceHealth()
         : await window.HWTServiceHealth;
       localDemo = health?.accounts === 'off' && health.mode === 'local_demo' &&
         ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);

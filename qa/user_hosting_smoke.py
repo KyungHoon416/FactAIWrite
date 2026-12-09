@@ -45,27 +45,25 @@ def main():
         expect(page.locator("#auth-id")).to_be_visible(timeout=40000)
         assert page.evaluate("HWTAuth.available && !HWTAuth.localDemo && !HWTAuth.user")
         page.locator('#workspace-nav a[href="#editor"]').click()
-        sample = "자료를 검토해서 전달했습니다."
+        # Only synthetic input, with document APIs blocked even on a regressed release.
+        forbidden = []
+        def block_document(route):
+            forbidden.append(route.request.url)
+            route.abort()
+        for endpoint in ('review','accept','documents','documents/**'):
+            page.route('**/api/'+endpoint,block_document)
+        sample = "문서를 작성할때 확인했습니다."
         page.locator("#source").fill(sample)
-        with page.expect_response(lambda r: r.url == SITE + "/api/review", timeout=50000) as pending:
-            page.locator("#review").click()
-        review = pending.value.json()
-        assert review["generation_mode"] == "suggest" and review["edits"]
+        page.locator("#review").click()
         expect(page.locator(".edit-location").first).to_be_visible()
-        # Choose one real suggested edit and compare DOM with server-confirmed output.
-        if page.locator("#none").is_enabled():
-            page.locator("#none").click()
-        page.locator("#list input[type=checkbox]").first.check()
-        with page.expect_response(lambda r: r.url == SITE + "/api/accept", timeout=50000) as pending:
-            page.locator("#accept").click()
-        accepted = pending.value.json()
-        assert accepted["status"] == "user_selected" and accepted["edits"] and accepted["output"] != sample
-        expect(page.locator("#preview")).to_have_text(accepted["output"])
+        page.locator("#accept").click()
+        expect(page.locator("#preview")).to_have_text("문서를 작성할 때 확인했습니다.")
         expect(page.locator("#copy")).to_be_enabled()
+        assert not forbidden, forbidden
         page.locator("#view-result").click()
         expect(page.locator("#preview")).to_be_focused()
         page.locator('#workspace-nav a[href="#models"]').click()
-        expect(page.locator("#portal-view")).to_contain_text(review["generation"]["model_version"])
+        expect(page.locator("#portal-view")).to_contain_text("브라우저 기본 교정")
         page.locator('#workspace-nav a[href="#editor"]').click()
         page.locator("#restore-original").click()
         expect(page.locator("#preview")).to_have_text(sample)
@@ -90,8 +88,8 @@ def main():
         recovery.locator('#workspace-nav a[href="#editor"]').click()
         expect(recovery.locator("#source")).to_have_value("연결 복구 예문")
         print(json.dumps({"site": SITE, "commit": rev, "matched_assets": len(paths),
-                          "firebase_auth_form": True, "guest_review": review["status"],
-                          "guest_accept": accepted["status"], "restored": True, "admin_ui": False, "auth_fault_recovery": True,
+                          "firebase_auth_form": True, "guest_review": "browser_rules",
+                          "guest_accept": "browser_applied", "restored": True, "admin_ui": False, "auth_fault_recovery": True,
                           "engine": health["engine_version"], "service": health["service_version"]}))
         ctx.close()
         browser.close()

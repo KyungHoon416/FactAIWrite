@@ -60,33 +60,17 @@ const auth={ready:true,available:true,betaFree:true,user:{uid:'test',getIdToken:
   }};
 const ctx={confirm:()=>true,document:{body,addEventListener(){},getElementById:id,createElement:t=>new Element(t),createTextNode:t=>String(t),
   querySelectorAll:()=>[],querySelector:()=>new Element(),activeElement:new Element()},
-  location:{hash:'#editor',pathname:'/',search:''},history:{replaceState(){}},console,AbortController,crypto,performance,
+  location:{hash:'#editor',pathname:'/',search:''},history:{replaceState(){}},console,AbortController,AbortSignal,crypto,performance,
   CustomEvent:class {constructor(type,options){this.type=type;this.detail=options?.detail}},
   clearTimeout,setTimeout:()=>0,requestAnimationFrame:fn=>fn(),
   scrollTo(){},dispatchEvent(event){changes[event.type]?.(event)},addEventListener:(k,fn)=>changes[k]=fn,HWTAuth:auth,
   async fetch(path,opts){
     if(path==='/api/health')return {ok:true,status:200,json:async()=>({status:'ok',engine_version:'5.0.0',service_version:'0.2.0',mode:'local_demo',accounts:'firebase'})};
-    const input=JSON.parse(opts?.body||'{}');
-    if(path==='/api/review'){
-      assert.equal(opts.headers.Authorization,'Bearer mock');
-      assert.deepEqual(input.required,['서울']);
-    }
-    const edit={id:'a'.repeat(24),rule:'test',reason:'명시적 회원 UI fixture',source:'rule',default_selected:true,
-      structure:false,unit:0,paragraph:0,original:'서울',replacement:'서울입니다.',start:0,end:2,preview_start:0,preview_end:6};
-    const generation={mode:input.generation_mode,status:input.generation_mode==='off'?'disabled':'complete',
-      attempted:0,suggested:0,rejected:0,skipped:0,limit:12,max_unit_chars:180,budget_seconds:6,call_timeout_seconds:2,
-      model_version:'style_generator_v50',model_sha256:null,failure:null,rejection_counts:{},skip_counts:{},
-      semantic_equivalence_verified:false,human_review_required:true};
-    const common={edits:[edit],checks:{valid:true},semantic_equivalence_verified:false,generation_mode:input.generation_mode,generation};
-    const data=path==='/api/review'?{...common,original:input.text,version:'5.0.0',service_version:'0.2.0',offset_unit:'unicode_codepoint',
-      source_sha256:'a'.repeat(64),output:input.text,preview:'서울입니다.',status:'review_required',applied:false,
-      genre:input.genre,required:input.required,allow_structure:input.allow_structure,units:[],context:{}}:
-      {...common,output:'서울입니다.',status:'user_selected',applied:true};
-    return {ok:true,status:200,json:async()=>data};
+    throw Error('Unexpected fetch: '+path);
   }};
 ctx.window=ctx;
 vm.createContext(ctx);
-for(const f of ['editor-api.js','app.js','portal.js','import.js'])vm.runInContext(read(f),ctx,{filename:f});
+for(const f of ['app.js','portal.js','import.js'])vm.runInContext(read(f),ctx,{filename:f});
 async function route(name){
   ctx.location.hash='#'+name;changes.hashchange();await flush();
   assert(!portal.nodes().some(n=>n.textContent==='불러오지 못했습니다.'),name);
@@ -94,29 +78,13 @@ async function route(name){
 async function submit(key){await id(key).parentElement.parentElement.emit('submit')}
 (async()=>{
   await flush();
-  assert.equal(els.genre.value,'resume');
-  els.source.value='서울';await els.source.emit('input');
-  assert.equal(els.review.disabled,false);
-  await els.review.emit('click');await els.accept.emit('click');
-  assert.equal(els.copy.disabled,false);
-  await els['share-stats'].emit('click');await byText('통계 전송').emit('click');
-  const feedback=apiCalls.find(([path])=>path==='/api/feedback')[1];
-  assert(!JSON.stringify(feedback).includes('서울'));
-  assert.equal(feedback.events[0].decision,'accepted');
+  els.genre.value='resume';els.source.value='서울에서 작성할때';await els.source.emit('input');
+  await els.review.emit('click');await els.accept.emit('click');assert.equal(els.copy.disabled,false);
   await els['save-history'].emit('click');await submit('confirm-save');
-  assert.equal(doc.selected_ids.length,1);
-  await route('history');
-  const open=()=>portal.nodes().find(e=>e.dataset.action==='open-document').emit('click');
-  await open();await id('rename-document').emit('click');
-  id('document-title-input').value='새 이름';await submit('confirm-rename');
-  assert.equal(doc.title,'새 이름');
-  await open();await id('reopen-document').emit('click');await id('confirm-reopen').emit('click');
-  assert.equal(els.source.value,doc.text);assert(els.copy.disabled);
-  await route('history');
-  await open();await id('delete-document').emit('click');await submit('confirm-delete');
-  assert.equal(doc,null);
-  await route('settings');await byText('저장하고 적용').emit('click');
-  assert(apiCalls.some(([p,b,m])=>m==='PUT'&&b.default_genre==='resume'));
+  await route('history');assert(portal.nodes().some(n=>n['data-action']==='open-document'));
+  assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));
+  await route('settings');await byText('이 탭에 적용').emit('click');
+  assert(!apiCalls.some(([p,b,m])=>m==='PUT'&&p.includes('preferences')));
   await route('privacy');await id('consent-document_storage').emit('click');
   await byText('삭제하고 철회').emit('click');
   assert(apiCalls.some(([p,b])=>b?.decision==='withdrawn'));
@@ -125,9 +93,9 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(apiCalls.some(([p,b])=>b?.category==='account'));
   for(const view of ['home','account','help','pricing','usage'])await route(view);
   usage.limits_enforced=true;await route('usage');
-  assert(els.review.disabled && els.generator.disabled);
+  assert(!els.review.disabled);
   usage.limits_enforced=false;await route('usage');
-  assert(!els.review.disabled && !els.generator.disabled);
+  assert(!els.review.disabled);
   await route('privacy');
   await byText('회원 탈퇴').emit('click');
   auth.reauthenticate=async pw=>assert.equal(pw,'mock-password');
@@ -142,6 +110,6 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(apiCalls.some(([p,b,m])=>p==='/api/account' && m==='DELETE' && b.confirm==='회원 탈퇴'));
   await flush();
   assert.equal(els.source.value,'');
-  assert(els['share-stats'].hidden);
-  console.log('PASS member UI mock: preferences, quota, review, accept, feedback, CRUD, consents, support, navigation, sign-out');
+  assert.equal(els['share-stats'],undefined);
+  console.log('PASS member UI mock: tab preferences, offline review, apply, local history, consents, support, navigation, sign-out');
 })().catch(err=>{console.error(err);process.exitCode=1});

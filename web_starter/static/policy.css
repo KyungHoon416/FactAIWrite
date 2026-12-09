@@ -1,0 +1,10 @@
+.policy { max-width: 54rem; margin: 0 auto; padding: 2.5rem 1.25rem 5rem; }
+.policy nav { margin-bottom: 2rem; }
+.policy h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); }
+.policy h2 { margin: 2.25rem 0 .7rem; font-size: 1.25rem; line-height: 1.5; scroll-margin-top: 1.25rem; }
+.policy p, .policy td, .policy th { line-height: 1.75; overflow-wrap: anywhere; }
+.policy p { margin: .65rem 0; }
+.policy-table { overflow-x: auto; margin: 1rem 0; }
+.policy-table table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: .91rem; }
+.policy-table th, .policy-table td { text-align: left; vertical-align: top; border: 1px solid #cbd6d0; padding: .55rem .7rem; }
+.policy-table th { background: #eef3ef; }
