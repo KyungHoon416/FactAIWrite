@@ -4,7 +4,7 @@
 
 ## 사용자 프론트엔드 검사
 
-2026-12-07 사용자 화면 검증 범위·실행 결과·한계는 [프론트엔드 검증 보고서](../docs/FRONTEND_TEST_REPORT.md)에 정리했습니다. 운영 배포 후 `user_hosting_smoke.py --revision <커밋>`은 사용자 사이트 정적 파일과 Git을 대조하고 합성 문서를 실제 공개 API로 검토·적용합니다. 로컬 회원 체험 검사는 운영 사이트에서 실행하지 않습니다.
+2026-12-07 사용자 화면 검증 범위·실행 결과·한계는 [프론트엔드 검증 보고서](../docs/FRONTEND_TEST_REPORT.md)에 정리했습니다. 운영 배포 후 `user_hosting_smoke.py --revision <커밋>`은 사용자 사이트 정적 파일과 Git을 대조하고 합성 문서를 브라우저에서 검토·적용합니다. 로컬 회원 체험 검사는 운영 사이트에서 실행하지 않습니다.
 
 ## 실행
 
@@ -22,15 +22,14 @@ cd hwt_engine_v50
 ../.venv/bin/python -m unittest discover -s tests
 ```
 
-브라우저는 실제 로컬 서버를 실행한 다음 별도 터미널에서:
+브라우저 전용 편집기는 로컬 합성 응답으로 검사합니다. Chromium 실행 파일을 직접 지정하려면 `HWT_CHROMIUM`을 설정하세요.
 
 ```sh
-.venv/bin/python -m pip install -r qa/requirements.txt
-.venv/bin/python qa/browser_smoke.py
-.venv/bin/python qa/browser_smoke.py --generation
+.venv/bin/python qa/private_document_smoke.py
+node qa/member_ui_smoke.cjs
 ```
 
-macOS에 Google Chrome이 있으면 자동 선택한다. 그 외에는 Playwright Chromium을 설치하거나 `--browser`/`HWT_CHROMIUM`으로 실행 파일을 지정한다. 서버 주소는 `--url`/`HWT_BASE_URL`로 지정할 수 있다. 모든 정상 경로는 실제 엔진을 사용하고, 오류·stale·rollback·클립보드 거부만 테스트에서 장애를 주입한다. 기본 rate limit은 60 POST/60초라 반복 실행 시 직전 실행과 최소60초 간격을 둔다.
+서버 교정용 browser_smoke.py, portal_smoke.py, user_frontend_smoke.py는 사용 종료되었습니다.
 
 성능 검사는 비어 있는127.0.0.1:8002에서 전용 서버를 실행했다가 종료한다:
 
@@ -49,8 +48,6 @@ macOS에 Google Chrome이 있으면 자동 선택한다. 그 외에는 Playwrigh
 | `FRONTEND_TEST_RESULTS_20261206.txt` | 서비스·생성·패키지 59개 검사 |
 | `FRONTEND_RELEASE_RESULTS_20261206.json` | 42개 파일 패키지 무결성, 최종 자산 일치 |
 | `artifacts/portal-*.png` | 요금제·문서 이력·관리자·모바일 화면 |
-
-실행: 서버가 켜진 상태에서 `.venv/bin/python qa/portal_smoke.py`. 실제 인증·결제·관리자 서버를 시험하는 것이 아니라 화면 체험과 실제 편집기 연결을 검증한다.
 
 0.2.0의 생성 연결 검증:
 

@@ -2,9 +2,9 @@
 from pathlib import Path
 import os
 import zipfile
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from playwright.sync_api import expect, sync_playwright
-from file_import_smoke import docx_bytes, DOCX_TEXT
+from io import BytesIO
 
 ROOT = Path(__file__).resolve().parents[1] / 'web_starter/static'
 BASE = 'https://editor.test'
@@ -15,6 +15,19 @@ ASSETS = {'/', '/index.html','/app.js','/auth.js','/seo.js','/portal.js','/impor
 def run(browser, member, width):
     ctx = browser.new_context(viewport={'width':width, 'height':880}, service_workers='block')
     errors, forbidden, analytics = [], [], []
+    filename = 'FILENAME-PRIVATE-247'
+    def audit(request):
+        path = urlsplit(request.url).path.lower().rstrip('/')
+        method = request.method
+        if any(path == prefix or path.startswith(prefix + '/') for prefix in ('/api/review','/api/accept')) or (
+                method in {'POST','PATCH','PUT'} and path.startswith('/api/documents')):
+            forbidden.append(('document endpoint', method))
+        fields = [request.url, *request.all_headers().values(),
+                  (request.post_data_buffer or b'').decode('utf-8', errors='replace')]
+        if any(marker in unquote(field) for marker in (MARK, filename) for field in fields):
+            forbidden.append(('private fixture data', method))
+
+    ctx.on('request', audit)
     def route(r):
         u=urlsplit(r.request.url)
         if member and u.netloc=='editor.test' and u.path=='/api/traffic/events' and not u.query:
@@ -23,7 +36,7 @@ def run(browser, member, width):
             if (set(data)-{'kind','source','page','action','event_id','session_id','version','consent_version'} or
                     MARK in r.request.post_data or '작성' in r.request.post_data or
                     data.get('action') not in (None,'review','accept','save-history','confirm-save','open_history','open_editor','pick',
-                        'clear','none','all','reviewed','confirmed') or data['page'] not in {'editor','history'}):
+                        'clear','none','all','restore-original','reviewed','confirmed') or data['page'] not in {'editor','history'}):
                 forbidden.append(('invalid telemetry',u.path))
             analytics.append(data)
             return r.fulfill(status=204)
@@ -62,12 +75,21 @@ def run(browser, member, width):
     expect(p.locator('.portal-document-title')).to_have_text(MARK+'-TITLE')
     p.locator('#workspace-nav a[href="#editor"]').click()
     pdf_page=ctx.new_page()
-    pdf_page.set_content('<p>'+MARK+'</p>');pdf=pdf_page.pdf();pdf_page.close()
-    for ext,raw,result in [('txt',text.encode(),text),('docx',docx_bytes(zipfile.ZIP_DEFLATED),DOCX_TEXT),('pdf',pdf,MARK)]:
+    sample = MARK+' 작성할때'
+    pdf_page.set_content('<p style="font-family:Arial">'+sample+'</p>');pdf=pdf_page.pdf();pdf_page.close()
+    docx = BytesIO()
+    with zipfile.ZipFile(docx, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'+sample+'</w:t></w:r></w:p></w:body></w:document>')
+    for ext,raw in [('txt',sample.encode()),('docx',docx.getvalue()),('pdf',pdf)]:
         p.locator('#clear').click()
-        p.locator('#upload').set_input_files({'name':MARK+'.'+ext,'mimeType':'application/octet-stream','buffer':raw})
-        expect(p.locator('#source')).to_have_value(result);notices()
+        p.locator('#upload').set_input_files({'name':filename+'.'+ext,'mimeType':'application/octet-stream','buffer':raw})
+        expect(p.locator('#source')).to_have_value(sample);notices()
         p.locator('#review').click();p.locator('#accept').click();expect(p.locator('#copy')).to_be_enabled()
+        expect(p.locator('#preview')).to_have_text(MARK+' 작성할 때')
+    p.locator('#restore-original').click()
+    expect(p.locator('#preview')).to_have_text(sample)
+    p.locator('#clear').click()
+    expect(p.locator('#source')).to_have_value('')
     p.reload()
     expect(p.locator('#source')).to_have_value('')
     p.locator('#workspace-nav a[href="#history"]').click()
