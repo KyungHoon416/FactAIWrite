@@ -57,7 +57,7 @@ def run(browser, member, width):
         for selector in ['.import-bar + #file-privacy','#source + #text-privacy']:
             notice=p.locator(selector);expect(notice).to_be_visible()
             expect(notice).to_contain_text('당신의 문서는 당신의 것입니다.')
-            expect(notice.locator('a')).to_have_attribute('href','#privacy')
+            expect(notice.locator('a')).to_have_attribute('href','/privacy-policy.html#article-2')
     notices()
     if member: p.locator('#traffic-consent input').check()
     text=MARK+' 😀 작성할때 몇일'
