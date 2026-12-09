@@ -1,6 +1,8 @@
 # 사용자 프론트 개발·배포 인계
 
-서비스 이름은 FactAIwrite이고 문장 분석은 서버의 HWT Engine이 담당한다. 이번 릴리스는 기존 회원 편집실과 동의 기반 보관 기능을 유지한다. 첫 진입 화면을 랜딩으로 바꾸고 편집실 안에서 변경 위치 탐색·확정 결과·복원·실행 정보를 연결한다. 모델별 호출 수와 파라미터가 필요하면 FRONTEND_API_REQUIREMENTS.md의 백엔드 요청부터 확정해야 한다.
+이 브랜치의 사용자 편집기는 파일 읽기, 기본 교정, 선택 적용 및 새 이력 보관을 현재 브라우저 탭 메모리에서 처리한다. 서버 AI를 호출하지 않으며 회원도 새 문서를 계정에 올릴 수 없다. 기존 계정 문서는 별도 보관함에서 조회·내려받기·삭제할 수 있다. 계정 인증과 선택적 방문 통계는 기존 API를 사용하며 편집기 본문·결과·파일·보호 표현을 보내지 않는다. 서버 API 자체나 이전 배포본은 이 프론트 변경으로 비활성화되지 않는다.
+
+검토 전용 PR이다. 운영 정보와 정책 문서가 미확정인 동안 병합·배포·수집 활성화를 하지 않는다.
 
 ## 로컬 실행과 검사
 
@@ -10,6 +12,7 @@
 .venv/bin/python -m uvicorn web_starter.app:app --host 127.0.0.1 --port 8765 --no-access-log
 node --test qa/editor-api.test.cjs
 node qa/member_ui_smoke.cjs
+.venv/bin/python qa/private_document_smoke.py
 .venv/bin/python -m unittest discover -s qa
 ```
 

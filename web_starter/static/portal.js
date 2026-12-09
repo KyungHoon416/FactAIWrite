@@ -153,6 +153,7 @@
     });
   }
   function resetWorkspace() {
+    localPrefs={default_genre:'general',protected_terms:[]};
     state.account = null; state.documents = []; state.requests = [];
     state.reviewCount = 0; state.characters = 0; state.suggestions = 0;
     state.plan = 'free'; state.cycle = 'monthly'; state.cancelled = false;
@@ -295,7 +296,7 @@
         node('li', '원문을 지키는 선택형 편집'),
         node('li', '직접 저장한 문서만 이력에'),
         node('li', '사용량과 플랜을 한눈에')),
-      node('small', '아이디와 비밀번호는 Firebase Authentication이 처리합니다. 동의 후 직접 보관한 문서만 계정에 저장됩니다.'));
+      node('small', '아이디와 비밀번호는 Firebase Authentication이 처리합니다. 새로 편집한 문서는 계정에 저장하지 않습니다.'));
     const panel = card();
     add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
       node('h1', signup ? '나만의 작업 공간을\n만들어 보세요.' : '다시 만나 반가워요.', 'portal-title',
@@ -390,7 +391,7 @@
       }, 'secondary', {id:'rename-account-open'})));
     add(workspace, add(node('dl', null, 'portal-summary'),
       node('dt','현재 플랜'), node('dd', plans[profile.plan_code]?.name || profile.plan_code || '서버 응답 미제공'),
-      node('dt','문서 보관'), node('dd','동의 후 직접 저장')),
+      node('dt','문서 보관'), node('dd','새 문서는 이 탭에만 보관')),
       actions(link('문체 설정','settings'),link('내 문서','history'),link('사용량','usage'),link('요금제','pricing')),
       actions(link('개인정보 · 동의 및 탈퇴','privacy'),link('고객 지원','support')));
     add(grid, info, workspace); portal.append(grid);
@@ -526,7 +527,8 @@
     const plan = plans[state.plan], count=state.reviewCount, total=plan.quota;
     portal.append(heading('A CLEAR VIEW OF YOUR WORK','오늘의 문장 작업.',
       '이 탭에서 완료한 분석을 집계합니다. 원문은 사용량 목록에 남기지 않습니다.',link('편집실로 이동','editor','portal-button-link secondary')));
-    portal.append(banner('서버에서 성공한 review 요청만 집계한 현재 탭의 참고 기록입니다. 월별 사용량 원장이나 실제 과금·한도 판정에 사용되지 않습니다.'));
+    portal.append(banner('이 탭에서 실행한 기본 교정 횟수입니다. 계정 사용량이나 요금에 반영되지 않습니다.'));
+    if(realProfile())portal.append(link('기존 계정 사용량 보기','usage?account'));
     const stats=node('div',null,'portal-stats');
     add(stats,stat('성공한 문서 분석',number(count)+'회','선택 적용 요청은 중복 집계하지 않음','usage-count'),
       stat('분석한 글자 수',number(state.characters)+'자','Unicode code point 기준','usage-characters'),
@@ -554,10 +556,6 @@
   }
 
   function saveDocument(doc) {
-    if(!auth.ready || (auth.user && !realProfile())) {
-      notify('계정 상태를 확인한 뒤 다시 저장해 주세요.',true); return;
-    }
-    if(realProfile()) return cloudSave(doc);
     if (!doc || typeof doc.original !== 'string' || typeof doc.output !== 'string' || !doc.original.trim()) {
       notify('확정된 편집 결과가 있는 문서를 먼저 준비해 주세요.',true); return Promise.resolve(false);
     }
@@ -589,6 +587,7 @@
     portal.append(heading('YOUR DOCUMENT SHELF','다시 꺼내 읽을 문장들.',
       '직접 저장한 문서만 모았습니다. 이 탭을 닫기 전 필요한 결과를 내려받으세요.',link('새 문서 편집','editor','portal-button-link secondary')));
     portal.append(banner('저장은 사용자가 직접 누를 때만 실행됩니다. 현재 탭 메모리에 최대 20개를 보관하며 새로고침·체험 종료 시 모두 지워집니다.'));
+    if(realProfile())portal.append(link('이전에 계정에 저장한 문서 보기','history?archive'));
     const toolbar=node('div',null,'portal-filterbar');
     const search=inputField('문서 검색','history-search',{type:'search',value:state.query,placeholder:'제목이나 문서 내용 검색'});
     const genre=selectField('문서 유형','history-genre',{all:'모든 유형',...genres},state.genre);
@@ -787,8 +786,8 @@
     const sample=node('aside',null,'home-sample',{'aria-label':'편집 흐름을 설명하기 위한 예시'});
     add(sample,add(node('div',null,'home-sample-head'),node('span','A SMALL EDIT, YOUR CHOICE','eyebrow'),node('span','설명용 예시','portal-pill')),
       node('p','문장은 이렇게 살펴봅니다.','home-sample-title'),
-      add(node('div',null,'home-sample-source'),node('span','원문','home-sample-label'),node('p','자료 검토를 진행했습니다.')),
-      add(node('div',null,'home-sample-change'),node('span','표현을 간결하게','home-sample-label'),node('p','자료를 검토했습니다.')),
+      add(node('div',null,'home-sample-source'),node('span','원문','home-sample-label'),node('p','문서를 작성할때 확인했습니다.')),
+      add(node('div',null,'home-sample-change'),node('span','띄어쓰기','home-sample-label'),node('p','문서를 작성할 때 확인했습니다.')),
       add(node('div',null,'home-sample-reason'),node('span','01','home-small-number'),node('p','수정 이유를 읽고, 내 문맥에 맞는지 확인한 뒤 선택합니다.')),
       node('p','이 카드는 편집 과정을 설명하는 고정 예시입니다. 현재 문서를 분석한 결과가 아닙니다.','home-sample-note'));
     add(hero,copy,sample);root.append(hero);
@@ -796,19 +795,19 @@
     add(steps,add(node('div',null,'public-section-head'),node('p','WRITE. REVIEW. DECIDE.','eyebrow'),node('h2','세 단계로, 내 문장에 맞게.', '',{id:'home-process-title'})),
       add(node('ol',null,'home-step-grid'),...[
         ['01','원문을 준비해요','직접 쓰거나 TXT·DOCX·PDF에서 글자를 가져오세요. 그대로 둘 표현도 지정할 수 있어요.'],
-        ['02','제안을 비교해요','원문과 수정안, 변경 이유를 함께 읽으세요. 신경망 제안은 별도로 골라 선택합니다.'],
-        ['03','확인하고 사용해요','선택한 수정만 서버에서 다시 검증합니다. 확정된 결과를 복사하거나 직접 보관하세요.']
+        ['02','제안을 비교해요','원문과 수정안, 변경 이유를 함께 읽으세요. 필요한 교정만 선택합니다.'],
+        ['03','확인하고 사용해요','선택한 수정만 브라우저에서 적용합니다. 확정된 결과를 복사하거나 직접 보관하세요.']
       ].map(([step,title,description])=>add(node('li'),node('span',step,'home-step-number'),node('h3',title),node('p',description)))));
     root.append(steps);
     const features=node('section',null,'home-features',{'aria-labelledby':'home-features-title'});
     add(features,add(node('div',null,'public-section-head'),node('p','A WORKSPACE FOR YOUR WORDS','eyebrow'),node('h2','문서 작업에 필요한 흐름을 한곳에.', '',{id:'home-features-title'})),
       add(node('div',null,'public-feature-grid'),
-        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 업무 문서, 학술 문서를 선택하고 표현과 문서 진단을 살펴보세요.'),link('편집실 열기','editor')),
-        add(card('직접 고르는 보관','비회원은 이 탭에서, 회원은 보관 동의 후 계정에서 직접 저장한 문서를 다시 열 수 있어요.'),link('문서 이력 보기','history')),
-        add(card('사용한 정보 확인','이번 분석의 생성 요약과 검증 상태를 확인하세요. 서비스가 제공하지 않는 정보도 구분해 표시합니다.'),link('신경망 정보 보기','models'))));
+        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 업무 문서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
+        add(card('직접 고르는 보관','회원과 비회원 모두 새 문서를 이 탭에만 보관할 수 있어요.'),link('문서 이력 보기','history')),
+        add(card('사용한 정보 확인','이 편집기의 기본 교정 방식과 서버 AI 미사용 안내를 확인하세요.'),link('신경망 정보 보기','models'))));
     root.append(features);
     add(root,add(node('section',null,'home-trust'),
-      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','분석을 위해 원문과 설정을 서버로 전송합니다. 분석만으로 문서를 계정에 보관하지 않으며, 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
+      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','원문과 설정은 브라우저에서만 처리합니다. 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
       actions(link('개인정보와 동의','privacy','portal-button-link secondary'),link('서비스 소개','about'))));
   }
 
@@ -818,11 +817,11 @@
       'FactAIwrite는 한국어 문서의 표현을 검토하고, 작성자가 필요한 변경을 선택하도록 돕습니다.',link('내 문장 편집하기','editor','portal-button-link')),
       add(node('section',null,'public-statement'),node('p','제안은 도구가, 선택은 작성자가.'),node('span','원문을 기준으로 읽고 판단할 수 있는 편집 흐름을 지향합니다.')));
     const grid=node('div',null,'public-feature-grid');
-    add(grid,card('표현과 문서의 흐름','기본 편집 제안과 규칙 기반 문서 진단을 함께 살펴봅니다. 반복 표현과 문장 패턴 같은 진단은 자동으로 원문을 고치지 않습니다.'),
-      card('새 표현은 신중하게','신경망 문장 제안은 실험 기능입니다. 길이·보호 표현·검증 조건에 따라 제안이 생략될 수 있으며, 생성 제안은 직접 선택해야 합니다.'),
-      card('내가 확정하는 결과','제안을 선택하고 적용하면 서버가 다시 검사합니다. 검증 실패 시 원문을 유지할 수 있으며, 성공한 결과도 의미와 사실을 직접 확인해야 합니다.'));
+    add(grid,card('표현과 문서의 흐름','일부 맞춤법과 띄어쓰기 표현을 규칙으로 찾아 제안합니다. 선택하기 전에는 원문이 바뀌지 않습니다.'),
+      card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 서버 신경망을 호출하지 않고 기기 안에서 기본 교정 규칙을 실행합니다.'),
+      card('내가 확정하는 결과','선택한 제안만 이 기기에서 적용합니다. 교정 결과가 의도한 뜻과 맞는지 직접 읽어 보세요.'));
     add(root,grid,add(node('div',null,'portal-two-columns'),
-      add(card('문서와 계정','비회원은 편집기와 현재 탭의 문서 이력을 사용할 수 있습니다. 회원은 계정 문서 보관, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
+      add(card('문서와 계정','비회원은 편집기와 현재 탭의 문서 이력을 사용할 수 있습니다. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
       add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help'),link('실행 정보 확인','models')))));
   }
 
@@ -833,15 +832,15 @@
     const flow=node('div',null,'public-feature-grid');
     add(flow,card('01　원문 준비','직접 입력하거나 TXT, DOCX, PDF에서 글자를 가져오세요. 이미지로만 구성된 PDF는 지원하지 않습니다.'),
       card('02　제안 검토','문서 유형과 옵션을 고르고, 바꾸지 않을 표현을 한 줄씩 입력하세요. 분석 후 원문·수정안·변경 이유를 비교하세요.'),
-      card('03　결과 확정','신경망 제안은 직접 선택하세요. 적용 후 서버 검증을 통과한 결과를 복사하거나 문서 이력에 보관할 수 있어요.'));
+      card('03　결과 확정','필요한 제안만 선택하세요. 이 기기에서 적용한 결과를 복사하거나 이 탭의 문서 이력에 보관할 수 있어요.'));
     const faq=card('자주 묻는 질문');
     const questions=node('div',null,'public-faq');
     const entries=[
-      ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 분석 버튼을 누르면 원문과 설정을 서버로 전송합니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
+      ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 기본 교정을 눌러도 파일이나 원문을 서버로 보내지 않습니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
       ['원문을 바꾸면 이전 결과를 사용할 수 있나요?','원문이나 문서 유형, 보호 표현 등 설정이 달라지면 다시 분석해야 합니다. 이전 선택과 확정 결과는 초기화됩니다. 화면 메뉴를 이동하는 것만으로 현재 편집 입력이 지워지지는 않습니다.'],
-      ['신경망 제안은 왜 자동으로 선택되지 않나요?','새 표현이 문맥과 의도를 바꿀 수 있기 때문입니다. 생성 제안은 의미와 사실을 읽고 직접 선택하세요. 같은 구간에 겹치는 제안은 함께 적용할 수 없습니다.'],
-      ['제안이 없거나 일부 문장이 생략됐어요.','원문 유지, 기존 제안과 중복, 보호 표현, 문장 길이와 처리 한도에 따라 제안이 없을 수 있습니다. 신경망 정보 화면에서 현재 분석의 생성 요약을 확인할 수 있습니다.'],
-      ['문서는 어디에 저장되나요?','비회원 문서 이력은 이 탭의 메모리에만 있으며 새로고침하면 사라집니다. 회원은 문서 보관에 동의하고 직접 저장한 원문과 결과만 계정에 보관합니다. 분석만으로 문서를 저장하지 않습니다.'],
+      ['서버 AI도 사용하나요?','아니요. 브라우저에서 실행되는 기본 교정 규칙만 사용합니다.'],
+      ['제안이 없거나 일부 문장이 생략됐어요.','기본 규칙에 해당하는 표현이 없거나 보호할 표현과 겹치면 제안을 표시하지 않습니다.'],
+      ['문서는 어디에 저장되나요?','회원과 비회원 모두 문서 이력은 이 탭의 메모리에만 보관합니다. 새로고침하면 사라집니다.'],
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
     ];
     for(const [question,answer] of entries)questions.append(add(node('details'),node('summary',question),node('p',answer)));
@@ -849,70 +848,8 @@
       actions(link('문체 설정','settings'),link('신경망 정보','models'),link('개인정보 안내','privacy'),link('문의하기','support'))));
   }
 
-  function readInsights() {
-    try { return window.HWTInsights?.read() || null; } catch (_) { return null; }
-  }
   function modelsPage(root) {
-    root.classList.add('public-page');
-    add(root,heading('MODEL & EXECUTION','어떤 정보로\n문장을 살펴봤을까요?',
-      '현재 편집기의 실행 요약을 확인합니다. 문서 본문과 개별 제안은 이 화면에 표시하지 않습니다.',link('편집실 돌아가기','editor','portal-button-link secondary')),
-      add(node('div',null,'model-overview'),node('span','현재 편집 상태','portal-pill'),node('p','아래 값은 이번 편집 상태에서 확인한 응답 요약입니다. 서비스 전체 사용량이나 모델의 성능 점수가 아닙니다.')),
-      node('div',null,'model-current',{id:'models-summary'}));
-    updateModelsSummary();
-    const disclosure=card('확인한 정보와 아직 제공되지 않는 정보','파일을 보유한 것, 기능이 활성화된 것, 메모리에 모델을 올린 것, 실제 추론을 실행한 것은 서로 다른 상태입니다. 하나의 상태로 다른 상태를 추정하지 않습니다.');
-    const rows=[
-      ['보유 모델 목록','이 API에서 미제공','서버에 어떤 모델 파일을 보관하는지 전체 목록을 제공하지 않습니다.'],
-      ['활성 모델 목록','이 API에서 미제공','편집 옵션의 사용 여부가 모든 모델의 활성 상태를 뜻하지 않습니다.'],
-      ['메모리 로드 상태','이 API에서 미제공','생성 모듈 버전이 응답에 있어도 메모리 로드가 완료됐다는 뜻은 아닙니다.'],
-      ['모델별 실제 추론 호출 수','이 API에서 미제공','생성 시도 문장 수를 개별 모델의 추론 호출 수로 환산하지 않습니다.'],
-      ['모델 파라미터 수','이 API에서 미제공','고정된 추정 수치로 채우지 않습니다.']
-    ];
-    const list=node('dl',null,'model-disclosures');
-    for(const [label,status,description] of rows)add(list,node('dt',label),add(node('dd'),node('strong',status),node('p',description)));
-    add(disclosure,list);add(root,disclosure,add(card('생성 요약을 읽을 때','생성 제안이 없더라도 생성 시도가 없었다고 단정할 수 없습니다. 보호 조건이나 중복, 검증 실패로 제안이 보류될 수 있습니다. 검증 통과는 의미나 사실의 정확성을 보증하지 않습니다.'),
-      actions(link('제안 선택 방법','help'),link('편집기로 이동','editor'))));
-  }
-  function updateModelsSummary() {
-    const target=document.getElementById('models-summary');if(!target || routeName!=='models')return;
-    const data=readInsights(),g=data?.generation;
-    target.replaceChildren();
-    const states={input:'분석 전',idle:'분석 전',reviewing:'분석 요청 중',review:'제안 검토',reviewed:'제안 검토',applying:'선택 적용 중',accepting:'선택 적용 중',confirmed:'결과 확정',rolled_back:'원문 유지 · 적용 보류',error:'요청 오류',cancelled:'요청 취소'};
-    const current=states[data?.state] || (data?.state ? '현재 편집기 상태 확인' : '아직 확인한 실행 정보가 없습니다.');
-    const status=add(node('div',null,'model-status'),node('span','이번 편집','eyebrow'),node('h2',current,'',{id:'models-status'}));
-    status.append(node('p',data?.review ? '현재 편집 상태에 연결된 분석 응답 요약입니다. 원문이나 설정을 바꾸면 다시 분석해야 합니다.' : '편집실에서 문서를 분석하면 제공된 응답 요약이 여기에 표시됩니다.','portal-muted'));
-    target.append(status);
-    const metrics=node('div',null,'portal-stats model-metrics');
-    const value=(v,unit='')=>typeof v==='number'&&Number.isFinite(v)&&v>=0?number(v)+unit:'미제공';
-    add(metrics,stat('분석 응답의 제안',data?.review?value(data.review.editCount,'개'):'분석 전','현재 응답에 포함된 전체 제안','models-edit-count'),
-      stat('생성 시도 문장',g?value(g.attempted,'개'):'미확인','추론 호출 수와 다른 값','models-attempted'),
-      stat('생성 제안',g?value(g.suggested,'개'):'미확인','검사 후 추가된 생성 제안','models-suggested'));
-    target.append(metrics);
-    const grid=node('div',null,'portal-two-columns');
-    const response=card('응답에서 확인한 정보');
-    const details=node('dl',null,'portal-summary');
-    const genStates={off:'사용 안 함',disabled:'사용 안 함',complete:'처리 완료',completed:'처리 완료',ok:'처리 완료',partial:'일부 처리',limited:'일부 처리',budget_exceeded:'처리 한도 도달',unavailable:'사용 불가',ready:'요약 준비'};
-    const failures={timeout:'생성 처리 시간 초과',busy:'생성 처리 중 · 사용 불가',model_unavailable:'생성 모델 사용 불가'};
-    const fields=[['엔진 버전',data?.engineVersion || '응답 확인 전'],['서비스 버전',data?.serviceVersion || '응답 확인 전'],
-      ['생성 요약 기준',g?.phase==='accept'?'선택 적용 응답':g?.phase==='review'?'분석 응답':'응답 확인 전'],
-      ['생성 옵션',g?.mode==='suggest'?'사용 요청':g?.mode==='off'?'사용 안 함':'응답 확인 전'],
-      ['생성 상태',g?.status?(genStates[g.status] || g.status):'응답 확인 전'],
-      ['생성 실패 사유',g?.failure===null?'실패 보고 없음':failures[g?.failure] || (typeof g?.failure==='string'?g.failure:'미제공'),'models-generation-failure'],
-      ['생성 모듈 버전',g?.modelVersion || '미제공'],['생성 보류',g?value(g.rejected,'개'):'미확인'],['생성 생략',g?value(g.skipped,'개'):'미확인']];
-    for(const [label,text,id] of fields)add(details,node('dt',label),node('dd',text,'',id?{id}:null));
-    add(response,details,node('p','모듈 버전은 응답 메타데이터입니다. 모델 보유 수·로드 여부·추론 성공 여부를 증명하지 않습니다.','portal-muted'));
-    const confirmation=card('검증과 확정');
-    const checks=Array.isArray(data?.checks)?data.checks:[];
-    const failed=checks.filter(check=>check.passed===false).length,passed=checks.filter(check=>check.passed===true).length;
-    const rows=node('dl',null,'portal-summary');
-    for(const [label,text,id] of [
-      ['확정 결과',data?.result?.confirmed===true?'확정됨':'아직 확정되지 않음'],
-      ['확정한 생성 제안',data?.result?.confirmed===true?value(data.result.generatedApplied,'개'):'확정 전','models-generated-applied'],
-      ['검증 항목',checks.length?passed+'개 통과 · '+failed+'개 실패':'검증 응답 없음'],
-      ['분석 왕복 시간',data?.review?value(data.review.roundTripMs,' ms'):'미확인'],
-      ['적용 왕복 시간',data?.accept?value(data.accept.roundTripMs,' ms'):'미확인']
-    ])add(rows,node('dt',label),node('dd',text,'',id?{id}:null));
-    add(confirmation,rows,node('p','생성 제안 반영 수는 확정 응답 기준이며 선택 개수와 다를 수 있습니다. 왕복 시간에는 통신과 서버 대기 시간이 포함되며 순수 추론 시간이나 품질 점수가 아닙니다.','portal-muted'));
-    add(grid,response,confirmation);target.append(grid);
+    root.append(heading('LOCAL EDITING','브라우저 기본 교정','현재 편집기는 이 기기에서 맞춤법과 띄어쓰기 규칙만 실행합니다. 서버 AI 및 외부 모델 호출은 없습니다.',link('편집실로 이동','editor')));
   }
   function errorPage(root) {
     root.classList.add('public-page','public-error');
@@ -922,69 +859,23 @@
       actions(link('홈으로 이동','home','portal-button-link'),link('편집실로 돌아가기','editor','portal-button-link secondary'),link('도움말','help')));
   }
 
-  async function settingsPage(root) {
-    root.append(heading('EDITOR PREFERENCES','내 문체 설정','문서 유형과 편집 방식을 저장해 다음 편집에도 사용하세요.'));
-    const prefs = await memberApi('/api/account/preferences');
-    const genre=selectField('기본 문서 유형','pref-genre',genres,prefs.default_genre);
-    const structure=selectField('문장 구조 변경','pref-structure',{yes:'허용',no:'유지'},prefs.allow_structure?'yes':'no');
-    const gen=selectField('신경망 제안','pref-generator',{suggest:'사용',off:'사용 안 함'},prefs.generation_mode);
-    const terms=node('textarea',prefs.protected_terms.join('\n'),'',{id:'pref-terms',rows:5,placeholder:'예) 회사명, 제품명 등을 한 줄씩 입력'});
-    const form=card('편집 기본값','저장 시 현재 원문은 유지되고 기존 제안은 초기화됩니다. 플랜에서 허용하는 기능만 적용됩니다.');
-    const save=runButton('저장하고 적용',async()=>{
-      if (!document.getElementById('copy').disabled || document.getElementById('total').textContent !== '0') {
-        if (!confirm('설정을 적용하면 현재 편집 제안과 확정 결과가 초기화됩니다. 계속할까요?')) return;
-      }
-      const list = [...new Set(terms.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean))];
-      if (list.length>20 || list.some(t=>Array.from(t).length>40)) throw new Error('표현은 20개까지, 각각 40자 이내로 입력하세요.');
-      const saved=await memberApi('/api/account/preferences',{
-        default_genre:genre.input.value,allow_structure:structure.input.value==='yes',
-        generation_mode:gen.input.value,protected_terms:list
-      },'PUT');
-      if (!root.isConnected) return;
-      window.HWTEditor.preferences(saved,true);
-      navigate('editor');notify('기본 설정을 저장했습니다.');
-    },'');
-    form.append(add(node('div',null,'portal-form'),genre.wrap,structure.wrap,gen.wrap,
-      add(node('div',null,'portal-field'),node('label','항상 보호할 표현 · 한 줄에 하나, 최대 20개','',{for:'pref-terms'}),terms,
-        node('small','계정에 저장되며 원문에 있는 표현만 분석에 사용합니다.','portal-muted')),
-      actions(link('돌아가기','editor'),save)));
-    root.append(form);
-  }
-
-  let quotaRequest=0, resetTimer;
-  async function refreshQuota() {
-    const seq=++quotaRequest;
-    clearTimeout(resetTimer);
-    const note=document.getElementById('allowance');
-    if (!realProfile()) {
-      note.hidden=true;
-      window.HWTEditor.quota(null);
-      return;
-    }
-    const u=await memberApi('/api/usage');
-    if(seq!==quotaRequest) return u;
-    const delay=Date.parse(u.reset_at)-Date.now();
-    if (delay>0) resetTimer=setTimeout(()=>routeName==='usage'?renderRoute(false):syncUsage(),Math.min(delay+1000,2147483647));
-    const l=u.limits;
-    const left=Math.max(0,l.monthlyReviews-u.review_count-u.reserved_count);
-    const chars=Math.max(0,l.monthlyChars-u.chars);
-    note.hidden=false;
-    note.textContent=u.limits_enforced ?
-      (left && chars ? '이번 달 잔여 '+number(left)+'회 · '+number(chars)+'자' : '이번 달 분석 한도를 모두 사용했습니다.')+
-      (l.generation?'':' · 규칙 제안만 이용 가능') :
-      '무료 베타 · 월 분석 한도 없이 이용 중입니다. 한 번에 최대 20,000자까지 입력하세요.';
-    note.append('　',link('사용량 보기','usage'));
-    window.HWTEditor.quota(u);
-    return u;
-  }
-  function syncUsage(){
-    refreshQuota().catch(()=>notify('사용량을 갱신하지 못했습니다. 사용량 화면에서 다시 시도하세요.',true));
+  let localPrefs={default_genre:'general',protected_terms:[]};
+  function settingsPage(root) {
+    const genre=selectField('기본 문서 유형','pref-genre',genres,localPrefs.default_genre);
+    const terms=node('textarea',localPrefs.protected_terms.join('\n'),'',{id:'pref-terms',rows:5,spellcheck:'false'});
+    const save=button('이 탭에 적용',()=>{
+      const list=[...new Set(terms.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean))];
+      if(list.length>20 || list.some(t=>Array.from(t).length>40)){notify('표현은 20개까지, 각각 40자 이내로 입력하세요.',true);return;}
+      localPrefs={default_genre:genre.input.value,protected_terms:list};window.HWTEditor.preferences(localPrefs,true);navigate('editor');
+    });
+    add(root,heading('EDITOR PREFERENCES','이 탭의 편집 설정','보호할 표현은 이 기기에서만 사용하며 새로고침하면 사라집니다.'),
+      genre.wrap,node('label','보호할 표현 · 한 줄에 하나','',{for:'pref-terms'}),terms,save);
   }
   async function memberUsage(root){
-    const u=await refreshQuota(),l=u.limits;
+    const u=await memberApi('/api/usage'),l=u.limits;
     const remaining=(limit,used,suffix)=>u.limits_enforced ?
       '남은 '+number(Math.max(0,limit-used))+suffix+' / 총 '+number(limit)+suffix : '무료 베타 · 제한 없음';
-    root.append(heading('MONTHLY USAGE','이번 달 사용량',u.period+' · '+u.plan_code+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
+    root.append(heading('MONTHLY USAGE','기존 계정 사용량',u.period+' · '+u.plan_code+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
     const stats=node('div',null,'portal-stats');
     add(stats, stat('분석 완료',number(u.review_count)+'회',remaining(l.monthlyReviews,u.review_count+u.reserved_count,'회')),
       stat('분석 글자 수',number(u.chars)+'자',remaining(l.monthlyChars,u.chars,'자')),
@@ -1008,27 +899,12 @@
         node('h3','월 '+price(p.prices?.monthly)+' · 연 '+price(p.prices?.yearly)),
         node('p','문서 보관 '+number(l.maxDocuments)+'개'),
         node('p',(beta?'베타 중 미적용 · ':'')+'월 '+number(l.monthlyReviews)+'회 / '+number(l.monthlyChars)+'자'),
-        node('p',beta||l.generation?'신경망 제안 가능':'규칙 제안만 가능'));
+        node('p',beta||l.generation?'서버 플랜에 포함 · 현재 편집기 미사용':'규칙 제안만 가능'));
       grid.append(box);
     }
     root.append(grid);
   }
 
-  document.getElementById('share-stats').addEventListener('click',()=>{
-    const snapshot=window.HWTEditor.feedback();
-    if(!snapshot || !realProfile()) return;
-    openModal('선택 통계를 보낼까요?','원문과 결과 문장은 보내지 않습니다. 규칙 이름, 제안 유형, 채택 여부, 엔진 버전을 계정에 기록합니다.',(content,dialog)=>{
-      const events=snapshot.events.slice(0,50);
-      add(content,node('p','제안 '+snapshot.events.length+'개 중 앞에서부터 '+events.length+'개를 전송합니다.'),
-        actions(link('통계 제공 동의 관리','privacy'),runButton('통계 전송',async()=>{
-          if(!snapshot.active()) throw new Error('편집 결과가 변경되었습니다.');
-          const response=await memberApi('/api/feedback',{engine_version:snapshot.version,events});
-          snapshot.done();dialog.close();notify(response.stored+'개 선택을 전달했습니다.');
-        },'')));
-    });
-  });
-
-  // Document mutations stay in a modal so conflicts and quota errors are visible.
   function documentForm({uid, title, description, initial, label, submitId, commit}) {
     const deleting = initial === undefined;
     openModal(title, description, (content, dialog) => {
@@ -1071,25 +947,6 @@
     });
   }
 
-  function cloudSave(doc) {
-    const uid = realProfile()?.uid;
-    if (!uid) return;
-    documentForm({
-      uid, title:'내 계정에 문서 저장', label:'계정에 저장', submitId:'confirm-save',
-      description:'보관에 동의한 계정에 원문, 설정과 서버가 다시 검증한 결과를 저장합니다. 다시 편집한 문서는 새 항목으로 추가됩니다.',
-      initial: genres[doc.genre] + ' · ' + date(Date.now()),
-      async commit(title) {
-        const saved = await memberApi('/api/documents', {
-          title, text:doc.original, genre:doc.genre, allow_structure:doc.allow_structure,
-          required:doc.required, generation_mode:doc.generation_mode,
-          source_sha256:doc.source_sha256, selected_ids:doc.selected_ids
-        });
-        return saved.result_text === doc.output ? '내 계정에 저장했습니다. 문서 이력에서 다시 열 수 있어요.' :
-          '재검증 결과가 달라졌습니다. 문서 이력에서 저장된 결과를 확인해 주세요.';
-      }
-    });
-  }
-
   async function cloudHistory(root) {
     const uid = realProfile()?.uid;
     const current = () => uid && uid === realProfile()?.uid && routeName === 'history';
@@ -1120,7 +977,7 @@
         'portal-results-count', {role:'status'}));
       if (!rows.length) {
         results.append(docs.size ? empty('검색 결과가 없습니다.', '조건을 바꾸거나 다음 문서를 불러오세요.') :
-          empty('저장한 문서가 없습니다.', '편집 결과를 확정한 뒤 문서 이력에 보관해 보세요.',
+          empty('저장한 문서가 없습니다.', '새 문서는 이 탭에만 보관할 수 있습니다.',
             link('보관 동의 관리', 'privacy')));
         return;
       }
@@ -1149,7 +1006,7 @@
         const opts = d.options;
         window.HWTEditor.load({original:d.source_text, genre:opts.genre,
           allow_structure:opts.allowStructure, required:opts.required,
-          generation_mode:document.getElementById('generator').disabled ? 'off' : opts.generationMode});
+          generation_mode:'off'});
       }
       openModal(d.title, genres[d.genre] + ' · ' + date(d.created_at) + ' 저장', (content, dialog) => {
         const compare = node('div', null, 'portal-document-comparison');
@@ -1157,12 +1014,6 @@
           compare.append(add(node('section'), node('h3', label), node('pre', text, 'portal-document-text', {tabindex:'0'})));
         }
         add(content, compare, actions(
-          button('제목 수정', () => documentForm({uid, title:'문서 제목 수정', initial:d.title,
-            description:'원문과 확정 결과는 유지됩니다.', label:'제목 저장', submitId:'confirm-rename',
-            async commit(title) {
-              await memberApi(path, {title, expected_version:d.version}, 'PATCH');
-              return '문서 제목을 변경했습니다.';
-            }}), 'secondary', {id:'rename-document'}),
           button('편집기에서 다시 열기', () => {
             if (document.getElementById('source').value.trim()) {
               confirmAction('원문을 다시 열까요?', '편집 중인 원문과 설정, 분석 결과를 교체합니다.',
@@ -1185,7 +1036,7 @@
     sort.input.addEventListener('change', drawList);
     await loadPage();
     if (!current()) return;
-    add(root, heading('DOCUMENTS', '내 문서 이력', '계정에 직접 저장한 문서를 다시 열고 편집할 수 있습니다.',
+    add(root, heading('DOCUMENTS', '내 문서 이력', '이전에 계정에 저장한 문서를 읽거나 삭제할 수 있습니다. 새 교정은 이 브라우저에서만 처리합니다.',
       link('편집실로 이동', 'editor', 'portal-button-link secondary')),
       add(node('div', null, 'portal-filterbar'), search.wrap, genre.wrap, sort.wrap),
       results, actions(more));
@@ -1203,7 +1054,7 @@
     const description = revoke
       ? scope + '가 삭제되며 복구할 수 없습니다. 동의·철회 이력은 남습니다.'
       : purpose === 'document_storage'
-        ? '직접 보관한 문서의 원문, 결과, 제목, 편집 옵션과 선택 ID를 계정에 저장합니다. 문서 삭제, 동의 철회 또는 회원 탈퇴 시 삭제됩니다.'
+        ? '이전에 계정에 저장한 문서에 대한 동의 설정입니다. 현재 편집기는 계정으로 새 문서를 보내지 않습니다. 문서 삭제, 동의 철회 또는 회원 탈퇴 시 삭제됩니다.'
         : '직접 전송 시 계정 식별자와 규칙, 제안 유형, 선택 여부, 엔진 버전, 시각을 수집합니다. 보관 기한은 365일이며 원문과 편집문은 보내지 않습니다.';
     openModal(title + (revoke ? ' 동의를 철회할까요?' : '에 동의할까요?'),description,(body,dialog)=>{
       const error = node('p','','portal-form-error',{role:'alert'});
@@ -1272,9 +1123,9 @@
 
   async function privacyPage(root) {
     const uid = realProfile()?.uid;
-    add(root,heading('PRIVACY','개인정보와 동의','원문 보관과 선택 통계 제공은 각각 선택할 수 있습니다.',link('도움말','help')),
-      card('문서 분석과 계정 정보','업로드한 파일의 글자를 브라우저에서 읽습니다. 분석할 때 원문과 설정을 서버로 전송하며 분석만으로는 문서를 보관하지 않습니다. 비회원의 문서 이력은 이 탭에서 새로고침하면 사라집니다. 회원은 Firebase 인증을 사용하며 계정 정보, 편집 기본 설정, 분석 횟수와 글자 수 등을 서버에 기록합니다.'),
-      add(card('학습 데이터 제공','현재 원문과 편집문을 모델 학습용으로 수집하지 않습니다. 아래 선택 통계 동의는 학습용 문서 제공 동의와 별개입니다.'),node('span','제공 안 함 · 학습용 원문 수집 미지원','portal-pill')));
+    add(root,heading('PRIVACY','개인정보와 동의','새로 편집하는 문서의 처리 방식과 계정 동의 내역을 확인하세요.',link('도움말','help')),
+      card('브라우저에서 처리하는 문서','첨부파일과 파일명, 입력한 원문, 보호할 표현, 교정 결과는 이 기기에서 처리합니다. 이 탭에 보관한 새 문서와 편집 이력은 새로고침하면 사라집니다.'),
+      card('문서와 계정 정보','회원 로그인은 Firebase 인증을 사용합니다. 이전에 계정에 보관한 문서는 문서 이력에서 조회하거나 삭제할 수 있습니다. 새로 편집한 문서는 모델 학습에 사용하지 않습니다.'));
     if (!uid) {
       root.append(empty('계정의 개인정보 관리','로그인 후 동의 변경, 개인정보 삭제 요청, 회원 탈퇴를 진행할 수 있습니다.',link('로그인','login')));
       return;
@@ -1288,7 +1139,7 @@
     for (const [purpose,title] of Object.entries(consentLabels)) {
       const entry = consents[purpose];
       const copy = purpose==='document_storage'
-        ? '직접 저장한 원문과 결과를 다른 기기에서도 열 수 있습니다. 철회하면 보관한 문서가 모두 삭제됩니다.'
+        ? '이전에 계정에 보관한 문서를 확인할 수 있습니다. 철회하면 보관한 문서가 모두 삭제됩니다.'
         : '확정 후 직접 보낸 선택·제외 통계만 수집합니다. 철회하면 기존 통계도 삭제됩니다.';
       const panel = card(title,copy);
       add(panel,actions(node('span',entry.granted?'동의함':entry.decision==='withdrawn'?'철회함':'동의 안 함','portal-pill'),
@@ -1367,13 +1218,13 @@
 
   const renderers={
     home:()=>showPage(homePage,false),about:()=>showPage(aboutPage,false),models:()=>showPage(modelsPage,false),error:()=>showPage(errorPage,false),
-    settings:()=>showPage(settingsPage),privacy:()=>showPage(privacyPage,false),
+    settings:()=>showPage(settingsPage,false),privacy:()=>showPage(privacyPage,false),
     support:()=>showPage(supportPage,false),help:()=>showPage(helpPage,false),
     login:()=>realAuth()?renderRealAuth(false):localDemo()?renderAuth(false):renderUnavailable('계정'),
     signup:()=>realAuth()?renderRealAuth(true):localDemo()?renderAuth(true):renderUnavailable('계정'),
     pricing:()=>realAuth()?showPage(catalogue,false):localDemo()?renderPricing():renderUnavailable('요금제'),
     billing:()=>realAuth()?showPage(billingPage,false):localDemo()?renderBilling():renderUnavailable('플랜'),
-    usage:()=>realProfile()?showPage(memberUsage):renderUsage(),history:()=>realProfile()?showPage(cloudHistory):renderHistory(),account:()=>realAuth()?renderRealAccount():renderAccount()};
+    usage:()=>realProfile()&&location.hash==='#usage?account'?showPage(memberUsage):renderUsage(),history:()=>realProfile()&&location.hash==='#history?archive'?showPage(cloudHistory):renderHistory(),account:()=>realAuth()?renderRealAccount():renderAccount()};
   function focusEditorAnchor(hash) {
     if(hash==='source'||hash==='analysis'){
       const source=document.getElementById('source');source?.focus({preventScroll:true});source?.scrollIntoView({block:'center'});return true;
@@ -1414,11 +1265,6 @@
     });
   }
   function recordReview(details) {
-    if(realProfile()) {
-      if(routeName==='usage') renderRoute(false);
-      else syncUsage();
-      return;
-    }
     const characters=Math.max(0,Math.floor(Number(details?.characters)||0));
     const suggestions=Math.max(0,Math.floor(Number(details?.suggestions)||0));
     const genre=genres[details?.genre]?details.genre:'general';
@@ -1427,9 +1273,9 @@
     if(state.requests.length>100)state.requests.shift();
     if(routeName==='usage')renderRoute(false);
   }
-  window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate,syncUsage});
+  window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate});
   window.addEventListener('hashchange',()=>renderRoute(true));
-  window.addEventListener('hwt-insights',()=>{if(routeName==='models')updateModelsSummary();});
+
   let accountKey;
   function sessionChanged() {
     adoptRealProfile();updateHeader();
@@ -1437,17 +1283,6 @@
     const key=profile?.uid || (realAuth()?'guest':'local');
     const switched=key!==accountKey;
     accountKey=key;
-    if(switched){
-      document.querySelector('.history-save-row p').textContent=profile ?
-        '보관에 동의하면 원문과 확정 결과를 내 계정에 저장할 수 있습니다.' :
-        '이 탭에만 보관합니다. 새로고침하거나 로그아웃하면 사라집니다.';
-      document.getElementById('save-history').textContent=profile?'내 계정에 저장':'문서 이력에 보관';
-      window.HWTEditor.quota(null);
-      syncUsage();
-      if(profile) memberApi('/api/account/preferences')
-        .then(p=>window.HWTEditor.preferences(p,false))
-        .catch(()=>notify('편집 기본 설정을 불러오지 못했습니다.',true));
-    }
     if(profile?.must_change_password&&['login','signup'].includes(routeName)){navigate('account');return;}
     if(switched || ['login','signup','account'].includes(routeName))renderRoute(false);
   }
@@ -1455,7 +1290,7 @@
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden && realProfile()) {
       if (routeName==='usage') renderRoute(false);
-      else syncUsage();
+
     }
   });
   auth.onChange(sessionChanged);
