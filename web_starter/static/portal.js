@@ -6,7 +6,7 @@
   if (!portal || !editor) return;
   const genres = {general: '일반 문서', resume: '자기소개서', business: '업무 문서', academic: '학술 문서'};
   // Keep owner-supplied publication details empty until the operator provides them.
-  const TRAFFIC_OPERATOR = {name: '', contact: '', effectiveDate: ''};
+  const TRAFFIC_OPERATOR = {name: 'HaeDab', contact: 'HaeDab 정보보호팀 · dbwjdals99@gmail.com', effectiveDate: '2026년 12월 12일'};
   const TRAFFIC_NOTICE = [
     ['동의하거나 철회하는 방법', [
       '수집이 활성화된 환경에서 화면 하단의 “이 탭의 이용 통계 제공 (선택)”을 체크하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
