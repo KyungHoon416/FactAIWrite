@@ -1,4 +1,4 @@
-// Files stay in the browser. Only an explicit review submits the resulting text.
+// Files stay in the browser. Basic correction also runs entirely in the tab.
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
@@ -144,7 +144,7 @@
   }
 
   button.addEventListener('click', () => picker.click());
-  button.setAttribute('aria-describedby',note.id);
+  button.setAttribute('aria-describedby',note.id+' file-privacy');
   picker.addEventListener('change', async () => {
     const file = picker.files[0];
     if (!file || button.disabled) return;
