@@ -31,7 +31,7 @@ node qa/member_ui_smoke.cjs
 
 서버 교정용 browser_smoke.py, portal_smoke.py, user_frontend_smoke.py는 사용 종료되었습니다.
 
-성능 검사는 비어 있는127.0.0.1:8002에서 전용 서버를 실행했다가 종료한다:
+성능 검사는 HTTP 문서 수신이 종료(410)되었으므로 서버를 띄우지 않고, 종료된 경로가 쓰던 `review` 함수를 서비스의 엔진 실행기(작업자 2개, 초과 시 503)로 직접 호출해 측정한다. 결과는 `ENGINE_PERFORMANCE_RESULTS.json/.md`에 쓴다:
 
 ```sh
 .venv/bin/python qa/benchmark_service.py
@@ -70,7 +70,8 @@ node qa/member_ui_smoke.cjs
 | `FINAL_RESULTS_20261206.json` | 최종 서비스41, JS 구문, 엔진349 무결성 |
 | `FINAL_TEST_RESULTS_20261206.txt` | 서비스41 상세 로그 |
 | `BROWSER_RESULTS_20261206.json/.txt` | 실제 브라우저13개 시나리오 및 한계 |
-| `PERFORMANCE_RESULTS_20261206.json/.md` | 실제 HTTP review36회+워밍업3회, 동시성·지연·RSS·오류율 |
+| `PERFORMANCE_RESULTS_20261206.json/.md` | (기록 보존) HTTP 문서 수신 종료 전 실제 HTTP review36회+워밍업3회, 동시성·지연·RSS·오류율 |
+| `ENGINE_PERFORMANCE_RESULTS.json/.md` | 엔진 실행기 직접 호출 36회+워밍업3회, 동시성·지연·RSS·과부하 응답 (HTTP 미포함) |
 | `RELEASE_RESULTS_20261206.json` | 최종32파일 ZIP 무결성·독립 실행 검증 |
 | `artifacts/desktop.png`, `artifacts/mobile.png` | 합성 예문의 실제 적용 화면 |
 
