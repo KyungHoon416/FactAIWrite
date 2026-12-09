@@ -1156,7 +1156,7 @@
   }
   async function privacyPage(root) {
     const uid = realProfile()?.uid;
-    add(root,heading('PRIVACY','개인정보와 동의','문서 보관, 편집 제안 피드백, 이 탭의 이용 통계는 각각 선택할 수 있습니다.',link('도움말','help')),
+    add(root,heading('PRIVACY','개인정보와 동의','문서 보관, 편집 제안 피드백, 이 탭의 이용 통계는 각각 선택할 수 있습니다.',node('a','개인정보 처리방침 전문 보기','portal-button-link secondary',{href:'/privacy-policy.html',target:'_blank',rel:'noopener noreferrer','aria-label':'개인정보 처리방침 전문 보기 (새 탭)'})),
       card('문서 분석과 계정 정보','업로드한 파일의 글자를 브라우저에서 읽습니다. 입력·첨부·교정·선택 적용·이력 보관은 브라우저에서만 처리합니다. 새 문서와 결과는 서버에 전송하거나 저장하지 않으며 이 탭을 새로고침하면 사라집니다. 회원은 Firebase 인증을 사용하며 계정 정보, 편집 기본 설정, 분석 횟수와 글자 수 등을 서버에 기록합니다.'),
       add(card('학습 데이터 제공','현재 원문과 편집문을 모델 학습용으로 수집하지 않습니다. 편집한 문서는 모델 학습에 사용하지 않습니다.'),node('span','제공 안 함 · 학습용 원문 수집 미지원','portal-pill')),
       trafficNoticeCard());
