@@ -35,7 +35,7 @@
     'auth/requires-recent-login': '보안을 위해 다시 로그인한 뒤 변경해 주세요.',
     'auth/configuration-not-found': '로그인 기능을 준비 중입니다. 잠시 후 다시 시도해 주세요.',
     'auth/user-disabled': '이용이 제한된 계정입니다.',
-    'auth/account-exists-with-different-credential': '이미 다른 로그인 방식으로 가입된 이메일입니다',
+    'auth/account-exists-with-different-credential': '이미 다른 로그인 방식으로 가입된 이메일입니다.',
   };
   const explain = error => messages[error?.code] || error?.detail || '요청을 처리하지 못했습니다. 다시 시도해 주세요.';
 
@@ -202,6 +202,18 @@
     }),
     signInWithGoogle: () => guarded(async () => {
       await auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider());
+    }),
+    signInWithApple: () => guarded(async () => {
+      const provider = new window.firebase.auth.OAuthProvider('apple.com');
+      provider.addScope('email');
+      provider.addScope('name');
+      provider.setCustomParameters({locale: 'ko_KR'});
+      try {
+        await auth.signInWithPopup(provider);
+      } catch (error) {
+        if (error?.code === 'auth/operation-not-allowed') throw {detail:'Apple 로그인을 사용할 수 없습니다.'};
+        throw error;
+      }
     }),
     resetPassword: email => guarded(async () => { await auth.sendPasswordResetEmail(email); }),
     resendVerification: () => guarded(async () => { await auth.currentUser.sendEmailVerification(); }),
