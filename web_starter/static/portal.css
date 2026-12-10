@@ -472,3 +472,6 @@ footer a,.guide a{color:var(--accent)}
 .signup-consents label { display: inline-flex; align-items: baseline; gap: 8px; cursor: pointer; }
 .signup-consents input[type=checkbox] { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; }
 .signup-consents a { font-size: 12px; text-decoration: underline; }
+
+.payment-consent { display:flex; align-items:center; gap:.6rem; }
+.payment-consent input[type=checkbox] { width:1rem; height:1rem; min-height:0; margin:0; flex:none; }
