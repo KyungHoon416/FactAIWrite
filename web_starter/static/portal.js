@@ -204,7 +204,8 @@
     const group = node('fieldset', null, 'social-login');
     group.append(node('legend', 'SNS 로그인'));
     for (const [provider, label] of [['google','구글'],['kakao','카카오'],['apple','애플'],['naver','네이버']]) {
-      const control = button(label + ' 로그인', null, 'secondary social-provider', {'data-provider':provider});
+      const control = button(null, null, 'secondary social-provider', {'data-provider':provider});
+      add(control, node('img', null, 'social-logo', {src:'/social/'+provider+'.svg', alt:'', width:20, height:20}), node('span',label+' 로그인'));
       if (provider === 'google' && auth?.signInWithGoogle) {
         control.addEventListener('click', async () => {
           control.disabled = true;
