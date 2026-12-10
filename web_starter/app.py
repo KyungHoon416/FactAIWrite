@@ -151,7 +151,7 @@ class HealthResponse(BaseModel):
     engine_version: str
     service_version: str
     mode: Literal["local_demo", "hosted_demo"]
-    # True only with member accounts, and then only after the member's explicit consent.
+    # Always false: new documents stay in the browser; the server no longer stores them.
     document_storage: StrictBool
     feedback_collection: StrictBool
     accounts: Literal["off", "firebase"]
@@ -160,6 +160,8 @@ class HealthResponse(BaseModel):
     # Opt-in activity counts; the user site sends events only when true.
     traffic_collection: StrictBool = False
     traffic_version: Literal[1] = 1
+    # Server-assisted sign-in providers that are configured (Google/Apple are Firebase-only).
+    social_login: list[Literal["kakao", "naver"]] = Field(default_factory=list)
 
 
 class ModelsResponse(BaseModel):
@@ -400,11 +402,12 @@ def create_app(limits=None, deployment=None, account_router=None):
     def health():
         # Process liveness only. A real review additionally verifies model loading.
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
-                "mode": deployment.mode, "document_storage": deployment.accounts,
+                "mode": deployment.mode, "document_storage": False,
                 "feedback_collection": deployment.accounts,
                 "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free,
                 "neural_mode": resolve_neural_mode(),
-                "traffic_collection": deployment.traffic and deployment.accounts, "traffic_version": 1}
+                "traffic_collection": deployment.traffic and deployment.accounts, "traffic_version": 1,
+                "social_login": list(getattr(account_router, "hwt_social", ()) if deployment.accounts else ())}
 
     @application.get("/api/models", summary="모델 목록과 서비스 사용 여부",
                      responses={200: {"model": ModelsResponse}, 403: POST_ERRORS[403], 500: POST_ERRORS[500]})

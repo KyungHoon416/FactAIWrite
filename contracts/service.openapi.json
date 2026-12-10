@@ -848,6 +848,17 @@
             "const": 1,
             "title": "Traffic Version",
             "default": 1
+          },
+          "social_login": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "kakao",
+                "naver"
+              ]
+            },
+            "type": "array",
+            "title": "Social Login"
           }
         },
         "type": "object",

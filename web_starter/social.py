@@ -1,0 +1,246 @@
+"""Kakao and Naver sign-in through the server, finished with a Firebase custom token.
+
+Firebase Auth has no built-in Kakao or Naver provider, so the server runs the
+OAuth 2.0 authorization-code flow and then signs a Firebase custom token for a
+pseudonymous uid derived from the provider's member number. The browser signs
+in with that token and continues with POST /api/session like any other member.
+Google and Apple use Firebase's own providers in the browser and do not pass
+through here.
+
+Flow (every step stays on the user site's origin, behind Firebase Hosting):
+  1. GET  /api/auth/{provider}/start     -> 302 to the provider; state in a cookie
+  2. GET  /api/auth/{provider}/callback  -> state checked, code exchanged once on
+     the server, member number read, custom token put in a short-lived cookie,
+     302 back to /pages/login/#login?social=<provider>
+  3. POST /api/auth/social/exchange      -> same-origin JSON call returns the
+     custom token once and clears the cookie
+
+Firebase Hosting forwards only the cookie named ``__session`` to Cloud Run, so
+both steps use that one HttpOnly cookie, scoped to /api/auth. Only the provider
+member number is requested (no name, e-mail, birthday or phone number). Codes,
+tokens and member numbers are never logged, stored or put in a URL we build.
+
+Configuration (all four absent = the routes answer 404):
+  KAKAO_CLIENT_ID (REST API key), KAKAO_CLIENT_SECRET (Secret Manager)
+  NAVER_CLIENT_ID, NAVER_CLIENT_SECRET (Secret Manager)
+  HWT_PUBLIC_ORIGIN  origin registered as the redirect URI host
+                     (default https://factaiwrite.web.app)
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+import hmac
+import json
+import os
+import secrets
+from typing import Callable, Optional
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import Request as UrlRequest, urlopen
+
+from fastapi import HTTPException, Path, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict
+
+COOKIE = "__session"          # the only cookie Firebase Hosting passes to Cloud Run
+COOKIE_PATH = "/api/auth"
+STATE_SECONDS = 600
+TOKEN_SECONDS = 120
+LOGIN_PAGE = "/pages/login/#login"
+DEFAULT_ORIGIN = "https://factaiwrite.web.app"
+HTTP_TIMEOUT = 8.0
+PROVIDER_PATTERN = r"^(kakao|naver)$"
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    authorize_url: str
+    token_url: str
+    profile_url: str
+    member_id: Callable[[dict], Optional[str]]
+
+
+PROVIDERS = {
+    "kakao": Provider(
+        "kakao", "https://kauth.kakao.com/oauth/authorize", "https://kauth.kakao.com/oauth/token",
+        "https://kapi.kakao.com/v2/user/me",
+        lambda profile: str(profile["id"]) if isinstance(profile.get("id"), int) else None),
+    "naver": Provider(
+        "naver", "https://nid.naver.com/oauth2.0/authorize", "https://nid.naver.com/oauth2.0/token",
+        "https://openapi.naver.com/v1/nid/me",
+        lambda profile: (profile.get("response") or {}).get("id")
+        if profile.get("resultcode") == "00" and isinstance((profile.get("response") or {}).get("id"), str)
+        else None),
+}
+
+
+@dataclass(frozen=True)
+class SocialConfig:
+    origin: str
+    clients: tuple  # ((provider, client_id, client_secret), ...)
+
+    @classmethod
+    def from_env(cls, environ=None):
+        environ = os.environ if environ is None else environ
+        clients = []
+        for name in PROVIDERS:
+            client_id = environ.get(f"{name.upper()}_CLIENT_ID", "").strip()
+            secret = environ.get(f"{name.upper()}_CLIENT_SECRET", "").strip()
+            if client_id and secret:
+                clients.append((name, client_id, secret))
+        origin = environ.get("HWT_PUBLIC_ORIGIN", DEFAULT_ORIGIN).strip().rstrip("/") or DEFAULT_ORIGIN
+        return cls(origin=origin, clients=tuple(clients))
+
+    def __repr__(self):  # never print secrets
+        return f"SocialConfig(origin={self.origin!r}, providers={self.providers})"
+
+    @property
+    def providers(self):
+        return tuple(name for name, _, _ in self.clients)
+
+    def client(self, name):
+        for provider, client_id, secret in self.clients:
+            if provider == name:
+                return client_id, secret
+        return None
+
+    def redirect_uri(self, name):
+        return f"{self.origin}/api/auth/{name}/callback"
+
+
+class SocialError(Exception):
+    """Any provider failure. Its message is never shown or logged."""
+
+
+def social_uid(provider, member_id):
+    """Pseudonymous Firebase uid; matches accounts.UID_PATTERN (letters and digits only)."""
+    digest = hashlib.sha256(f"{provider}:{member_id}".encode()).hexdigest()[:32]
+    return provider + digest
+
+
+def _read_json(request):
+    try:
+        with urlopen(request, timeout=HTTP_TIMEOUT) as response:
+            if response.status != 200:
+                raise SocialError
+            return json.loads(response.read(64 * 1024))
+    except (URLError, TimeoutError, ValueError, OSError):
+        raise SocialError from None
+
+
+def post_form(url, data):
+    body = urlencode(data).encode()
+    return _read_json(UrlRequest(url, data=body, method="POST", headers={
+        "Content-Type": "application/x-www-form-urlencoded;charset=utf-8", "Accept": "application/json"}))
+
+
+def get_json(url, access_token):
+    return _read_json(UrlRequest(url, method="GET", headers={
+        "Authorization": "Bearer " + access_token, "Accept": "application/json"}))
+
+
+def exchange_code(provider, config, code, state):
+    """Authorization code -> provider member number (string). Raises SocialError."""
+    client_id, secret = config.client(provider.name)
+    data = {"grant_type": "authorization_code", "client_id": client_id, "client_secret": secret, "code": code}
+    if provider.name == "kakao":
+        data["redirect_uri"] = config.redirect_uri(provider.name)
+    else:
+        data["state"] = state
+    token = post_form(provider.token_url, data)
+    access = token.get("access_token") if isinstance(token, dict) else None
+    if not isinstance(access, str) or not access or len(access) > 4096:
+        raise SocialError
+    member_id = provider.member_id(get_json(provider.profile_url, access))
+    if not member_id or len(member_id) > 256:
+        raise SocialError
+    return member_id
+
+
+class EmptyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+def add_routes(router, ctx, config: SocialConfig):
+    """ctx.backend() must offer custom_token(uid, provider) -> str."""
+    router.hwt_social = config.providers
+
+    def configured(provider):
+        if provider not in config.providers:
+            raise HTTPException(404, "지원하지 않는 로그인 방식입니다.")
+        return PROVIDERS[provider]
+
+    def cookie(response, value, max_age, secure):
+        response.set_cookie(COOKIE, value, max_age=max_age, path=COOKIE_PATH, httponly=True,
+                            secure=secure, samesite="lax")
+
+    def clear(response, secure):
+        response.delete_cookie(COOKIE, path=COOKIE_PATH, httponly=True, secure=secure, samesite="lax")
+
+    def back(result):
+        # Relative and fixed: always the user site's own login page, never a supplied URL.
+        return RedirectResponse(f"{LOGIN_PAGE}?{result}", status_code=302)
+
+    def secure(request):
+        return config.origin.startswith("https://")
+
+    @router.get("/api/auth/{provider}/start", summary="카카오·네이버 로그인 시작 (공급자 화면으로 이동)",
+                status_code=302, response_class=RedirectResponse)
+    def start(request: Request, provider: str = Path(pattern=PROVIDER_PATTERN)):
+        spec = configured(provider)
+        client_id, _ = config.client(provider)
+        state = secrets.token_urlsafe(32)
+        query = {"response_type": "code", "client_id": client_id,
+                 "redirect_uri": config.redirect_uri(provider), "state": state}
+        response = RedirectResponse(spec.authorize_url + "?" + urlencode(query), status_code=302)
+        cookie(response, f"st.{provider}.{state}", STATE_SECONDS, secure(request))
+        return response
+
+    @router.get("/api/auth/{provider}/callback", summary="카카오·네이버 로그인 완료 (로그인 화면으로 복귀)",
+                status_code=302, response_class=RedirectResponse)
+    def callback(request: Request, provider: str = Path(pattern=PROVIDER_PATTERN)):
+        spec = configured(provider)
+        params = request.query_params
+        stored = request.cookies.get(COOKIE, "")
+        kind, _, rest = stored.partition(".")
+        saved_provider, _, saved_state = rest.partition(".")
+        state = params.get("state", "")
+        valid_state = (kind == "st" and saved_provider == provider and saved_state and state
+                       and len(state) <= 128 and hmac.compare_digest(saved_state, state))
+        if params.get("error"):
+            result = "social_error=cancelled" if valid_state else "social_error=failed"
+            response = back(result)
+            clear(response, secure(request))
+            return response
+        code = params.get("code", "")
+        if not valid_state or not code or len(code) > 1024:
+            response = back("social_error=failed")
+            clear(response, secure(request))
+            return response
+        try:
+            member_id = exchange_code(spec, config, code, state)
+            token = ctx.backend().custom_token(social_uid(provider, member_id), provider)
+        except HTTPException:
+            raise
+        except Exception:  # provider or signing failure; details are not exposed
+            response = back("social_error=failed")
+            clear(response, secure(request))
+            return response
+        response = back(f"social={provider}")
+        cookie(response, f"ct.{provider}.{token}", TOKEN_SECONDS, secure(request))
+        return response
+
+    @router.post("/api/auth/social/exchange", summary="카카오·네이버 로그인 토큰 1회 수령")
+    def exchange(req: EmptyRequest, request: Request):
+        stored = request.cookies.get(COOKIE, "")
+        kind, _, rest = stored.partition(".")
+        provider, _, token = rest.partition(".")
+        response_body = {"provider": provider, "custom_token": token}
+        if kind != "ct" or provider not in config.providers or not token:
+            response = JSONResponse({"detail": "로그인을 다시 시작해 주세요."}, status_code=401)
+        else:
+            response = JSONResponse(response_body)
+        clear(response, secure(request))
+        return response
