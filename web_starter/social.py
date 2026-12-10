@@ -33,7 +33,9 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import sys
 from typing import Callable, Optional
 from urllib.error import URLError
 from urllib.parse import urlencode
@@ -111,7 +113,33 @@ class SocialConfig:
 
 
 class SocialError(Exception):
-    """Any provider failure. Its message is never shown or logged."""
+    """A provider failure. args[0], when present, is a fixed reason code (never provider text)."""
+
+
+_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
+
+
+def _provider_code(body):
+    """The provider's own error identifiers (e.g. invalid_client/KOE010), or ''. Nothing else."""
+    if not isinstance(body, dict):
+        return ""
+    parts = [str(body.get(k)) for k in ("error", "error_code") if body.get(k) is not None]
+    return "/".join(p for p in parts if _CODE.match(p))
+
+
+_REASON = re.compile(r"^[A-Za-z0-9_.:/+-]{1,120}$")
+
+
+def _reason(error, prefix):
+    """prefix + the inner reason code, only if it looks like a code; never free text."""
+    inner = error.args[0] if isinstance(error, SocialError) and error.args else ""
+    return prefix + (inner if isinstance(inner, str) and _REASON.match(inner) else "error")
+
+
+def log_failure(provider, reason):
+    """One line on stderr (Cloud Run logs) with a reason code only: no code, token, state or member number."""
+    reason = reason if _REASON.match(reason) else "unknown"
+    print(f"social_login_failed provider={provider} reason={reason}", file=sys.stderr, flush=True)
 
 
 def social_uid(provider, member_id):
@@ -121,13 +149,20 @@ def social_uid(provider, member_id):
 
 
 def _read_json(request):
+    from urllib.error import HTTPError
     try:
         with urlopen(request, timeout=HTTP_TIMEOUT) as response:
             if response.status != 200:
-                raise SocialError
+                raise SocialError(f"http_{response.status}")
             return json.loads(response.read(64 * 1024))
-    except (URLError, TimeoutError, ValueError, OSError):
-        raise SocialError from None
+    except HTTPError as error:
+        try:
+            code = _provider_code(json.loads(error.read(4096)))
+        except (ValueError, OSError):
+            code = ""
+        raise SocialError(f"http_{error.code}" + (f":{code}" if code else "")) from None
+    except (URLError, TimeoutError, ValueError, OSError) as error:
+        raise SocialError("network:" + type(error).__name__) from None
 
 
 def post_form(url, data):
@@ -149,13 +184,21 @@ def exchange_code(provider, config, code, state):
         data["redirect_uri"] = config.redirect_uri(provider.name)
     else:
         data["state"] = state
-    token = post_form(provider.token_url, data)
+    try:
+        token = post_form(provider.token_url, data)
+    except SocialError as error:
+        raise SocialError(_reason(error, "token:")) from None
     access = token.get("access_token") if isinstance(token, dict) else None
     if not isinstance(access, str) or not access or len(access) > 4096:
-        raise SocialError
-    member_id = provider.member_id(get_json(provider.profile_url, access))
+        code = _provider_code(token)
+        raise SocialError("token:no_access_token" + (f":{code}" if code else ""))
+    try:
+        profile = get_json(provider.profile_url, access)
+    except SocialError as error:
+        raise SocialError(_reason(error, "profile:")) from None
+    member_id = provider.member_id(profile)
     if not member_id or len(member_id) > 256:
-        raise SocialError
+        raise SocialError("profile:no_member_id")
     return member_id
 
 
@@ -207,24 +250,47 @@ def add_routes(router, ctx, config: SocialConfig):
         kind, _, rest = stored.partition(".")
         saved_provider, _, saved_state = rest.partition(".")
         state = params.get("state", "")
-        valid_state = (kind == "st" and saved_provider == provider and saved_state and state
-                       and len(state) <= 128 and hmac.compare_digest(saved_state, state))
+        if not stored:
+            state_problem = "state:no_cookie"
+        elif kind != "st":
+            state_problem = "state:cookie_not_state"
+        elif saved_provider != provider:
+            state_problem = "state:other_provider"
+        elif not state or len(state) > 128:
+            state_problem = "state:missing_param"
+        elif not saved_state or not hmac.compare_digest(saved_state, state):
+            state_problem = "state:mismatch"
+        else:
+            state_problem = ""
+        valid_state = not state_problem
         if params.get("error"):
+            provider_error = params.get("error", "")
+            log_failure(provider, "provider_error:" + (provider_error if _CODE.match(provider_error) else "other")
+                        + ("" if valid_state else "+" + state_problem))
             result = "social_error=cancelled" if valid_state else "social_error=failed"
             response = back(result)
             clear(response, secure(request))
             return response
         code = params.get("code", "")
         if not valid_state or not code or len(code) > 1024:
+            log_failure(provider, state_problem or "code:missing")
             response = back("social_error=failed")
             clear(response, secure(request))
             return response
         try:
             member_id = exchange_code(spec, config, code, state)
+        except Exception as error:  # provider failure; only the reason code is logged
+            log_failure(provider, _reason(error, "") if isinstance(error, SocialError)
+                        else "exchange:" + type(error).__name__)
+            response = back("social_error=failed")
+            clear(response, secure(request))
+            return response
+        try:
             token = ctx.backend().custom_token(social_uid(provider, member_id), provider)
         except HTTPException:
             raise
-        except Exception:  # provider or signing failure; details are not exposed
+        except Exception as error:  # signing failure (IAM, credentials); class name only
+            log_failure(provider, "signing:" + type(error).__name__)
             response = back("social_error=failed")
             clear(response, secure(request))
             return response
