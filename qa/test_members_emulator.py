@@ -111,6 +111,21 @@ class MemberData(unittest.TestCase):
         for who in ("alice", "bob", "admin"):
             self.assertEqual(self.call("POST", "/api/session", who, SIGNUP).status_code, 200)
 
+    def test_public_operator_admin_write_and_conflict(self):
+        public = "/api/operator-info"
+        admin = "/api/admin/operator-info"
+        initial = self.client.get(public, headers={"host": HOST}).json()
+        update = {**initial, "phone": "02-000-0000", "email": "privacy@example.test", "representative": "합성 대표"}
+        self.assertEqual(self.call("PUT", admin, None, update).status_code, 401)
+        self.assertEqual(self.call("PUT", admin, "alice", update).status_code, 403)
+        self.assertEqual(self.call("PUT", admin, "admin", {**update, "email":"bad"}).status_code, 422)
+        saved = self.call("PUT", admin, "admin", update)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json(), {**update, "version": 1})
+        self.assertEqual(self.client.get(public, headers={"host": HOST}).json(), saved.json())
+        self.assertEqual(self.call("PUT", admin, "admin", update).status_code, 409)
+        self.assertEqual(self.call("PUT", admin, "admin", {**saved.json(), "phone":""}).json()["phone"], "")
+
     def test_signup_acknowledgement_and_channel_withdrawal(self):
         self.auth.tokens["new"] = {"uid": "new", "firebase": {"sign_in_provider": "google.com"}}
         def session(body):
