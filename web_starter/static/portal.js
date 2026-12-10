@@ -200,6 +200,27 @@
       }, true);
   }
 
+  function socialLoginOptions(auth) {
+    const group = node('fieldset', null, 'social-login');
+    group.append(node('legend', 'SNS 로그인'));
+    for (const [provider, label] of [['google','구글'],['kakao','카카오'],['apple','애플'],['naver','네이버']]) {
+      const control = button(label + ' 로그인', null, 'secondary social-provider', {'data-provider':provider});
+      if (provider === 'google' && auth?.signInWithGoogle) {
+        control.addEventListener('click', async () => {
+          control.disabled = true;
+          try { await auth.signInWithGoogle(); }
+          catch (error) { notify(error.message || '구글 로그인을 완료하지 못했습니다.', true); }
+          finally { control.disabled = false; }
+        });
+      } else {
+        control.disabled = true;
+        control.append(node('small', '준비 중'));
+      }
+      group.append(control);
+    }
+    return group;
+  }
+
   function renderAuth(signup) {
     if(!localDemo()){renderUnavailable('계정');return;}
     const layout = node('div', null, 'portal-auth-layout');
@@ -275,7 +296,7 @@
         form.querySelector('button').focus();
       } else startDemo(email);
     });
-    add(panel, form, node('p','또는 계정 입력 없이 화면을 둘러보세요.','portal-divider-copy'),
+    add(panel, form, !signup && socialLoginOptions(null), node('p','또는 계정 입력 없이 화면을 둘러보세요.','portal-divider-copy'),
       button('입력 없이 체험 시작', () => startDemo(), 'secondary portal-full', {id:'start-demo'}),
       link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout,story,panel); portal.append(layout);
@@ -367,6 +388,7 @@
       }
     });
     add(panel, form, node('p', signup ? '' : '비밀번호를 잊었다면 관리자에게 문의해 주세요.', 'portal-muted'));
+    if (!signup) panel.append(socialLoginOptions(window.HWTAuth));
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
   }
