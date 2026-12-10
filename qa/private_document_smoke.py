@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'web_starter/static'
 BASE = 'https://editor.test'
 MARK = 'DOC-PRIVATE-93'
 ASSETS = {'/', '/index.html','/app.js','/auth.js','/seo.js','/portal.js','/import.js','/traffic.js',
-          '/style.css','/portal.css','/favicon.svg','/pdf/pdf.min.mjs','/pdf/pdf.worker.min.mjs'}
+          '/style.css','/portal.css','/policy.css','/favicon.svg','/pdf/pdf.min.mjs','/pdf/pdf.worker.min.mjs'}
 
 def run(browser, member, width):
     ctx = browser.new_context(viewport={'width':width, 'height':880}, service_workers='block')

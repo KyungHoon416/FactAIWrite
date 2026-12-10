@@ -8,3 +8,5 @@
 .policy-table table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: .91rem; }
 .policy-table th, .policy-table td { text-align: left; vertical-align: top; border: 1px solid #cbd6d0; padding: .55rem .7rem; }
 .policy-table th { background: #eef3ef; }
+
+.embedded-policy { box-sizing: border-box; width: 100%; min-width: 0; }

@@ -408,7 +408,7 @@
       node('dt','현재 플랜'), node('dd', plans[profile.plan_code]?.name || profile.plan_code || '서버 응답 미제공'),
       node('dt','문서 보관'), node('dd','새 문서는 이 탭에만 보관')),
       actions(link('문체 설정','settings'),link('내 문서','history'),link('사용량','usage'),link('요금제','pricing')),
-      actions(link('개인정보 · 동의 및 탈퇴','privacy'),link('고객 지원','support')));
+      actions(button('계정 동의 및 탈퇴 관리',()=>document.getElementById('account-privacy-heading')?.focus(),'secondary'),link('고객 지원','support')));
     add(grid, info, workspace); portal.append(grid);
     if (profile.username) {
       const box = card('비밀번호 변경');
@@ -440,6 +440,7 @@
       });
       add(box, form); portal.append(box);
     }
+    showPage(root=>accountPrivacy(root,profile.uid));
     add(portal, add(card('로그아웃'),
       node('p', '로그아웃하면 이 탭에 보관한 문서와 사용량, 편집기 입력이 지워집니다.', 'portal-muted'),
       actions(
@@ -931,7 +932,7 @@
       const cancel = button('취소', () => dialog.close());
       const close = dialog.querySelector('.portal-close');
       add(form, field?.wrap, error, actions(cancel, submit));
-      if (submitId === 'confirm-save') form.append(link('문서 보관 동의 관리', 'privacy'));
+      if (submitId === 'confirm-save') form.append(link('문서 보관 동의 관리', 'account'));
       content.append(form);
       dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
       form.addEventListener('submit', async event => {
@@ -993,7 +994,7 @@
       if (!rows.length) {
         results.append(docs.size ? empty('검색 결과가 없습니다.', '조건을 바꾸거나 다음 문서를 불러오세요.') :
           empty('저장한 문서가 없습니다.', '새 문서는 이 탭에만 보관할 수 있습니다.',
-            link('보관 동의 관리', 'privacy')));
+            link('보관 동의 관리', 'account')));
         return;
       }
       const list = node('div', null, 'portal-document-grid');
@@ -1081,7 +1082,7 @@
           });
           if (!sameMember(uid)) return;
           dialog.close();
-          if (routeName==='privacy') renderRoute(false);
+          if (routeName==='account') renderRoute(false);
           notify(title + (revoke ? ' 동의를 철회했습니다.' : '에 동의했습니다.'));
         } catch (failure) {
           if (dialog.open) error.textContent = failure.message;
@@ -1155,15 +1156,19 @@
     return notice;
   }
   async function privacyPage(root) {
-    const uid = realProfile()?.uid;
-    add(root,heading('PRIVACY','개인정보와 동의','새로 편집하는 문서의 처리 방식과 계정 동의 내역을 확인하세요.',node('a','개인정보 처리방침 전문 보기','portal-button-link secondary',{href:'/privacy-policy.html',target:'_blank',rel:'noopener noreferrer','aria-label':'개인정보 처리방침 전문 보기 (새 탭)'})),
-      card('브라우저에서 처리하는 문서','첨부파일과 파일명, 입력한 원문, 보호할 표현, 교정 결과는 이 기기에서 처리합니다. 이 탭에 보관한 새 문서와 편집 이력은 새로고침하면 사라집니다.'),
-      card('문서와 계정 정보','회원 로그인은 Firebase 인증을 사용합니다. 이전에 계정에 보관한 문서는 문서 이력에서 조회하거나 삭제할 수 있습니다. 새로 편집한 문서는 모델 학습에 사용하지 않습니다.'),
-      trafficNoticeCard());
-    if (!uid) {
-      root.append(empty('계정의 개인정보 관리','로그인 후 동의 변경, 개인정보 삭제 요청, 회원 탈퇴를 진행할 수 있습니다.',link('로그인','login')));
-      return;
-    }
+    add(root,heading('PRIVACY','개인정보와 동의','개인정보 처리방침과 선택 이용 통계 안내를 확인하세요.',node('a','처리방침 새 창에서 보기','portal-button-link secondary',{href:'/privacy-policy.html',target:'_blank',rel:'noopener noreferrer'})),trafficNoticeCard());
+    const response = await fetch('/privacy-policy.html',{credentials:'omit'});
+    if (!response.ok) throw new Error('개인정보 처리방침을 열 수 없습니다.');
+    const source = new DOMParser().parseFromString(await response.text(),'text/html').querySelector('main.policy');
+    if (!source) throw new Error('개인정보 처리방침 본문을 찾을 수 없습니다.');
+    source.querySelector('nav')?.remove();
+    const article = node('article',null,'policy embedded-policy');
+    article.append(...source.children);
+    root.append(article);
+  }
+
+  async function accountPrivacy(root,uid) {
+    root.append(node('h2','계정 동의 및 탈퇴 관리','',{id:'account-privacy-heading',tabindex:'-1'}));
     const grid = node('div',null,'portal-two-columns');
     const manage = card('개인정보 삭제 및 탈퇴','일부 정보만 지우려면 고객 지원에 삭제 범위를 알려 주세요. 탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.');
     add(manage,actions(link('개인정보 삭제 요청','support?delete'),button('회원 탈퇴',()=>leaveAccount(uid),'portal-danger-quiet')));
