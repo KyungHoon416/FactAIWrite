@@ -297,7 +297,7 @@
         form.querySelector('button').focus();
       } else startDemo(email);
     });
-    add(panel, form, !signup && socialLoginOptions(null), node('p','또는 계정 입력 없이 화면을 둘러보세요.','portal-divider-copy'),
+    add(panel, form, socialLoginOptions(null), node('p','또는 계정 입력 없이 화면을 둘러보세요.','portal-divider-copy'),
       button('입력 없이 체험 시작', () => startDemo(), 'secondary portal-full', {id:'start-demo'}),
       link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout,story,panel); portal.append(layout);
@@ -388,8 +388,8 @@
         fields.password.input.value = ''; if (fields.confirm) fields.confirm.input.value = '';
       }
     });
-    add(panel, form, node('p', signup ? '' : '비밀번호를 잊었다면 관리자에게 문의해 주세요.', 'portal-muted'));
-    if (!signup) panel.append(socialLoginOptions(window.HWTAuth));
+    add(panel, form, !signup && node('p', '비밀번호를 잊었다면 관리자에게 문의해 주세요.', 'portal-muted'));
+    panel.append(socialLoginOptions(window.HWTAuth));
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
   }
