@@ -420,6 +420,27 @@ class MemberStore:
                 "refunded": refunded, "net": approved - refunded, "paid_count": paid_count,
                 "refund_count": refund_count, "skipped_records": skipped}
 
+    def operator_info(self):
+        ref = self.db.collection("serviceConfig").document("publicOperator")
+        return operator_view(ref.get().to_dict() or {})
+
+    def save_operator_info(self, uid, req):
+        ref = self.db.collection("serviceConfig").document("publicOperator")
+        audit = self.db.collection("adminAuditLogs").document()
+
+        @self.fs.transactional
+        def write(tx):
+            old = operator_view(ref.get(transaction=tx).to_dict() or {})
+            if old["version"] != req.version:
+                raise Conflict()
+            new = req.model_dump()
+            new["version"] += 1
+            tx.set(ref, new)
+            tx.set(audit, {"actorUid": uid, "action": "operator_update", "version": new["version"],
+                           "at": self.fs.SERVER_TIMESTAMP})
+            return new
+        return write(self.db.transaction())
+
     def list_policies(self, limit=200):
         query = self.db.collection("policyDocuments").order_by("updatedAt", direction=self.fs.Query.DESCENDING)
         return [policy_view(d.id, d.to_dict() or {}) for d in query.limit(limit).stream()]
@@ -640,6 +661,27 @@ def _iso(value):
 POLICY_KINDS = Literal["개인정보방침", "이용약관", "기타 설정"]
 
 
+class OperatorInfo(Strict):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    version: int = Field(ge=0)
+    operator: str = Field(min_length=1, max_length=120)
+    department: str = Field(min_length=1, max_length=120)
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    phone: str = Field(max_length=40, pattern=r"^[0-9+() .-]*$")
+    representative: str = Field(max_length=100)
+    address: str = Field(max_length=240)
+    business_number: str = Field(max_length=80)
+    sales_number: str = Field(max_length=80)
+    support: str = Field(max_length=200)
+
+
+def operator_view(data):
+    defaults = {"version": 0, "operator": "HaeDab", "department": "HaeDab 정보보호팀",
+                "email": "dbwjdals99@gmail.com", "phone": "", "representative": "", "address": "",
+                "business_number": "", "sales_number": "", "support": ""}
+    return {key: data.get(key, fallback) for key, fallback in defaults.items()}
+
+
 class PolicyRequest(Strict):
     kind: POLICY_KINDS
     title: StrictStr = Field(min_length=1, max_length=120)
@@ -827,6 +869,14 @@ def add_routes(router, ctx):
     @router.get("/api/admin/revenue", summary="결제 승인·환불 집계 (관리자)")
     async def admin_revenue(days: int = Query(default=7, ge=1, le=90), token=Depends(ctx.admin)):
         return await call(store().revenue, days)
+
+    @router.get("/api/operator-info", summary="공개 운영자 및 문의 정보")
+    async def public_operator():
+        return await call(store().operator_info)
+
+    @router.put("/api/admin/operator-info", summary="공개 운영자 및 문의 정보 변경")
+    async def update_operator(req: OperatorInfo, token=Depends(ctx.admin)):
+        return await call(store().save_operator_info, token["uid"], req)
 
     @router.get("/api/admin/policies", summary="정책 문서 목록 (관리자)")
     async def admin_policies(token=Depends(ctx.admin)):

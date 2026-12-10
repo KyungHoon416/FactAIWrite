@@ -1230,7 +1230,10 @@
     }
     if (ready) {
       const info = node('dl');
-      for (const [label, value] of fields) add(info, node('dt', label), node('dd', value));
+      for (const [label, value] of fields) {
+        const key = {'운영 주체':'operator','문의처':'contact'}[label];
+        add(info,node('dt',label),node('dd',value,'',key ? {'data-operator':key} : undefined));
+      }
       add(notice, node('h3', '운영 정보'), info);
     }
     return notice;
@@ -1245,6 +1248,8 @@
     const article = node('article',null,'policy embedded-policy');
     article.append(...source.children);
     root.append(article);
+    const {applyOperatorInfo} = await import('/operator-info.js');
+    await applyOperatorInfo(root);
   }
 
   async function accountPrivacy(root,uid) {

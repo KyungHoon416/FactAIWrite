@@ -107,6 +107,36 @@ window.createOperations = function (api) {
       const detail=el('details');detail.append(el('summary','태그별 실제 값 보기'));const dl=el('dl');for(const [k,v] of tags)dl.append(el('dt',k),el('dd',v||'미설정'));detail.append(dl);meta.append(preview,detail);
     });
   }
+  async function operatorSettings(ticket, container) {
+    const status = el('p','운영 정보를 불러오는 중입니다.'); status.setAttribute('role','status');
+    container.append(el('h3','운영자 및 공개 문의 정보'),status);
+    try {
+      const current = await api('/api/operator-info');
+      if(ticket!==seq)return;
+      const form=el('form'); form.className='form';
+      const fields=[['operator','운영 주체',120],['department','개인정보 담당 부서',120],['email','개인정보 문의 이메일',254],
+        ['phone','개인정보 문의 전화번호',40],['representative','대표자',100],['address','사업장 소재지',240],
+        ['business_number','사업자등록번호',80],['sales_number','통신판매업 신고번호',80],['support','서비스·결제 문의처',200]];
+      for(const [name,label,limit] of fields){
+        const wrap=el('label',label), input=el('input');input.name=name;input.maxLength=limit;
+        input.type=name==='email'?'email':name==='phone'?'tel':'text';
+        input.required=['operator','department','email'].includes(name);
+        input.value=current[name] || '';wrap.append(input);form.append(wrap);
+      }
+      const save=el('button','공개 정보 저장');form.append(save);container.append(form);
+      status.textContent='저장하면 사용자 사이트의 정책과 가입 안내에 공개됩니다.';
+      form.onsubmit=async event=>{
+        event.preventDefault();if(save.disabled || ticket!==seq)return;
+        const values=Object.fromEntries(new FormData(form));save.disabled=true;
+        try{
+          const result=await api('/api/admin/operator-info',{method:'PUT',body:JSON.stringify({...values,version:current.version})});
+          current.version=result.version;status.textContent='공개 정보를 저장했습니다.';
+        }catch(error){status.textContent=error.status===409?'다른 관리자가 수정했습니다. 설정을 다시 열어 확인해 주세요.':String(error.detail || error.message || '저장하지 못했습니다.');}
+        finally{save.disabled=false;}
+      };
+    }catch(error){status.textContent='운영 정보를 불러오지 못했습니다.';}
+  }
+
   async function render(next=page){
     if(!active || !Object.hasOwn(titles,next))return;
     page=next;const ticket=++seq;
@@ -119,6 +149,7 @@ window.createOperations = function (api) {
       if(page==='dashboard'){
         dashboard(ticket,note);
       }else if(page==='settings'){
+        const operatorPanel=el('section');add(operatorPanel);operatorSettings(ticket,operatorPanel);
         let rows,local=false;
         try{rows=(await api('/api/admin/policies')).policies;if(!Array.isArray(rows))throw Error();}
         catch(e){if(![404,405].includes(e.status))throw e;local=true;rows=drafts;}

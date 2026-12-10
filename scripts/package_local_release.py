@@ -47,6 +47,7 @@ REQUIRED_FILES = (
     "web_starter/static/terms.css",
     "web_starter/static/privacy-policy.html",
     "web_starter/static/policy.css",
+    "web_starter/static/operator-info.js",
     "web_starter/requirements-lock.txt",
     *(f"hwt_engine_v50/clre/{name}.py" for name in ENGINE_MODULES),
     "hwt_engine_v50/clre/graph.json",
