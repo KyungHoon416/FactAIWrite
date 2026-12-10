@@ -225,6 +225,37 @@ class SocialLoginTests(unittest.TestCase):
             self.assertNotIn(value, out.getvalue())
         self.assertNotIn(SECRET, repr(CONFIG))
 
+    def test_failure_reason_codes_are_logged_without_values(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.client.cookies.clear()
+            self.client.get(f"/api/auth/kakao/callback?code={CODE}&state=abc")            # no cookie
+            _, state = self.start("kakao")
+            self.client.get(f"/api/auth/kakao/callback?code={CODE}&state=forged")          # mismatch
+            _, state = self.start("kakao")
+            self.provider.fail = True
+            self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")         # token call failed
+            self.provider.fail = False
+            _, state = self.start("naver")
+            self.client.get(f"/api/auth/naver/callback?error=access_denied&state={state}")
+            _, state = self.start("kakao")
+            with patch.object(self.backend, "custom_token", side_effect=PermissionError("iam says no")):
+                self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")
+        self.assertEqual(err.getvalue().splitlines(), [
+            "social_login_failed provider=kakao reason=state:no_cookie",
+            "social_login_failed provider=kakao reason=state:mismatch",
+            "social_login_failed provider=kakao reason=token:error",          # free text is not logged
+            "social_login_failed provider=naver reason=provider_error:access_denied",
+            "social_login_failed provider=kakao reason=signing:PermissionError"])
+        for value in (CODE, ACCESS, SECRET, "iam says no", "forged"):
+            self.assertNotIn(value, err.getvalue())
+
+    def test_provider_error_codes_are_sanitised(self):
+        self.assertEqual(social._provider_code({"error": "invalid_client", "error_code": "KOE010",
+                                                "error_description": "Bad client credentials"}),
+                         "invalid_client/KOE010")
+        self.assertEqual(social._provider_code({"error": "has space <script>"}), "")
+
     def test_uid_and_config_helpers(self):
         a, b = social.social_uid("kakao", "1"), social.social_uid("naver", "1")
         self.assertNotEqual(a, b)
