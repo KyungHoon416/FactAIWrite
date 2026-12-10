@@ -78,8 +78,9 @@ def main():
         expect(page.locator('#consent-document_storage')).to_be_visible()
         expect(page.get_by_role('link',name='개인정보 삭제 요청')).to_have_attribute('href','#support?delete')
         expect(page.get_by_role('button',name='회원 탈퇴')).to_be_visible()
-        page.get_by_role('button',name='계정 동의 및 탈퇴 관리').click()
-        expect(page.locator('#account-privacy-heading')).to_be_focused()
+        expect(page.get_by_role('button',name='계정 동의 및 탈퇴 관리')).to_have_count(0)
+        expect(page.locator('#account-privacy-heading')).to_be_visible()
+        expect(page.get_by_role('link',name='고객 지원',exact=True).first).to_have_attribute('href','#support')
         if captures:
             page.screenshot(path=folder/'member-account.png',full_page=True)
         page.evaluate("location.hash='privacy'")
