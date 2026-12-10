@@ -430,8 +430,7 @@
     add(workspace, add(node('dl', null, 'portal-summary'),
       node('dt','현재 플랜'), node('dd', plans[profile.plan_code]?.name || profile.plan_code || '서버 응답 미제공'),
       node('dt','문서 보관'), node('dd','새 문서는 이 탭에만 보관')),
-      actions(link('문체 설정','settings'),link('내 문서','history'),link('사용량','usage'),link('요금제','pricing')),
-      actions(button('계정 동의 및 탈퇴 관리',()=>document.getElementById('account-privacy-heading')?.focus(),'secondary'),link('고객 지원','support')));
+      actions(link('문체 설정','settings'),link('내 문서','history'),link('사용량','usage'),link('요금제','pricing'),link('고객 지원','support')));
     add(grid, info, workspace); portal.append(grid);
     if (profile.username) {
       const box = card('비밀번호 변경');
