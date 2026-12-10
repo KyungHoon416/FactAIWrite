@@ -85,7 +85,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));
   await route('settings');await byText('이 탭에 적용').emit('click');
   assert(!apiCalls.some(([p,b,m])=>m==='PUT'&&p.includes('preferences')));
-  await route('privacy');await id('consent-document_storage').emit('click');
+  await route('account');await id('consent-document_storage').emit('click');
   await byText('삭제하고 철회').emit('click');
   assert(apiCalls.some(([p,b])=>b?.decision==='withdrawn'));
   await route('support?delete');assert.equal(id('ticket-subject').value,'개인정보 삭제 요청');
@@ -96,7 +96,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!els.review.disabled);
   usage.limits_enforced=false;await route('usage');
   assert(!els.review.disabled);
-  await route('privacy');
+  await route('account');
   await byText('회원 탈퇴').emit('click');
   auth.reauthenticate=async pw=>assert.equal(pw,'mock-password');
   auth.signOut=async()=>{auth.user=null;auth.profile=null;session()};

@@ -41,6 +41,50 @@ def main():
             expect(notice).to_contain_text(text)
         expect(page.locator('#traffic-consent input')).to_be_hidden()
         assert not events
+        article = page.locator('.embedded-policy')
+        expect(article.locator('h2[id^="article-"]')).to_have_count(16)
+        for value in ('HaeDab 정보보호팀','dbwjdals99@gmail.com','2026년 12월 12일'):
+            expect(notice).to_contain_text(value)
+        for label in ('회원 탈퇴','개인정보 삭제 요청','동의 철회'):
+            expect(page.get_by_text(label, exact=True)).to_have_count(0)
+        original = (ROOT / 'privacy-policy.html').read_text()
+        assert article.evaluate("""(el, html) => {
+            const main = new DOMParser().parseFromString(html,'text/html').querySelector('main.policy');
+            main.querySelector('nav').remove();
+            return [...main.children].map(n=>n.outerHTML).join('') ===
+                   [...el.children].map(n=>n.outerHTML).join('');
+        }""", original)
+        page.set_viewport_size({'width':320,'height':800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert article.locator('.policy-table').evaluate_all("""items => items.length > 0 && items.every(n =>
+            n.getBoundingClientRect().right <= innerWidth && getComputedStyle(n).overflowX === 'auto')""")
+        captures = os.environ.get('HWT_QA_SCREENSHOTS')
+        if captures:
+            folder = Path(captures)
+            folder.mkdir(parents=True, exist_ok=True)
+            article.locator('h1').scroll_into_view_if_needed()
+            page.screenshot(path=folder/'guest-privacy.png')
+        page.set_viewport_size({'width':1280,'height':900})
+        page.evaluate("""() => {
+            const user = {uid:'fixture', username:'sample', display_name:'테스트 회원'};
+            HWTAuth.user = HWTAuth.profile = user;
+            HWTAuth.api = async path => {
+                if (path !== '/api/account/consents') throw Error('Unexpected path');
+                const granted = {granted:true,current_policy_version:'fixture'};
+                return {consents:{document_storage:granted, feedback_stats:granted}};
+            };
+            location.hash='account';
+        }""")
+        expect(page.locator('#consent-document_storage')).to_be_visible()
+        expect(page.get_by_role('link',name='개인정보 삭제 요청')).to_have_attribute('href','#support?delete')
+        expect(page.get_by_role('button',name='회원 탈퇴')).to_be_visible()
+        page.get_by_role('button',name='계정 동의 및 탈퇴 관리').click()
+        expect(page.locator('#account-privacy-heading')).to_be_focused()
+        if captures:
+            page.screenshot(path=folder/'member-account.png',full_page=True)
+        page.evaluate("location.hash='privacy'")
+        expect(article.locator('#article-16')).to_be_visible()
+        expect(page.locator('#consent-document_storage')).to_have_count(0)
         enabled = True
         page.goto(BASE+'/?utm_source=naver&private_query=never-store')
         check=page.locator('#traffic-consent input')
