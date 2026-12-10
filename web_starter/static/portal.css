@@ -439,10 +439,36 @@ footer a,.guide a{color:var(--accent)}
 }
 #traffic-consent{max-width:34em}#traffic-detail{display:block;line-height:1.5;margin-top:4px}
 
-.social-login { display: grid; gap: 8px; min-width: 0; margin: 22px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+.social-login { display: grid; row-gap: 8px; min-width: 0; margin: 24px 0 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); }
 .social-login legend { padding: 0 10px 0 0; font-size: 13px; font-weight: 700; }
-.social-login .social-provider,
-.social-login .social-provider:hover,
-.social-login .social-provider:disabled { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; min-height: 48px; padding: 0; border: 0; background: transparent; box-shadow: none; opacity: 1; }
-.social-provider .social-artwork { display: block; width: min(200px, calc(100% - 50px)); height: auto; }
-.social-provider small { color: #57605a; font-size: 11px; font-weight: 400; white-space: nowrap; }
+/* The submit and provider buttons share the same visible and clickable bounds. */
+.portal-auth-layout .portal-form button[type="submit"],
+.social-login .social-provider { width: 100%; height: 44px; min-height: 44px; }
+.social-login [data-provider="google"] { --brand-bg: white; --brand-border: #747775; }
+.social-login [data-provider="kakao"] { --brand-bg: #fee500; }
+.social-login [data-provider="apple"] { --brand-bg: black; }
+.social-login [data-provider="naver"] { --brand-bg: #03a94d; }
+.social-login button.social-provider,
+.social-login button.social-provider:hover,
+.social-login button.social-provider:disabled {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--brand-border, var(--brand-bg));
+  border-radius: 7px;
+  background: var(--brand-bg);
+  opacity: 1;
+}
+.social-provider .social-artwork { display: block; height: 40px; max-width: 100%; object-fit: contain; }
+.social-provider[data-provider="google"] .social-artwork { clip-path: inset(2px round 3px); }
+.social-login small { font-size: 12px; }
+.portal-auth-layout .portal-form + .portal-muted { margin-top: 8px; }
+
+.signup-consents { min-width: 0; margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.signup-consents legend { padding: 0 5px; font-weight: 650; }
+.signup-consents > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 6px 0; }
+.signup-consents label { display: inline-flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.signup-consents input[type=checkbox] { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; }
+.signup-consents a { font-size: 12px; text-decoration: underline; }

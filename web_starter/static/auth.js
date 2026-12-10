@@ -14,6 +14,9 @@
   const listeners = new Set();
   let localDemo = false, betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
+  let signingUp = false, pendingUid = null;
+  let syncGeneration = 0;
+
   const messages = {
     'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
     'auth/invalid-login-credentials': '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -60,10 +63,16 @@
   }
 
   async function sync() {
+    const uid = auth.currentUser?.uid, generation = ++syncGeneration;
     try {
-      profile = await api('/api/session', {});
+      const data = await api('/api/session', {});
+      if (generation !== syncGeneration || uid !== auth.currentUser?.uid) return;
+      pendingUid = null;
+      profile = data;
       lastError = '';
     } catch (error) {
+      if (generation !== syncGeneration || uid !== auth.currentUser?.uid) return;
+      pendingUid = error?.status === 428 ? uid : null;
       profile = null;
       lastError = explain(error);
       // A suspended account or rejected token must not stay half signed in.
@@ -91,7 +100,8 @@
       available = true;
       await new Promise(resolve => {
         auth.onAuthStateChanged(async user => {
-          if (user) await sync(); else profile = null;
+          if (signingUp) return;
+          if (user) await sync(); else { profile = null; pendingUid = null; }
           ready = true; emit(); resolve();
         });
       });
@@ -118,6 +128,14 @@
       const credential = window.firebase.auth.EmailAuthProvider.credential(user.email,password);
       await user.reauthenticateWithCredential(credential);
     }),
+    get needsAcknowledgement() { return !!pendingUid && auth?.currentUser?.uid === pendingUid; },
+    finishSignup: acknowledgement => guarded(async () => {
+      const uid = pendingUid;
+      if (!uid || uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
+      const data = await api('/api/session', {signup_acknowledgement:acknowledgement});
+      if (uid !== auth.currentUser?.uid) return;
+      profile = data; pendingUid = null; lastError = ''; emit();
+    }),
     get available() { return available; },
     get ready() { return ready; },
     get profile() { return profile; },
@@ -130,12 +148,22 @@
       if (!ID_PATTERN.test(normalizeId(id))) throw {code: 'auth/invalid-credential'};
       await auth.signInWithEmailAndPassword(idToEmail(id), password);
     }),
-    signUp: (name, id, password) => guarded(async () => {
-      if (!ID_PATTERN.test(normalizeId(id))) throw {code: 'auth/invalid-email'};
-      const {user} = await auth.createUserWithEmailAndPassword(idToEmail(id), password);
-      await user.updateProfile({displayName: name});
-      profile = await api('/api/session', {display_name: name});
-      emit();
+    signUp: (name, id, password, acknowledgement) => guarded(async () => {
+      if (!ID_PATTERN.test(normalizeId(id))) throw {code:'auth/invalid-email'};
+      signingUp = true;
+      let user;
+      try {
+        ({user} = await auth.createUserWithEmailAndPassword(idToEmail(id), password));
+        await user.updateProfile({displayName:name});
+        const data = await api('/api/session', {display_name:name, signup_acknowledgement:acknowledgement});
+        if (user.uid !== auth.currentUser?.uid) return;
+        profile = data; lastError = ''; pendingUid = null;
+      } catch (error) {
+        if (user && user.uid === auth.currentUser?.uid) pendingUid = user.uid;
+        throw error;
+      } finally {
+        signingUp = false; emit();
+      }
     }),
     signInWithGoogle: () => guarded(async () => {
       await auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider());
