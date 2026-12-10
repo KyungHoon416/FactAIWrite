@@ -162,6 +162,8 @@ class HealthResponse(BaseModel):
     traffic_version: Literal[1] = 1
     # Server-assisted sign-in providers that are configured (Google/Apple are Firebase-only).
     social_login: list[Literal["kakao", "naver"]] = Field(default_factory=list)
+    # Plan payments: off, or test/live Welcome Payments (one-time passes).
+    payments: Literal["off", "test", "live"] = "off"
 
 
 class ModelsResponse(BaseModel):
@@ -407,7 +409,8 @@ def create_app(limits=None, deployment=None, account_router=None):
                 "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free,
                 "neural_mode": resolve_neural_mode(),
                 "traffic_collection": deployment.traffic and deployment.accounts, "traffic_version": 1,
-                "social_login": list(getattr(account_router, "hwt_social", ()) if deployment.accounts else ())}
+                "social_login": list(getattr(account_router, "hwt_social", ()) if deployment.accounts else ()),
+                "payments": getattr(account_router, "hwt_payments", "off") if deployment.accounts else "off"}
 
     @application.get("/api/models", summary="모델 목록과 서비스 사용 여부",
                      responses={200: {"model": ModelsResponse}, 403: POST_ERRORS[403], 500: POST_ERRORS[500]})

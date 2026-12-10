@@ -859,6 +859,16 @@
             },
             "type": "array",
             "title": "Social Login"
+          },
+          "payments": {
+            "type": "string",
+            "enum": [
+              "off",
+              "test",
+              "live"
+            ],
+            "title": "Payments",
+            "default": "off"
           }
         },
         "type": "object",

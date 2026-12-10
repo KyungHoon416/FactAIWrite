@@ -38,6 +38,15 @@ case "$TRAFFIC" in
      exit 1 ;;
 esac
 
+# Plan payments (web_starter/payments.py): off|test|live, kept from the live service
+# like the setting above. live also needs WELCOME_MID and the welcome-sign-key secret.
+PAYMENTS="${HWT_PAYMENTS:-$(live HWT_PAYMENTS off || true)}"
+case "$PAYMENTS" in
+  off|test|live) echo "HWT_PAYMENTS after this deploy: $PAYMENTS" ;;
+  *) echo "HWT_PAYMENTS must be off, test or live (got '$PAYMENTS')." >&2; exit 1 ;;
+esac
+WELCOME_ID="${WELCOME_MID:-$(live WELCOME_MID '' || true)}"
+
 # Kakao/Naver sign-in (web_starter/social.py). Client IDs are public and kept
 # like the setting above (or given as KAKAO_CLIENT_ID=... ./deploy.sh). Client
 # secrets come only from Secret Manager (kakao-client-secret, naver-client-secret);
@@ -45,7 +54,7 @@ esac
 KAKAO_ID="${KAKAO_CLIENT_ID:-$(live KAKAO_CLIENT_ID '' || true)}"
 NAVER_ID="${NAVER_CLIENT_ID:-$(live NAVER_CLIENT_ID '' || true)}"
 SECRETS=""
-for pair in "KAKAO_CLIENT_SECRET=kakao-client-secret" "NAVER_CLIENT_SECRET=naver-client-secret"; do
+for pair in "KAKAO_CLIENT_SECRET=kakao-client-secret" "NAVER_CLIENT_SECRET=naver-client-secret" "WELCOME_SIGN_KEY=welcome-sign-key"; do
   if gcloud secrets describe "${pair#*=}" --project "$PROJECT" >/dev/null 2>&1; then
     SECRETS="${SECRETS:+$SECRETS,}$pair:latest"
   fi
@@ -73,6 +82,6 @@ gcloud run deploy "$SERVICE" \
   --memory 2Gi --cpu 1 --concurrency 8 --timeout 60 \
   --min-instances 0 --max-instances 2 \
   ${SECRETS:+--set-secrets "$SECRETS"} \
-  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
+  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_PAYMENTS=$PAYMENTS@WELCOME_MID=$WELCOME_ID@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
 
 echo "Bundle: $BUILD_DIR"
