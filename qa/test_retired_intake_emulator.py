@@ -13,7 +13,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from qa.test_members_emulator import FakeAuth, HOST, ORIGIN, PROJECT
+from qa.test_members_emulator import FakeAuth, HOST, ORIGIN, PROJECT, SIGNUP
 from web_starter import app as service
 from web_starter.accounts import FirebaseBackend, InvalidToken, build_router
 from web_starter.config import Deployment
@@ -58,7 +58,7 @@ class RetiredIntakeOnFirestore(unittest.TestCase):
             traffic=True), account_router=router)
         self.client = TestClient(self.app, client=("203.0.113.7", 5000))
         for who in ("alice", "admin"):
-            self.assertEqual(self.call("POST", "/api/session", who, {}).status_code, 200)
+            self.assertEqual(self.call("POST", "/api/session", who, SIGNUP).status_code, 200)
         r = self.call("POST", "/api/account/consents", "alice", {
             "purpose": "document_storage", "policy_version": POLICY_VERSIONS["document_storage"], "decision": "granted"})
         self.assertEqual(r.status_code, 200, r.text)

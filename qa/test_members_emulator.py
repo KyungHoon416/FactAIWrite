@@ -23,6 +23,8 @@ EMULATOR = os.getenv("FIRESTORE_EMULATOR_HOST")
 PROJECT = os.getenv("GCLOUD_PROJECT", "demo-hwt")
 ORIGIN = "https://factaiwrite.web.app"
 HOST = "hwt-api-123.asia-northeast3.run.app"
+SIGNUP = {"signup_acknowledgement": {"notice_read": True, "version": "1.0",
+          "choices": {"version": "1.0", "marketing": False, "email": False, "sms": False, "kakao": False}}}
 TEXT = "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다."
 
 
@@ -107,7 +109,30 @@ class MemberData(unittest.TestCase):
             account_router=router)
         self.client = TestClient(self.app, client=("203.0.113.7", 5000))
         for who in ("alice", "bob", "admin"):
-            self.assertEqual(self.call("POST", "/api/session", who, {}).status_code, 200)
+            self.assertEqual(self.call("POST", "/api/session", who, SIGNUP).status_code, 200)
+
+    def test_signup_acknowledgement_and_channel_withdrawal(self):
+        self.auth.tokens["new"] = {"uid": "new", "firebase": {"sign_in_provider": "google.com"}}
+        def session(body):
+            return self.call("POST", "/api/session", "new", body)
+        ref = self.db.collection("users").document("new")
+        self.assertEqual(session({}).status_code, 428)
+        self.assertFalse(ref.get().exists)
+        ack = SIGNUP["signup_acknowledgement"]
+        self.assertEqual(session({"signup_acknowledgement": {**ack, "notice_read": False}}).status_code, 422)
+        self.assertEqual(session(SIGNUP).status_code, 200)
+        original = ref.get().to_dict()["signupAcknowledgement"]
+        self.assertTrue(original["recordedAt"])
+        self.assertEqual(session({}).status_code, 200)
+        choices = ack["choices"]
+        def update(data):
+            return self.call("PUT", "/api/account/marketing", "new", data)
+        self.assertEqual(update({**choices, "sms": True}).status_code, 422)
+        self.assertEqual(update({**choices, "marketing": True, "email": True}).status_code, 200)
+        self.assertTrue(session({}).json()["marketing_choices"]["email"])
+        self.assertEqual(update(choices).status_code, 200)
+        self.assertFalse(session({}).json()["marketing_choices"]["email"])
+        self.assertEqual(ref.get().to_dict()["signupAcknowledgement"], original)
 
     def tearDown(self):
         self.app.state.engine_runner.executor.shutdown(wait=True)

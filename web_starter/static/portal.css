@@ -465,3 +465,10 @@ footer a,.guide a{color:var(--accent)}
 .social-provider[data-provider="google"] .social-artwork { clip-path: inset(2px round 3px); }
 .social-login small { font-size: 12px; }
 .portal-auth-layout .portal-form + .portal-muted { margin-top: 8px; }
+
+.signup-consents { min-width: 0; margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.signup-consents legend { padding: 0 5px; font-weight: 650; }
+.signup-consents > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 6px 0; }
+.signup-consents label { display: inline-flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.signup-consents input[type=checkbox] { width: 16px; height: 16px; min-height: 0; flex: none; margin: 0; }
+.signup-consents a { font-size: 12px; text-decoration: underline; }

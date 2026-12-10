@@ -38,6 +38,11 @@ REQUIRED_FILES = (
     "web_starter/static/style.css",
     "web_starter/static/portal.js",
     "web_starter/static/portal.css",
+    "web_starter/static/notices/signup.html",
+    "web_starter/static/notices/marketing.html",
+    "web_starter/static/notices/advertising.html",
+    *(f"web_starter/static/social/{name}" for name in (
+        "google-button.svg", "kakao-button.svg", "apple-button.png", "naver-button.png")),
     "web_starter/static/terms.html",
     "web_starter/static/terms.css",
     "web_starter/static/privacy-policy.html",

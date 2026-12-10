@@ -11,7 +11,7 @@ import re
 import secrets
 import threading
 import time
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
@@ -100,28 +100,51 @@ class FirebaseBackend:
         token = self._auth.create_custom_token(uid, {"provider": provider})
         return token.decode() if isinstance(token, bytes) else token
 
-    def upsert_user(self, uid, email, display_name, role):
-        from google.api_core.exceptions import AlreadyExists
+    def upsert_user(self, uid, email, display_name, role, consent=None, social=False):
+        from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
         now = self._server_time
         username, real_email = split_identity(email)
-        try:
-            ref.create({
-                "displayName": display_name, "username": username, "emailLower": real_email,
-                "status": "active", "roleMirror": role, "planCode": "free",
-                "documentStorageConsent": None, "documentCount": 0,
-                "createdAt": now, "updatedAt": now, "lastLoginAt": now, "deletedAt": None,
-            })
-            created = True
-        except AlreadyExists:
-            changes = {"lastLoginAt": now, "roleMirror": role, "username": username, "emailLower": real_email}
-            if display_name and not (ref.get(["displayName"]).to_dict() or {}).get("displayName"):
-                # Sign-up sends the name right after the first, nameless session.
-                changes.update(displayName=display_name, updatedAt=now)
-            ref.update(changes)
-            created = False
-        data = ref.get().to_dict() or {}
-        return created, data
+
+        @firestore.transactional
+        def save(tx):
+            snap = ref.get(transaction=tx)
+            values = {"lastLoginAt": now, "roleMirror": role, "username": username, "emailLower": real_email}
+            existing = snap.to_dict() or {}
+            if snap.exists and existing.get("status") != "active":
+                raise HTTPException(403, "이용이 제한된 계정입니다.")
+            needs_receipt = not snap.exists or (social and not existing.get("signupAcknowledgement"))
+            if needs_receipt and role != "admin":
+                if consent is None:
+                    raise HTTPException(428, "가입 안내 확인이 필요합니다.")
+                values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
+                values["marketingChoices"] = {**consent.choices.model_dump(), "updatedAt": now}
+            if snap.exists:
+                if display_name and not existing.get("displayName"):
+                    values.update(displayName=display_name, updatedAt=now)
+                tx.update(ref, values)
+            else:
+                values.update(displayName=display_name, status="active", planCode="free",
+                              documentStorageConsent=None, documentCount=0, createdAt=now,
+                              updatedAt=now, deletedAt=None)
+                tx.create(ref, values)
+            return not snap.exists
+
+        created = save(self._db.transaction())
+        return created, ref.get().to_dict()
+
+    def set_marketing(self, uid, choices):
+        from google.cloud import firestore
+        ref = self._db.collection("users").document(uid)
+
+        @firestore.transactional
+        def save(tx):
+            current = ref.get(transaction=tx).to_dict() or {}
+            if current.get("status") != "active":
+                raise HTTPException(403, "계정 상태를 확인해 주세요.")
+            record = {**choices.model_dump(), "updatedAt": self._server_time}
+            tx.update(ref, {"marketingChoices": record})
+        save(self._db.transaction())
 
     def update_display_name(self, uid, display_name):
         ref = self._db.collection("users").document(uid)
@@ -167,7 +190,38 @@ class FirebaseBackend:
         return snapshot.to_dict() or {}
 
 
+class MarketingChoices(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    version: Literal["1.0"]
+    marketing: bool
+    email: bool
+    sms: bool
+    kakao: bool
+
+    @field_validator("email", "sms", "kakao")
+    @classmethod
+    def channel_requires_marketing(cls, value, info):
+        if value and not info.data.get("marketing"):
+            raise ValueError("channel requires marketing permission")
+        return value
+
+
+class SignupAcknowledgement(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    version: Literal["1.0"]
+    notice_read: bool
+    choices: MarketingChoices
+
+    @field_validator("notice_read")
+    @classmethod
+    def must_acknowledge(cls, value):
+        if not value:
+            raise ValueError("signup notice must be acknowledged")
+        return value
+
+
 class SessionRequest(BaseModel):
+    signup_acknowledgement: Optional[SignupAcknowledgement] = None
     model_config = ConfigDict(extra="forbid", strict=True)
     display_name: Optional[StrictStr] = Field(default=None, max_length=DISPLAY_NAME_MAX)
 
@@ -248,6 +302,7 @@ def _profile(claims, data, created=False):
         "plan_code": data.get("planCode") or "free",
         "status": data.get("status") or "active",
         "created": created,
+        "marketing_choices": data.get("marketingChoices"),
         "sign_in_provider": _sign_in_provider(claims),
         "must_change_password": bool(data.get("mustChangePassword")),
     }
@@ -290,7 +345,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         name = req.display_name or token.get("name") or ""
         role = token.get("role") if token.get("role") in ROLES else "member"
         try:
-            created, data = backend().upsert_user(token["uid"], token.get("email"), name[:DISPLAY_NAME_MAX], role)
+            created, data = backend().upsert_user(token["uid"], token.get("email"), name[:DISPLAY_NAME_MAX], role, req.signup_acknowledgement,
+                                                  _sign_in_provider(token) in ("google.com", "apple.com", "kakao", "naver"))
             members = getattr(backend(), "members", None)
             if members is not None:
                 members.write_entitlement(token["uid"])
@@ -299,6 +355,11 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         except Exception:
             raise HTTPException(503, "계정 서비스를 사용할 수 없습니다.") from None
         return active(_profile(token, data, created))
+
+    @router.put("/api/account/marketing", summary="선택 마케팅 및 광고 수신 채널 변경")
+    def marketing(req: MarketingChoices, token=Depends(claims)):
+        backend().set_marketing(token["uid"], req)
+        return req.model_dump()
 
     @router.post("/api/account/profile", summary="표시 이름 변경")
     def profile(req: ProfileRequest, token=Depends(claims)):
