@@ -18,6 +18,26 @@ SERVICE="${SERVICE:-hwt-api}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="${PY:-$ROOT/.venv/bin/python}"
 
+# Opt-in usage statistics are switched on or off on the live service only, after
+# the privacy notice checks (docs/BACKEND_HANDOFF.md section 11):
+#   gcloud run services update hwt-api --update-env-vars HWT_TRAFFIC=on|off
+# A redeploy keeps the live value, so it can neither start collection before the
+# notice takes effect nor stop it afterwards. HWT_TRAFFIC=on|off ./deploy.sh
+# overrides it; if the live value cannot be read, the deploy stops.
+if [ -n "${HWT_TRAFFIC:-}" ]; then
+  TRAFFIC="$HWT_TRAFFIC"
+else
+  TRAFFIC="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+    --format=json 2>/dev/null | "$PY" -c 'import json, sys
+env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+print(next((e.get("value", "") for e in env if e["name"] == "HWT_TRAFFIC"), "off"))' 2>/dev/null || true)"
+fi
+case "$TRAFFIC" in
+  on|off) echo "HWT_TRAFFIC after this deploy: $TRAFFIC" ;;
+  *) echo "HWT_TRAFFIC must be on or off (got '$TRAFFIC'); if the live value could not be read, rerun with HWT_TRAFFIC=on or HWT_TRAFFIC=off." >&2
+     exit 1 ;;
+esac
+
 BUILD_DIR="$(mktemp -d)/bundle"
 "$PY" "$ROOT/scripts/package_local_release.py" --output "$BUILD_DIR" >/dev/null
 cp "$ROOT/deploy/cloudrun/Dockerfile" "$BUILD_DIR/Dockerfile"
@@ -38,6 +58,6 @@ gcloud run deploy "$SERVICE" \
   --allow-unauthenticated \
   --memory 2Gi --cpu 1 --concurrency 8 --timeout 60 \
   --min-instances 0 --max-instances 2 \
-  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
+  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
 
 echo "Bundle: $BUILD_DIR"
