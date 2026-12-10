@@ -18,25 +18,39 @@ SERVICE="${SERVICE:-hwt-api}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="${PY:-$ROOT/.venv/bin/python}"
 
+# Settings that live on the running service are read once and kept on redeploy.
+LIVE_ENV="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
+  --format=json 2>/dev/null | "$PY" -c 'import json, sys
+env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+print(json.dumps({e["name"]: e.get("value", "") for e in env if "value" in e}))' 2>/dev/null || true)"
+live() { [ -n "$LIVE_ENV" ] && printf '%s' "$LIVE_ENV" | "$PY" -c 'import json, sys; print(json.load(sys.stdin).get(sys.argv[1], sys.argv[2]))' "$1" "$2"; }
+
 # Opt-in usage statistics are switched on or off on the live service only, after
 # the privacy notice checks (docs/BACKEND_HANDOFF.md section 11):
 #   gcloud run services update hwt-api --update-env-vars HWT_TRAFFIC=on|off
 # A redeploy keeps the live value, so it can neither start collection before the
 # notice takes effect nor stop it afterwards. HWT_TRAFFIC=on|off ./deploy.sh
 # overrides it; if the live value cannot be read, the deploy stops.
-if [ -n "${HWT_TRAFFIC:-}" ]; then
-  TRAFFIC="$HWT_TRAFFIC"
-else
-  TRAFFIC="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
-    --format=json 2>/dev/null | "$PY" -c 'import json, sys
-env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
-print(next((e.get("value", "") for e in env if e["name"] == "HWT_TRAFFIC"), "off"))' 2>/dev/null || true)"
-fi
+TRAFFIC="${HWT_TRAFFIC:-$(live HWT_TRAFFIC off || true)}"
 case "$TRAFFIC" in
   on|off) echo "HWT_TRAFFIC after this deploy: $TRAFFIC" ;;
   *) echo "HWT_TRAFFIC must be on or off (got '$TRAFFIC'); if the live value could not be read, rerun with HWT_TRAFFIC=on or HWT_TRAFFIC=off." >&2
      exit 1 ;;
 esac
+
+# Kakao/Naver sign-in (web_starter/social.py). Client IDs are public and kept
+# like the setting above (or given as KAKAO_CLIENT_ID=... ./deploy.sh). Client
+# secrets come only from Secret Manager (kakao-client-secret, naver-client-secret);
+# a provider is enabled when both its ID and its secret exist.
+KAKAO_ID="${KAKAO_CLIENT_ID:-$(live KAKAO_CLIENT_ID '' || true)}"
+NAVER_ID="${NAVER_CLIENT_ID:-$(live NAVER_CLIENT_ID '' || true)}"
+SECRETS=""
+for pair in "KAKAO_CLIENT_SECRET=kakao-client-secret" "NAVER_CLIENT_SECRET=naver-client-secret"; do
+  if gcloud secrets describe "${pair#*=}" --project "$PROJECT" >/dev/null 2>&1; then
+    SECRETS="${SECRETS:+$SECRETS,}$pair:latest"
+  fi
+done
+echo "Social sign-in: kakao id=${KAKAO_ID:+set} naver id=${NAVER_ID:+set} secrets=${SECRETS:-none}"
 
 BUILD_DIR="$(mktemp -d)/bundle"
 "$PY" "$ROOT/scripts/package_local_release.py" --output "$BUILD_DIR" >/dev/null
@@ -58,6 +72,7 @@ gcloud run deploy "$SERVICE" \
   --allow-unauthenticated \
   --memory 2Gi --cpu 1 --concurrency 8 --timeout 60 \
   --min-instances 0 --max-instances 2 \
-  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
+  ${SECRETS:+--set-secrets "$SECRETS"} \
+  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
 
 echo "Bundle: $BUILD_DIR"

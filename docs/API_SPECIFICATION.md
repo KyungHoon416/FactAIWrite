@@ -96,6 +96,9 @@
 | `GET/POST /api/admin/policies`, `PUT/DELETE /api/admin/policies/{id}` | 관리자 | 구현 | 정책 문서 관리, 변경마다 감사 기록 (본문 제외) |
 | `GET /api/admin/accounts` (확장) | 관리자 | 구현 | `payment_status`, `total_review_count` 추가 |
 | `POST /api/traffic/events` | 공개 (선택 동의) | 구현, 기본 꺼짐 | `HWT_TRAFFIC=on`일 때만 수집 (`docs/BACKEND_HANDOFF.md` 11절) |
+| `GET /api/auth/{kakao\|naver}/start` | 공개 | 구현, 키 설정 시 사용 | 공급자 로그인 화면으로 302. state를 `__session` 쿠키(HttpOnly, `/api/auth`, 10분)에 둠 (`docs/BACKEND_HANDOFF.md` 13절) |
+| `GET /api/auth/{kakao\|naver}/callback` | 공개 | 구현, 키 설정 시 사용 | state 확인 → 서버에서 코드 교환 → Firebase 커스텀 토큰을 쿠키(2분)에 두고 `/pages/login/#login?social=<공급자>` 또는 `?social_error=cancelled\|failed`로 302 |
+| `POST /api/auth/social/exchange` | 같은 출처 JSON | 구현, 키 설정 시 사용 | 본문 `{}`. 커스텀 토큰을 1회만 반환 `{provider, custom_token}`하고 쿠키 삭제. 없으면 401 |
 | `GET /api/admin/traffic?days=` | 관리자 | 구현 | 회원·비회원별 유입, 조회, 클릭 기간 합계 |
 
 배포 상태 저장소:

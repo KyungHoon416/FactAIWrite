@@ -91,6 +91,15 @@ class FirebaseBackend:
     def revoke(self, uid):
         self._auth.revoke_refresh_tokens(uid)
 
+    def custom_token(self, uid, provider):
+        """Firebase custom token for a Kakao/Naver member (see web_starter/social.py).
+
+        On Cloud Run this signs through the IAM Credentials API, so the service
+        account needs roles/iam.serviceAccountTokenCreator on itself.
+        """
+        token = self._auth.create_custom_token(uid, {"provider": provider})
+        return token.decode() if isinstance(token, bytes) else token
+
     def upsert_user(self, uid, email, display_name, role):
         from google.api_core.exceptions import AlreadyExists
         ref = self._db.collection("users").document(uid)
@@ -217,6 +226,14 @@ def _admin_row(data, stats=None):
     return row
 
 
+def _sign_in_provider(claims):
+    provider = (claims.get("firebase") or {}).get("sign_in_provider")
+    # Kakao/Naver members sign in with a server-made custom token that names the provider.
+    if provider == "custom" and claims.get("provider") in ("kakao", "naver"):
+        return claims["provider"]
+    return provider
+
+
 def _profile(claims, data, created=False):
     role = claims.get("role") if claims.get("role") in ROLES else "member"
     username, real_email = split_identity(claims.get("email"))
@@ -231,13 +248,13 @@ def _profile(claims, data, created=False):
         "plan_code": data.get("planCode") or "free",
         "status": data.get("status") or "active",
         "created": created,
-        "sign_in_provider": (claims.get("firebase") or {}).get("sign_in_provider"),
+        "sign_in_provider": _sign_in_provider(claims),
         "must_change_password": bool(data.get("mustChangePassword")),
     }
 
 
 def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_model=None, enforce_quota=True,
-                 traffic=False):
+                 traffic=False, social=None):
     router = APIRouter()
     lock = threading.Lock()
     holder = {"backend": None, "plans": None, "plans_at": 0.0}
@@ -380,6 +397,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     from web_starter import model_admin, traffic as traffic_routes
     model_admin.add_routes(router, ctx)
     traffic_routes.add_routes(router, ctx, enabled=traffic)
+    from web_starter import social as social_routes
+    social_routes.add_routes(router, ctx, social if social is not None else social_routes.SocialConfig.from_env())
     router.hwt_quota = member_routes.ReviewQuota(ctx)
     router.hwt_backend = backend
     return router

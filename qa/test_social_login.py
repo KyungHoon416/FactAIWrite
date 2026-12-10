@@ -1,0 +1,241 @@
+"""Kakao/Naver sign-in routes with mocked providers and an in-memory Firebase stand-in.
+
+No network, no real keys. Synthetic client IDs and secrets only.
+"""
+import contextlib
+import io
+import logging
+import re
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+from fastapi.testclient import TestClient
+
+from qa.test_accounts import FakeBackend, HOST, ORIGIN
+from web_starter import app as service
+from web_starter import social
+from web_starter.accounts import UID_PATTERN, build_router
+from web_starter.config import Deployment
+
+SECRET = "synthetic-secret-Q4W"
+CONFIG = social.SocialConfig.from_env({
+    "KAKAO_CLIENT_ID": "kakao-rest-key", "KAKAO_CLIENT_SECRET": SECRET,
+    "NAVER_CLIENT_ID": "naver-client-id", "NAVER_CLIENT_SECRET": SECRET + "-n",
+})
+CODE = "synthetic-code-7Z"
+ACCESS = "synthetic-access-token-7Z"
+
+
+class SocialBackend(FakeBackend):
+    def __init__(self):
+        super().__init__()
+        self.minted = []
+
+    def custom_token(self, uid, provider):
+        self.minted.append((uid, provider))
+        return f"header.payload-{len(self.minted)}.signature"
+
+
+class Provider:
+    """Records provider calls; answers like Kakao/Naver would."""
+
+    def __init__(self, member=4242, naver_id="nv-AbC_9-x", fail=False):
+        self.posts, self.gets, self.member, self.naver_id, self.fail = [], [], member, naver_id, fail
+
+    def post_form(self, url, data):
+        self.posts.append((url, dict(data)))
+        if self.fail:
+            raise social.SocialError("provider said no")
+        return {"access_token": ACCESS, "token_type": "bearer"}
+
+    def get_json(self, url, token):
+        self.gets.append((url, token))
+        if "kakao" in url:
+            return {"id": self.member, "connected_at": "2026-12-10T00:00:00Z"}
+        return {"resultcode": "00", "message": "success", "response": {"id": self.naver_id}}
+
+
+class SocialLoginTests(unittest.TestCase):
+    def setUp(self):
+        self.backend = SocialBackend()
+        self.provider = Provider()
+        self.patches = [patch.object(social, "post_form", self.provider.post_form),
+                        patch.object(social, "get_json", self.provider.get_json)]
+        for p in self.patches:
+            p.start()
+        self.app = self.make_app(CONFIG)
+        self.client = TestClient(self.app, base_url="https://" + HOST, client=("203.0.113.7", 5000),
+                                 follow_redirects=False)
+
+    def make_app(self, config):
+        deployment = Deployment(hosted=True, allowed_hosts=frozenset({HOST}),
+                                allowed_origins=frozenset({ORIGIN}), accounts=True)
+        return service.create_app(deployment=deployment,
+                                  account_router=build_router(lambda: self.backend, social=config))
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.app.state.engine_runner.executor.shutdown(wait=True)
+
+    def start(self, provider="kakao"):
+        r = self.client.get(f"/api/auth/{provider}/start")
+        self.assertEqual(r.status_code, 302, r.text)
+        return r, parse_qs(urlsplit(r.headers["location"]).query)["state"][0]
+
+    def exchange(self, origin=ORIGIN):
+        headers = {"content-type": "application/json"}
+        if origin:
+            headers["origin"] = origin
+        return self.client.post("/api/auth/social/exchange", content=b"{}", headers=headers)
+
+    def test_not_configured_is_404_and_health_lists_nothing(self):
+        app = self.make_app(social.SocialConfig.from_env({}))
+        client = TestClient(app, base_url="https://" + HOST, follow_redirects=False)
+        try:
+            self.assertEqual(client.get("/api/auth/kakao/start").status_code, 404)
+            self.assertEqual(client.get("/api/auth/naver/callback?code=x&state=y").status_code, 404)
+            self.assertEqual(client.get("/api/health").json()["social_login"], [])
+        finally:
+            app.state.engine_runner.executor.shutdown(wait=True)
+        self.assertEqual(self.client.get("/api/health").json()["social_login"], ["kakao", "naver"])
+        self.assertIs(self.client.get("/api/health").json()["document_storage"], False)
+        self.assertEqual(self.client.get("/api/auth/google/start").status_code, 422)
+
+    def test_start_redirects_with_state_cookie(self):
+        r, state = self.start("kakao")
+        target = urlsplit(r.headers["location"])
+        query = parse_qs(target.query)
+        self.assertEqual(f"{target.scheme}://{target.netloc}{target.path}", "https://kauth.kakao.com/oauth/authorize")
+        self.assertEqual(query["client_id"], ["kakao-rest-key"])
+        self.assertEqual(query["redirect_uri"], ["https://factaiwrite.web.app/api/auth/kakao/callback"])
+        self.assertEqual(query["response_type"], ["code"])
+        self.assertGreaterEqual(len(state), 40)
+        cookie = r.headers["set-cookie"]
+        for part in (f"__session=st.kakao.{state}", "HttpOnly", "Max-Age=600", "Path=/api/auth",
+                     "SameSite=lax", "Secure"):
+            self.assertIn(part, cookie)
+        self.assertNotIn(SECRET, r.headers["location"] + cookie)
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        _, other = self.start("kakao")
+        self.assertNotEqual(state, other)
+
+    def test_kakao_full_flow_and_one_time_exchange(self):
+        _, state = self.start("kakao")
+        r = self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(r.headers["location"], "/pages/login/#login?social=kakao")
+        url, data = self.provider.posts[0]
+        self.assertEqual(url, "https://kauth.kakao.com/oauth/token")
+        self.assertEqual(data, {"grant_type": "authorization_code", "client_id": "kakao-rest-key",
+                                "client_secret": SECRET, "code": CODE,
+                                "redirect_uri": "https://factaiwrite.web.app/api/auth/kakao/callback"})
+        self.assertEqual(self.provider.gets, [("https://kapi.kakao.com/v2/user/me", ACCESS)])
+        uid, provider = self.backend.minted[0]
+        self.assertEqual((uid, provider), (social.social_uid("kakao", "4242"), "kakao"))
+        self.assertRegex(uid, UID_PATTERN)
+        self.assertNotIn("4242", uid)
+        self.assertIn("ct.kakao.header.payload-1.signature", r.headers["set-cookie"])
+        self.assertIn("Max-Age=120", r.headers["set-cookie"])
+        for secret in (CODE, ACCESS, SECRET, "4242", "payload-1"):
+            self.assertNotIn(secret, r.headers["location"])
+
+        self.assertEqual(self.exchange(origin=None).status_code, 403)   # same-origin JSON only
+        got = self.exchange()
+        self.assertEqual(got.status_code, 200, got.text)
+        self.assertEqual(got.json(), {"provider": "kakao", "custom_token": "header.payload-1.signature"})
+        self.assertIn('__session=""', got.headers["set-cookie"])
+        self.assertEqual(self.exchange().status_code, 401)               # once only
+
+    def test_naver_flow_sends_state_and_reads_string_id(self):
+        _, state = self.start("naver")
+        r = self.client.get(f"/api/auth/naver/callback?code={CODE}&state={state}")
+        self.assertEqual(r.headers["location"], "/pages/login/#login?social=naver")
+        url, data = self.provider.posts[0]
+        self.assertEqual(url, "https://nid.naver.com/oauth2.0/token")
+        self.assertEqual(data["state"], state)
+        self.assertEqual(data["client_secret"], SECRET + "-n")
+        self.assertNotIn("redirect_uri", data)
+        self.assertEqual(self.backend.minted, [(social.social_uid("naver", "nv-AbC_9-x"), "naver")])
+        self.assertEqual(self.exchange().json()["provider"], "naver")
+
+    def test_state_must_match_before_any_provider_call(self):
+        _, state = self.start("kakao")
+        cases = [f"/api/auth/kakao/callback?code={CODE}&state=forged",
+                 f"/api/auth/kakao/callback?code={CODE}",
+                 f"/api/auth/naver/callback?code={CODE}&state={state}"]   # cookie made for kakao
+        for path in cases:
+            with self.subTest(path=path):
+                self.client.cookies.set("__session", f"st.kakao.{state}", domain=HOST, path="/api/auth")
+                r = self.client.get(path)
+                self.assertEqual(r.headers["location"], "/pages/login/#login?social_error=failed")
+        self.client.cookies.clear()
+        r = self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")   # no cookie
+        self.assertEqual(r.headers["location"], "/pages/login/#login?social_error=failed")
+        self.assertEqual((self.provider.posts, self.backend.minted), ([], []))
+
+    def test_cancel_and_provider_failures(self):
+        _, state = self.start("kakao")
+        r = self.client.get(f"/api/auth/kakao/callback?error=access_denied&state={state}")
+        self.assertEqual(r.headers["location"], "/pages/login/#login?social_error=cancelled")
+        self.provider.fail = True
+        _, state = self.start("kakao")
+        r = self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")
+        self.assertEqual(r.headers["location"], "/pages/login/#login?social_error=failed")
+        self.assertEqual(self.backend.minted, [])
+        self.assertEqual(self.exchange().status_code, 401)
+        self.provider.fail = False
+        for member in ("4242", None):          # Kakao ids are numbers
+            self.provider.member = member
+            _, state = self.start("kakao")
+            r = self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")
+            self.assertEqual(r.headers["location"], "/pages/login/#login?social_error=failed")
+        self.assertEqual(self.backend.minted, [])
+
+    def test_member_session_reports_provider_without_email_or_username(self):
+        uid = social.social_uid("kakao", "4242")
+        self.backend.tokens["kakao-user"] = {"uid": uid, "provider": "kakao",
+                                             "firebase": {"sign_in_provider": "custom"}}
+        r = self.client.post("/api/session", json={}, headers={"origin": ORIGIN, "authorization": "Bearer kakao-user"})
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertEqual((body["sign_in_provider"], body["username"], body["email"], body["uid"]),
+                         ("kakao", None, None, uid))
+        self.backend.tokens["other-custom"] = {"uid": "x1", "provider": "evil",
+                                               "firebase": {"sign_in_provider": "custom"}}
+        r = self.client.post("/api/session", json={}, headers={"origin": ORIGIN, "authorization": "Bearer other-custom"})
+        self.assertEqual(r.json()["sign_in_provider"], "custom")
+
+    def test_nothing_sensitive_is_logged_or_printed(self):
+        out = io.StringIO()
+        handler = logging.StreamHandler(out)
+        logging.getLogger().addHandler(handler)
+        try:
+            with contextlib.redirect_stderr(out), contextlib.redirect_stdout(out):
+                _, state = self.start("kakao")
+                self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")
+                self.exchange()
+                self.provider.fail = True
+                _, state = self.start("naver")
+                self.client.get(f"/api/auth/naver/callback?code={CODE}&state={state}")
+        finally:
+            logging.getLogger().removeHandler(handler)
+        for value in (CODE, ACCESS, SECRET, "payload-1", "4242", "provider said no"):
+            self.assertNotIn(value, out.getvalue())
+        self.assertNotIn(SECRET, repr(CONFIG))
+
+    def test_uid_and_config_helpers(self):
+        a, b = social.social_uid("kakao", "1"), social.social_uid("naver", "1")
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, social.social_uid("kakao", "1"))
+        self.assertTrue(re.fullmatch(UID_PATTERN, b))
+        only_id = social.SocialConfig.from_env({"KAKAO_CLIENT_ID": "x"})
+        self.assertEqual(only_id.providers, ())
+        local = social.SocialConfig.from_env({"NAVER_CLIENT_ID": "i", "NAVER_CLIENT_SECRET": "s",
+                                              "HWT_PUBLIC_ORIGIN": "http://127.0.0.1:8000/"})
+        self.assertEqual(local.redirect_uri("naver"), "http://127.0.0.1:8000/api/auth/naver/callback")
+
+
+if __name__ == "__main__":
+    unittest.main()

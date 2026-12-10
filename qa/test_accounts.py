@@ -281,6 +281,7 @@ class HealthReportsConsentBasedStorage(unittest.TestCase):
                                      account_router=build_router(FakeBackend) if accounts else None)
             try:
                 body = TestClient(app).get("/api/health").json()
-                self.assertEqual((body["document_storage"], body["feedback_collection"]), (accounts, accounts))
+                # New documents stay in the browser, so the server never reports document storage.
+                self.assertEqual((body["document_storage"], body["feedback_collection"]), (False, accounts))
             finally:
                 app.state.engine_runner.executor.shutdown(wait=True)

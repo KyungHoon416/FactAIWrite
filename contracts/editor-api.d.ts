@@ -74,6 +74,7 @@ export interface HealthResponse {
   neural_mode?: "off" | "standard" | "unavailable";
   traffic_collection?: boolean;
   traffic_version?: 1;
+  social_login?: Array<"kakao" | "naver">;
 }
 
 export interface ModelStatusResponse {

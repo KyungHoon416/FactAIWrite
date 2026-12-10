@@ -229,3 +229,45 @@ gcloud run services update hwt-api --region asia-northeast3 --project factaiwrit
 - **유지:** `GET /api/documents`, `GET /api/documents/{id}`, `DELETE /api/documents/{id}`(기존 회원 문서 조회·삭제), 계정·동의·문의·피드백(열거값만)·통계(열거값만)·관리자 API.
 - **보호 표현:** `PUT /api/account/preferences`는 `protected_terms`가 비어 있을 때만 받는다(아니면 422). 이미 저장된 값은 지우지 않고 조회 응답에 그대로 보여 준다.
 - **프론트엔드 영향:** 위 410 경로를 부르는 편집기 코드는 PR #11 이전 버전뿐이다. **이 백엔드를 PR #11보다 먼저 운영에 배포하면 현재 편집기가 동작하지 않는다.**
+
+## 13. 카카오·네이버 로그인 (2026-12-10, 키 대기)
+
+Firebase 인증에는 카카오·네이버 제공자가 없다. 그래서 서버(`web_starter/social.py`)가 OAuth 인가 코드 흐름을 처리하고, Firebase 커스텀 토큰을 발급한다. 브라우저는 이 토큰으로 `signInWithCustomToken`을 한 뒤, 다른 회원과 똑같이 `POST /api/session`을 호출한다. Google·Apple은 브라우저에서 Firebase 기본 제공자를 쓰며 이 경로를 지나지 않는다.
+
+**흐름**
+1. 로그인 버튼이 `/api/auth/{kakao|naver}/start`로 이동한다.
+2. 서버가 공급자 로그인 화면으로 302 응답을 보낸다.
+3. 공급자가 `/api/auth/{공급자}/callback`으로 되돌려 보낸다.
+4. 서버가 state를 확인한 뒤 코드를 1회 교환한다. 회원번호를 읽고 커스텀 토큰을 쿠키에 담아, `/pages/login/#login?social=<공급자>`로 302 응답을 보낸다.
+5. 프론트가 `POST /api/auth/social/exchange`(본문 `{}`)로 토큰을 받는다.
+6. 프론트가 `signInWithCustomToken` → `POST /api/session` 순서로 로그인을 마친다.
+
+- **실패할 때:** `#login?social_error=cancelled`(사용자가 취소) 또는 `#login?social_error=failed`로 돌아온다. 공급자가 보낸 오류 내용은 전달하지 않는다.
+
+**보안·개인정보**
+- **쿠키:** Firebase Hosting은 `__session` 쿠키만 Cloud Run에 넘긴다. 그래서 state(10분)와 토큰(2분) 모두 이 이름 하나를 쓴다. 쿠키는 HttpOnly, Secure, SameSite=Lax, `Path=/api/auth`이다.
+- **토큰 수령:** 토큰은 URL에 싣지 않는다. 같은 출처의 JSON 요청으로 1회만 받는다.
+- **수집 범위:** 공급자의 회원번호만 쓴다. 이름·이메일·생년월일·전화번호는 요청하지 않는다(처리방침 제3조의 필수 항목에 해당).
+- **uid:** `kakao`나 `naver` 뒤에 sha256(공급자:회원번호)의 앞 32자리를 붙인다. 회원번호 원값은 저장하지 않는다.
+- **로그인 방식 표시:** 커스텀 토큰에 `provider` 클레임을 넣는다. 세션 응답의 `sign_in_provider`는 `kakao` 또는 `naver`가 된다.
+- **기록하지 않는 것:** 코드, 액세스 토큰, 커스텀 토큰, 회원번호는 로그나 URL에 남기지 않는다.
+- **사용 여부 표시:** `/api/health`의 `social_login`이 설정된 공급자 목록(`["kakao","naver"]`)을 알려 준다. 프론트는 이 값으로 버튼을 보인다. `document_storage`는 이제 항상 false다(서버 문서 수신 종료).
+
+**설정 위치**
+
+| 값 | 넣는 곳 |
+|---|---|
+| `KAKAO_CLIENT_ID`(REST API 키), `NAVER_CLIENT_ID` | 공개 값이다. `KAKAO_CLIENT_ID=... NAVER_CLIENT_ID=... ./deploy.sh`로 한 번 넣으면, 다음 배포부터는 운영 값이 유지된다 |
+| 카카오·네이버 Client Secret | Secret Manager의 `kakao-client-secret`, `naver-client-secret`. `deploy.sh`가 비밀값이 있으면 `--set-secrets`로 연결한다 |
+| 공급자 콘솔 Redirect URI | `https://factaiwrite.web.app/api/auth/kakao/callback`, `https://factaiwrite.web.app/api/auth/naver/callback` (네이버 서비스 URL은 `https://factaiwrite.web.app`) |
+| `HWT_PUBLIC_ORIGIN` | 기본값 `https://factaiwrite.web.app`. 로컬에서 시험할 때만 바꾼다 |
+
+ID와 Secret이 둘 다 있어야 그 공급자가 켜진다. 하나라도 없으면 해당 경로는 404를 돌려준다.
+
+**운영 준비 (권한 변경이므로 승인 후 진행)**
+1. Cloud Run 서비스 계정(`674881704290-compute@developer.gserviceaccount.com`)에 비밀값 두 개의 `roles/secretmanager.secretAccessor`를 준다.
+2. 같은 서비스 계정에 자기 자신에 대한 `roles/iam.serviceAccountTokenCreator`를 준다. 커스텀 토큰 서명에 필요하다.
+3. IAM Credentials API가 켜져 있는지 확인한다.
+4. 키를 넣고 배포한 뒤 `/api/health`의 `social_login`을 확인한다.
+5. 실제 카카오·네이버 테스트 계정으로 로그인해서, 내 계정에 로그인 방식이 표시되는지와 로그아웃·재로그인 시 같은 계정이 되는지 확인한다.
+
