@@ -214,6 +214,8 @@
           catch (error) { notify(error.message || '구글 로그인을 완료하지 못했습니다.', true); }
           finally { control.disabled = false; }
         });
+      } else if ((provider === 'kakao' || provider === 'naver') && auth?.supportsSocial?.(provider)) {
+        control.addEventListener('click', () => { location.href = '/api/auth/'+provider+'/start'; });
       } else {
         control.disabled = true;
         pending.push(label);
@@ -459,7 +461,7 @@
     add(info, add(node('div', null, 'portal-profile'), node('span', Array.from(name)[0] || 'H', 'portal-avatar', {'aria-hidden':'true'}),
       add(node('div'), node('h2', name, '', {id:'account-name'}), node('p', profile.username ? '아이디 ' + profile.username : (profile.email || ''), 'portal-muted', {id:'account-email'}))),
       add(node('dl', null, 'portal-summary'),
-        node('dt','로그인 방식'), node('dd', profile.username ? '아이디·비밀번호' : (profile.sign_in_provider === 'google.com' ? 'Google' : '이메일')),
+        node('dt','로그인 방식'), node('dd', profile.username ? '아이디·비밀번호' : ({'google.com':'Google', kakao:'카카오', naver:'네이버'}[profile.sign_in_provider] || '이메일')),
         node('dt','권한'), node('dd', profile.role === 'admin' ? '관리자' : '회원')),
       actions(button('이름 변경', () => {
         openModal('표시 이름 변경', '화면에 보이는 이름을 바꿉니다.', (body, dialog) => {
@@ -1417,6 +1419,7 @@
 
     }
   });
+  window.addEventListener('hwt-social-error',event=>{ if(realProfile()) notify(event.detail,true); });
   auth.onChange(sessionChanged);
   if(auth.ready)sessionChanged(); else renderRoute(false);
   const initialAnchor=window.FactSEO?.entry() || location.hash.slice(1).split('?')[0];
