@@ -203,6 +203,7 @@
   function socialLoginOptions(auth) {
     const group = node('fieldset', null, 'social-login');
     group.append(node('legend', 'SNS 로그인'));
+    const pending = [];
     for (const [provider, label, asset] of [['google','구글','google-button.svg'],['kakao','카카오','kakao-button.svg'],['apple','애플','apple-button.png'],['naver','네이버','naver-button.png']]) {
       const control = button(null, null, 'secondary social-provider', {'data-provider':provider});
       control.append(node('img', null, 'social-artwork', {src:'/social/'+asset, alt:label+' 로그인'}));
@@ -215,10 +216,12 @@
         });
       } else {
         control.disabled = true;
-        control.append(node('small', '준비 중'));
+        pending.push(label);
+        control.setAttribute('aria-describedby','social-pending');
       }
       group.append(control);
     }
+    if (pending.length) group.append(node('small',pending.join('·')+' 로그인은 준비 중입니다.','portal-muted',{id:'social-pending'}));
     return group;
   }
 
