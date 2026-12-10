@@ -441,10 +441,11 @@ footer a,.guide a{color:var(--accent)}
 
 .social-login { display: grid; gap: 8px; min-width: 0; margin: 22px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
 .social-login legend { padding: 0 10px 0 0; font-size: 13px; font-weight: 700; }
-.social-login .social-provider { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 8px 14px; text-align: left; border-inline-start: 4px solid var(--provider-color); }
+.social-login .social-provider { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; text-align: left; border-inline-start: 4px solid var(--provider-color); }
 .social-provider[data-provider="google"] { --provider-color: #4285f4; }
 .social-provider[data-provider="kakao"] { --provider-color: #fee500; }
 .social-provider[data-provider="apple"] { --provider-color: #202124; }
 .social-provider[data-provider="naver"] { --provider-color: #03a94d; }
 .social-login .social-provider:disabled { opacity: 1; background: #f5f6f4; color: #57605a; cursor: default; }
-.social-provider small { font-size: 11px; font-weight: 400; }
+.social-provider .social-logo { flex: none; object-fit: contain; }
+.social-provider small { margin-inline-start: auto; font-size: 11px; font-weight: 400; }
