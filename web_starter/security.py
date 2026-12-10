@@ -39,6 +39,12 @@ SECURITY_HEADERS = {
 # Every state-changing method gets the same origin, type, size and rate checks.
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
+# The payment gateway posts the authentication result from its own site as an
+# HTML form. Only this exact path may skip the same-origin check and send
+# form-urlencoded data; it still gets the host, size, time and rate limits, and
+# the handler trusts nothing in it without calling the PG approval API.
+PG_CALLBACK_PATHS = frozenset({"/api/payments/welcome/return"})
+
 # Document intake is retired: the editor corrects text in the browser only.
 # These requests are refused from method and path alone, before receive() is
 # called, so no body (original text, file name, title, correction) is read,
@@ -143,6 +149,7 @@ class LocalGateway:
 
         method = scope["method"]
         if method in MUTATING_METHODS:
+            pg_callback = method == "POST" and scope.get("path", "") in PG_CALLBACK_PATHS
             origin = headers.get("origin")
             origins = [v for k, v in raw_headers if k.lower() == b"origin"]
             if self.deployment.hosted:
@@ -152,13 +159,15 @@ class LocalGateway:
             else:
                 expected_origin = scope.get("scheme", "http") + "://" + headers["host"]
                 origin_ok = origin is None or origin == expected_origin
-            if len(origins) > 1 or not origin_ok or headers.get("sec-fetch-site") == "cross-site":
+            if not pg_callback and (len(origins) > 1 or not origin_ok or headers.get("sec-fetch-site") == "cross-site"):
                 return await error(403, "허용되지 않은 요청입니다.")
             lengths = [v for k, v in raw_headers if k.lower() == b"content-length"]
             # DELETE may carry no body; any body that is sent must be JSON.
             bodyless_delete = (method == "DELETE" and "transfer-encoding" not in headers
                                and (not lengths or headers.get("content-length") == "0"))
-            if not bodyless_delete and headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+            content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            expected_type = "application/x-www-form-urlencoded" if pg_callback else "application/json"
+            if not bodyless_delete and content_type != expected_type:
                 return await error(415, "JSON 요청만 허용합니다.")
             if len(lengths) > 1 or (lengths and "transfer-encoding" in headers):
                 return await error(400, "요청 형식을 확인해 주세요.")

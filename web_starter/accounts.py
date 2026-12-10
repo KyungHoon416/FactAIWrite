@@ -309,7 +309,7 @@ def _profile(claims, data, created=False):
 
 
 def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_model=None, enforce_quota=True,
-                 traffic=False, social=None):
+                 traffic=False, social=None, payments=None):
     router = APIRouter()
     lock = threading.Lock()
     holder = {"backend": None, "plans": None, "plans_at": 0.0}
@@ -460,6 +460,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     traffic_routes.add_routes(router, ctx, enabled=traffic)
     from web_starter import social as social_routes
     social_routes.add_routes(router, ctx, social if social is not None else social_routes.SocialConfig.from_env())
+    from web_starter import payments as payment_routes
+    payment_routes.add_routes(router, ctx, payments if payments is not None else payment_routes.PaymentConfig.from_env())
     router.hwt_quota = member_routes.ReviewQuota(ctx)
     router.hwt_backend = backend
     return router

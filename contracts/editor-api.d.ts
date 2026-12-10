@@ -75,6 +75,7 @@ export interface HealthResponse {
   traffic_collection?: boolean;
   traffic_version?: 1;
   social_login?: Array<"kakao" | "naver">;
+  payments?: "off" | "test" | "live";
 }
 
 export interface ModelStatusResponse {

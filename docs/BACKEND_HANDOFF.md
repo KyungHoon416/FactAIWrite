@@ -271,3 +271,56 @@ ID와 Secret이 둘 다 있어야 그 공급자가 켜진다. 하나라도 없�
 4. 키를 넣고 배포한 뒤 `/api/health`의 `social_login`을 확인한다.
 5. 실제 카카오·네이버 테스트 계정으로 로그인해서, 내 계정에 로그인 방식이 표시되는지와 로그아웃·재로그인 시 같은 계정이 되는지 확인한다.
 
+## 14. 웰컴페이먼츠 1회 결제 (2026-12-11, 테스트 MID)
+
+`web_starter/payments.py`는 웰컴페이먼츠 웹 표준 결제창(PC Web 매뉴얼 v1.10.16과 Python 샘플)으로 **이용권(1회 결제)**을 처리한다. 정기결제는 빌링 전용 MID와 별도 계약이 필요해서 아직 구현하지 않았다(`mode: recurring` → 501).
+
+**흐름**
+1. `POST /api/payments/orders`
+   - 서버가 `plans/{code}.prices[cycle]`로 금액을 정한다. 브라우저가 보낸 금액은 받지 않는다(422).
+   - `paymentOrders/{oid}`(status `created`)를 만든다.
+   - 결제창 폼 값을 돌려준다. `signature`는 `sha256(mKey&oid&price&timestamp)`, `mKey`는 `sha256(signKey)`다. signKey 자체는 서버 밖으로 나가지 않는다.
+2. 프론트가 `pg.script_url`(INIStdPay.js)을 불러와 `form` 값으로 숨은 폼을 만들고 `INIStdPay.pay(formId)`를 호출한다. 카드 정보는 PG 결제창에서만 입력한다.
+3. PG가 `returnUrl`(`/api/payments/welcome/return`)로 인증 결과를 form POST한다. 서버는 다음 순서로 처리한다.
+   - `resultCode=0000`, `mid`가 일치하는지, `authUrl`·`netCancelUrl`이 `https://*.paywelcome.co.kr`인지 확인한다(SSRF 차단).
+   - 주문이 30분 이내이고 `created` 상태인지 확인한 뒤, 트랜잭션으로 1회만 선점한다(`approving`).
+   - 승인 API에 `mid, authToken, price, timestamp, signature(authToken&timestamp), charset, format=JSON`을 보낸다.
+   - 결과의 `resultCode=0000`, `MOID=oid`, `TotPrice=주문 금액`, `authSignature`(샘플의 tstamp 끝자리 규칙)를 모두 확인한다.
+   - 한 트랜잭션으로 `payments/{tid}`(status `paid`)를 만들고, `subscriptions/{uid}`(status `active`, `autoRenew:false`, `currentPeriodEnd`)를 기록하고, 주문을 `paid`로 바꾼다. 그다음 권한(entitlement)을 갱신한다.
+     - 같은 플랜의 이용 기간이 남아 있으면 그 끝에서 연장하고, 아니면 지금부터 계산한다.
+   - 승인 이후 검증·기록 중 하나라도 실패하거나 승인 결과를 알 수 없으면 `netCancelUrl`로 **망취소**한다. 그래서 돈만 빠지고 이용권이 없는 상태는 생기지 않는다.
+   - 결과에 따라 `/pages/billing/#billing?payment=<oid>&result=paid|failed`로 303 응답을 보낸다.
+4. 결과 화면은 `GET /api/payments/orders/{oid}`의 `status`(`paid`)로만 완료를 표시한다.
+
+**게이트웨이 예외:** PG가 보내는 교차 출처 form POST를 받으려고, `POST /api/payments/welcome/return` **한 경로만** 같은 출처 확인을 건너뛰고 `application/x-www-form-urlencoded`를 받는다. Host·크기·시간·요청 수 제한은 그대로이고, 다른 경로는 기존과 같다(테스트로 확인).
+
+**기록**
+- 저장하는 것: 금액, 플랜, 주기, `tid`, 결제수단 구분. 카드번호(마스킹된 값 포함), authToken, signKey는 저장하지도 로그에 남기지도 않는다.
+- 실패할 때는 stderr에 `payment_failed stage=… reason=<코드>` 한 줄만 남긴다.
+
+**설정**
+
+| 값 | 위치 |
+|---|---|
+| `HWT_PAYMENTS` | `off`(기본) · `test`(테스트 서버, 기본 테스트 MID `welcometst`) · `live`. `deploy.sh`는 운영 값을 유지한다 |
+| `WELCOME_MID` | 운영 MID(예: `wphaeda200`). `test`에서 비우면 매뉴얼의 공개 테스트 MID를 쓴다 |
+| `WELCOME_SIGN_KEY` | Secret Manager `welcome-sign-key`. `live`인데 MID나 키가 없으면 결제는 꺼진다(테스트 키로 대체하지 않음) |
+| `HWT_PUBLIC_ORIGIN` | returnUrl·closeUrl의 출처(기본 `https://factaiwrite.web.app`) |
+
+**프론트엔드(Codex)가 할 일**
+- Hosting CSP에 다음 주소를 추가한다.
+  - `script-src`, `frame-src`: `https://tstdpay.paywelcome.co.kr https://stdpay.paywelcome.co.kr`
+- `web_starter/static/payments/close.html`을 만든다. 내용은 `pg.close_script_url` 스크립트만 불러오는 페이지다(샘플 close.html과 같음). 결제창에서 취소했을 때 오버레이를 닫는다.
+- `launchPayment`
+  - `pg.script_url`을 불러온다.
+  - `form`의 모든 키를 hidden input으로 만들어 `<form id>`에 넣는다. action과 submit은 붙이지 않는다.
+  - `INIStdPay.pay(id)`를 호출한다.
+- 결과 화면은 `#billing?payment=<oid>&result=…`를 읽고 `GET /api/payments/orders/{oid}`로 최종 상태를 확인한다.
+
+**운영 전환 전 확인**
+- 테스트 결제 1건을 끝까지 진행한다(결제 → 기록 → 권한 → 망취소 경로).
+- 웰컴페이먼츠에 해외 IP 차단 여부를 확인한다.
+- 상품 구분(goodsType)을 확인한다.
+- `buyertel`은 PG 필수값이다. 지금은 회원 전화번호를 수집하지 않아서 `010-0000-0000`을 보낸다. PG가 이 값을 허용하는지 테스트에서 확인한다.
+- 환불은 아직 관리자 기능이 없다. PAYAPI의 취소·환불로 별도 구현한다.
+
