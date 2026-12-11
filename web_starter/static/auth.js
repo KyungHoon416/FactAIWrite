@@ -16,6 +16,7 @@
 
   let signingUp = false, pendingUid = null;
   let syncGeneration = 0;
+  let paymentMode = 'off';
   let socialProviders = [];
 
   const messages = {
@@ -49,7 +50,7 @@
     });
   }
 
-  async function api(path, body, method = 'POST') {
+  async function api(path, body, method = 'POST', includeHeaders = false) {
     const user = auth?.currentUser;
     if (!user) throw {detail: '로그인이 필요합니다.', status: 401};
     const token = await user.getIdToken();
@@ -59,8 +60,8 @@
     });
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
-    if (!response.ok) throw {status: response.status, detail: data?.detail || '요청을 처리하지 못했습니다.'};
-    return data;
+    if (!response.ok) throw {status: response.status, code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
+    return includeHeaders ? {data, headers:response.headers} : data;
   }
 
   async function sync() {
@@ -115,6 +116,7 @@
         : await window.HWTServiceHealth;
       localDemo = health?.accounts === 'off' && health.mode === 'local_demo' &&
         ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+      paymentMode = ['test','live'].includes(health?.payments) ? health.payments : 'off';
       betaFree = health?.beta_free === true;
       if (health?.accounts !== 'firebase') return;
       socialProviders = Array.isArray(health.social_login) ? health.social_login.filter(p=>p==='kakao' || p==='naver') : [];
@@ -153,6 +155,7 @@
 
   window.HWTAuth = Object.freeze({
     api,
+    get paymentMode() { return paymentMode; },
     retryInit: () => ready && !available && !localDemo ? init(true) : Promise.resolve(),
     get localDemo() { return localDemo; },
     get betaFree() { return betaFree; },
