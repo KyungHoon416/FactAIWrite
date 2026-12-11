@@ -43,7 +43,10 @@ MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # HTML form. Only this exact path may skip the same-origin check and send
 # form-urlencoded data; it still gets the host, size, time and rate limits, and
 # the handler trusts nothing in it without calling the PG approval API.
-PG_CALLBACK_PATHS = frozenset({"/api/payments/welcome/return"})
+PG_CALLBACK_PATHS = frozenset({"/api/payments/welcome/return", "/api/payments/welcome/mobile-return"})
+# Server-to-server JSON calls without a browser Origin (Cloud Scheduler). The
+# handler authenticates them with a Google OIDC token.
+SERVER_CALL_PATHS = frozenset({"/api/payments/jobs/renew"})
 
 # Document intake is retired: the editor corrects text in the browser only.
 # These requests are refused from method and path alone, before receive() is
@@ -150,6 +153,7 @@ class LocalGateway:
         method = scope["method"]
         if method in MUTATING_METHODS:
             pg_callback = method == "POST" and scope.get("path", "") in PG_CALLBACK_PATHS
+            server_call = method == "POST" and scope.get("path", "") in SERVER_CALL_PATHS
             origin = headers.get("origin")
             origins = [v for k, v in raw_headers if k.lower() == b"origin"]
             if self.deployment.hosted:
@@ -159,6 +163,8 @@ class LocalGateway:
             else:
                 expected_origin = scope.get("scheme", "http") + "://" + headers["host"]
                 origin_ok = origin is None or origin == expected_origin
+            if server_call and not origins:
+                origin_ok = True
             if not pg_callback and (len(origins) > 1 or not origin_ok or headers.get("sec-fetch-site") == "cross-site"):
                 return await error(403, "허용되지 않은 요청입니다.")
             lengths = [v for k, v in raw_headers if k.lower() == b"content-length"]

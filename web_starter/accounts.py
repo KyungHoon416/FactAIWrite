@@ -348,13 +348,16 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             created, data = backend().upsert_user(token["uid"], token.get("email"), name[:DISPLAY_NAME_MAX], role, req.signup_acknowledgement,
                                                   _sign_in_provider(token) in ("google.com", "apple.com", "kakao", "naver"))
             members = getattr(backend(), "members", None)
-            if members is not None:
-                members.write_entitlement(token["uid"])
+            ent = members.write_entitlement(token["uid"]) if members is not None else None
         except HTTPException:
             raise
         except Exception:
             raise HTTPException(503, "계정 서비스를 사용할 수 없습니다.") from None
-        return active(_profile(token, data, created))
+        profile = _profile(token, data, created)
+        if isinstance(ent, dict) and ent.get("plan_code"):
+            # The plan the member can use now: an unexpired purchase, else an admin grant, else free.
+            profile.update(plan_code=ent["plan_code"], plan_source=ent.get("source"))
+        return active(profile)
 
     @router.put("/api/account/marketing", summary="선택 마케팅 및 광고 수신 채널 변경")
     def marketing(req: MarketingChoices, token=Depends(claims)):
