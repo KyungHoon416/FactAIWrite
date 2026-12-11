@@ -97,6 +97,7 @@ class PaymentConfig:
     billing_sign_key: str = ""
     billkey_key: bytes = b""
     origin: str = DEFAULT_ORIGIN
+    sites: tuple = ()
     notice_version: str = DEFAULT_NOTICE_VERSION
     job_audience: str = ""
     scheduler_email: str = ""
@@ -123,9 +124,10 @@ class PaymentConfig:
             billkey_key = billkey_key or hashlib.sha256(b"factaiwrite-test-mode-billing-keys-only").digest()
         if mode == "live" and not (mid and key):
             mode = "off"               # never fall back to test credentials in live mode
-        origin = (get("HWT_PUBLIC_ORIGIN") or DEFAULT_ORIGIN).rstrip("/")
+        from web_starter.config import site_origins
+        origin, sites = site_origins(env, DEFAULT_ORIGIN)
         return cls(mode=mode, mid=mid, sign_key=key, billing_mid=bmid, billing_sign_key=bkey,
-                   billkey_key=billkey_key, origin=origin,
+                   billkey_key=billkey_key, origin=origin, sites=sites,
                    notice_version=get("PAYMENT_NOTICE_VERSION") or DEFAULT_NOTICE_VERSION,
                    job_audience=get("PAYMENTS_JOB_AUDIENCE"), scheduler_email=get("PAYMENTS_SCHEDULER_SA"))
 
@@ -599,11 +601,13 @@ def add_routes(router, ctx, config: PaymentConfig):
 
     # ---- orders -------------------------------------------------------------------------------
     @router.post("/api/payments/orders", summary="결제 주문 생성 (금액은 서버가 요금제에서 결정)")
-    async def create_order(req: OrderRequest, token=Depends(ctx.claims)):
+    async def create_order(req: OrderRequest, request: Request, token=Depends(ctx.claims)):
         enabled()
-        return await in_thread(make_order, req, token["uid"])
+        from web_starter.config import request_site
+        site = request_site(request.headers, config.origin, config.sites or (config.origin,))
+        return await in_thread(make_order, req, token["uid"], site)
 
-    def make_order(req, uid):
+    def make_order(req, uid, site=None):
         s = store()
         if req.mode == "recurring" and not config.recurring_enabled:
             raise HTTPException(501, "정기결제는 아직 사용할 수 없습니다.")
@@ -662,10 +666,11 @@ def add_routes(router, ctx, config: PaymentConfig):
                 "start": iso_day(start), "end": iso_day(last), "next": iso_day(nxt) if req.mode == "recurring" else None,
                 "notice_version": config.notice_version, "test": config.mode == "test", "pg": None}
         if order["status"] == "pending":
-            body["pg"] = pg_fields(oid, order, user.get("displayName") or "FactAi 회원")
+            body["pg"] = pg_fields(oid, order, user.get("displayName") or "FactAi 회원", site or config.origin)
         return body
 
-    def pg_fields(oid, order, buyer):
+    def pg_fields(oid, order, buyer, origin):
+        """origin: the user-site domain the member is on, so the PG returns them there (same login)."""
         buyer = buyer[:15]
         amount = str(order["amount"])
         recurring = order["mode"] == "recurring"
@@ -675,7 +680,7 @@ def add_routes(router, ctx, config: PaymentConfig):
         mobile = {
             "action": f"https://{config.host('mobile')}/smart/wcard/", "accept_charset": "EUC-KR",
             "form": {"P_MID": mid, "P_OID": oid, "P_AMT": amount, "P_UNAME": buyer, "P_GOODS": order["goodname"],
-                     "P_NEXT_URL": f"{config.origin}/api/payments/welcome/mobile-return", "P_NOTI": oid,
+                     "P_NEXT_URL": f"{origin}/api/payments/welcome/mobile-return", "P_NOTI": oid,
                      "P_TIMESTAMP": ts, "P_CHARSET": "utf8",
                      "P_SIGNATURE": ordered_signature([("mkey", mkey), ("P_AMT", amount), ("P_OID", oid), ("P_TIMESTAMP", ts)]),
                      "P_RESERVED": ("card_bill=Y&" if recurring else "") + "twotrs_isp=Y&",
@@ -688,8 +693,8 @@ def add_routes(router, ctx, config: PaymentConfig):
                 "form": {"version": "1.0", "mid": mid, "oid": oid, "goodname": order["goodname"], "price": amount,
                          "currency": "WON", "buyername": buyer, "buyertel": BUYER_TEL_PLACEHOLDER, "timestamp": ts,
                          "mKey": mkey, "signature": signature({"mKey": mkey, "oid": oid, "price": amount, "timestamp": ts}),
-                         "returnUrl": f"{config.origin}/api/payments/welcome/return",
-                         "closeUrl": f"{config.origin}/payments/close.html", "gopaymethod": "Card",
+                         "returnUrl": f"{origin}/api/payments/welcome/return",
+                         "closeUrl": f"{origin}/payments/close.html", "gopaymethod": "Card",
                          "acceptmethod": "", "payViewType": "overlay", "charset": "UTF-8"}}
         return out
 

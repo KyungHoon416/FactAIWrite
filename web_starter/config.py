@@ -58,3 +58,29 @@ def load_deployment(environ=None):
         raise ValueError("hosted origins must be https")
     return Deployment(hosted=True, allowed_hosts=hosts, allowed_origins=origins,
                       accounts=accounts == "firebase", beta_free=beta_free, traffic=traffic)
+
+
+def site_origins(environ=None, default="https://factaiwrite.web.app"):
+    """(main origin, allowed site origins) for links back to the user site.
+
+    HWT_PUBLIC_ORIGIN is the main domain; HWT_SITE_ORIGINS lists every domain the
+    user site is served on (Firebase Hosting custom domains included).
+    """
+    environ = os.environ if environ is None else environ
+    main = (environ.get("HWT_PUBLIC_ORIGIN", "").strip().rstrip("/") or default).lower()
+    sites = tuple(o.strip().rstrip("/").lower() for o in environ.get("HWT_SITE_ORIGINS", "").split(",") if o.strip())
+    return main, tuple(dict.fromkeys((main,) + sites))
+
+
+def request_site(headers, main, sites):
+    """The user-site origin this request came through, if it is one of ours; else the main one.
+
+    Firebase Hosting forwards to Cloud Run with the run.app Host and passes the
+    requested domain in X-Fh-Requested-Host / X-Forwarded-Host.
+    """
+    for name in ("x-fh-requested-host", "x-forwarded-host"):
+        host = (headers.get(name) or "").split(",")[0].strip().lower()
+        if host and "https://" + host in sites:
+            return "https://" + host
+    return main
+

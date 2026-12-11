@@ -256,6 +256,31 @@ class SocialLoginTests(unittest.TestCase):
                          "invalid_client/KOE010")
         self.assertEqual(social._provider_code({"error": "has space <script>"}), "")
 
+    def test_redirect_uri_follows_the_site_domain(self):
+        cfg = social.SocialConfig.from_env({
+            "KAKAO_CLIENT_ID": "kakao-rest-key", "KAKAO_CLIENT_SECRET": SECRET,
+            "HWT_PUBLIC_ORIGIN": "https://factai.co.kr",
+            "HWT_SITE_ORIGINS": "https://factai.co.kr,https://factaiwrite.web.app"})
+        app = self.make_app(cfg)
+        client = TestClient(app, base_url="https://" + HOST, follow_redirects=False)
+        try:
+            def uri(headers):
+                r = client.get("/api/auth/kakao/start", headers=headers)
+                return parse_qs(urlsplit(r.headers["location"]).query)["redirect_uri"][0], r
+            self.assertEqual(uri({"x-fh-requested-host": "factaiwrite.web.app"})[0],
+                             "https://factaiwrite.web.app/api/auth/kakao/callback")
+            self.assertEqual(uri({"x-forwarded-host": "factai.co.kr"})[0], "https://factai.co.kr/api/auth/kakao/callback")
+            self.assertEqual(uri({"x-fh-requested-host": "evil.example"})[0], "https://factai.co.kr/api/auth/kakao/callback")
+            self.assertEqual(uri({})[0], "https://factai.co.kr/api/auth/kakao/callback")
+            # the token request repeats the redirect URI of the domain the member came back to
+            _, r = uri({"x-fh-requested-host": "factaiwrite.web.app"})
+            state = parse_qs(urlsplit(r.headers["location"]).query)["state"][0]
+            client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}",
+                       headers={"x-fh-requested-host": "factaiwrite.web.app"})
+            self.assertEqual(self.provider.posts[-1][1]["redirect_uri"], "https://factaiwrite.web.app/api/auth/kakao/callback")
+        finally:
+            app.state.engine_runner.executor.shutdown(wait=True)
+
     def test_uid_and_config_helpers(self):
         a, b = social.social_uid("kakao", "1"), social.social_uid("naver", "1")
         self.assertNotEqual(a, b)
