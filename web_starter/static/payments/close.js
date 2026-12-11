@@ -1,8 +1,8 @@
-// The gateway returns to the same closeUrl in test and live environments.
-const closeScript = sessionStorage.getItem('welcome-close-script');
-if (['https://tstdpay.paywelcome.co.kr/stdjs/INIStdPay_close.js',
-     'https://stdpay.paywelcome.co.kr/stdjs/INIStdPay_close.js'].includes(closeScript)) {
+import {gateway} from './gateway.js';
+
+const env = sessionStorage.getItem('welcome-close-env');
+if (env === 'test' || env === 'live') {
   const script = document.createElement('script');
-  script.src = closeScript;
+  script.src = gateway(env).close;
   document.head.append(script);
 }
