@@ -864,41 +864,47 @@
         status,actions(retry,link('편집실로 돌아가기','editor','portal-button-link'),link('도움말','help'))));
   }
 
-  let paymentPreview;
-  let paymentMember;
-  function payments() {
-    const uid = realProfile()?.uid;
-    if (!uid) throw new Error('로그인이 필요합니다.');
-    if (paymentMember !== uid) {
-      paymentMember = uid;
-      paymentPreview = window.createPaymentPreview(uid, () => realProfile()?.uid);
-    }
-    return paymentPreview;
+  let paymentNoticeVersion = '2026-12-11';
+  const today = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
+  function paymentPeriod(cycle) {
+    const start = today();
+    const [year, month, day] = start.split('-').map(Number);
+    const target = month - 1 + (cycle === 'yearly' ? 12 : 1);
+    const lastDay = new Date(Date.UTC(year, target + 1, 0)).getUTCDate();
+    const next = Date.UTC(year, target, Math.min(day, lastDay));
+    const iso = ms => new Date(ms).toISOString().slice(0, 10);
+    return {start, end:iso(next - 86400000), next:iso(next)};
   }
   const paymentMoney = (amount, currency) => new Intl.NumberFormat('ko-KR', {style:'currency',currency:currency || 'KRW'}).format(amount);
   const paymentRows = entries => add(node('dl',null,'portal-summary'),entries.flatMap(([key,value])=>[node('dt',key),node('dd',value)]));
   const policyLink = (label,href) => node('a',label,'portal-link',{href,target:'_blank',rel:'noopener'});
   function paymentCheckout(plan) {
     if (!realProfile()) return navigate('login');
-    const service = payments();
-    openModal(plan.name+' 결제 확인','모의 결제입니다. 실제 청구 또는 플랜 변경은 발생하지 않습니다.',(body,dialog)=>{
+    if (auth.paymentMode === 'off') return;
+    const uid = realProfile().uid;
+    const prices = {...plan.prices};
+    openModal(plan.name+' 결제 확인',auth.paymentMode==='test'?'테스트 결제':'결제 조건을 확인한 후 웰컴페이먼츠로 이동합니다.',(body,dialog)=>{
       const mode = selectField('결제 방식','payment-mode',{one_time:'1회 결제 (이용권)',recurring:'자동 갱신 (정기결제)'},'one_time');
       const cycle = selectField('이용 기간','payment-cycle',{monthly:'1개월 (월간)',yearly:'1년 (연간)'},'monthly');
+      const feedback = node('p','','portal-form-error',{role:'alert'});
       const details = node('div',null,'portal-form');
-      add(body,mode.wrap,cycle.wrap,details);
+      add(body,mode.wrap,cycle.wrap,feedback,details);
       function draw() {
         details.replaceChildren();
         const recurring = mode.input.value === 'recurring';
         const code = cycle.input.value;
-        const amount = plan.prices?.[code];
+        const amount = prices[code];
         const priced = Number.isSafeInteger(amount) && amount > 0;
         const price = priced ? paymentMoney(amount,plan.currency) : '금액 미정';
-        const {start,end,next} = service.period(code);
-        const rows = [['플랜',plan.name],['모의 결제 금액 (부가세 포함)',price],['이용 기간',start+' ~ '+end]];
+        const {start,end,next} = paymentPeriod(code);
+        const rows = [['플랜',plan.name],['결제 금액',price],['예상 이용 기간',start+' ~ '+end]];
         if (recurring) rows.push(['첫 결제일',start],['다음 결제일',next],[code==='monthly'?'매월 결제 금액':'매년 결제 금액',price]);
-        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 내 계정 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 Free로 돌아갑니다.'),
-          node('p','모의 환불 기준 · 7일 이내 유료 기능을 이용하지 않은 경우 전액 환불 기준을 적용합니다. 자동 갱신 해지와 이미 결제한 회차의 환불은 별도입니다.'),
+        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 내 계정 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 이용권이 만료됩니다.'),
+          node('p','자동 갱신 해지는 다음 결제를 중단합니다. 이미 결제한 회차의 청약철회·환불은 별도로 신청할 수 있습니다.'),
           actions(policyLink('이용약관','/terms.html'),policyLink('환불 규정','/payment-refund.html')));
+        details.append(node('small','결제 고지 버전 '+paymentNoticeVersion));
+        const noticeVersion = paymentNoticeVersion;
+        let attemptKey;
         const checks = [];
         function consent(label) {
           const input = node('input',null,null,{type:'checkbox'});
@@ -908,16 +914,38 @@
         }
         consent('결제 조건과 환불 기준을 확인했습니다.');
         if (recurring) consent('자동 결제에 동의합니다');
-        const submit = button('모의 결제 진행',async()=>{
+        const submit = button('결제 진행',async()=>{
+          if (submit.disabled || uid !== realProfile()?.uid) return;
           submit.disabled=true; mode.input.disabled=true; cycle.input.disabled=true;
           checks.forEach(c=>c.disabled=true);
+          feedback.textContent='';
+          attemptKey ||= crypto.randomUUID();
+          const request = {plan_code:plan.code, cycle:code, mode:mode.input.value,
+            expected_amount:amount, idempotency_key:attemptKey};
+          if (recurring) request.auto_renew_consent = {agreed:true, amount, cycle:code, notice_version:noticeVersion};
           try {
-            const order = await service.request('POST','/api/payments/orders',{plan_code:plan.code,cycle:code,mode:mode.input.value});
-            if (!dialog.open) return;
-            if (amount !== order.amount) throw new Error('가격이 변경되었습니다. 요금제 화면을 다시 열어 주세요.');
-            launchPayment(order,service);
+            const order = await auth.api('/api/payments/orders',request);
+            if (!dialog.open || uid !== realProfile()?.uid) return;
+            if (order.notice_version) paymentNoticeVersion = order.notice_version;
+            if (!order.pg) {dialog.close(); navigate('billing?payment='+encodeURIComponent(order.order_id));return;}
+            if (order.amount !== amount) throw new Error('주문 금액을 확인하지 못했습니다. 요금제를 다시 확인해 주세요.');
+            await window.launchPayment(order,()=>{
+              if (!dialog.open || uid !== realProfile()?.uid) throw new Error('결제 요청이 종료되었습니다.');
+              dialog.close();
+            });
           } catch(error) {
-            notify(error.message,true); mode.input.disabled=false; cycle.input.disabled=false; draw();
+            if (uid !== realProfile()?.uid) return;
+            const message = error.detail || error.message || '결제를 진행하지 못했습니다.';
+            if (!dialog.open) { notify(message,true); return; }
+            feedback.textContent=message;
+            mode.input.disabled=false; cycle.input.disabled=false;
+            if (error.status === 409 && ['price_changed','consent_mismatch'].includes(error.code)) {
+              if (Number.isSafeInteger(error.amount)) prices[code]=error.amount;
+              if (error.notice_version) paymentNoticeVersion=error.notice_version;
+              draw();
+            } else {
+              checks.forEach(c=>c.disabled=false); submit.disabled=false;
+            }
           }
         },'primary');
         submit.disabled=true; details.append(submit);
@@ -925,57 +953,79 @@
       mode.input.addEventListener('change',draw); cycle.input.addEventListener('change',draw); draw();
     });
   }
-  function launchPayment(order,service) {
-    openModal('웰컴페이먼츠 모의 결제창','테스트할 결과를 선택하세요. 카드 정보는 입력하지 않습니다.',(body,dialog)=>{
-      async function verify() {
-        body.replaceChildren(node('p','주문 상태 확인 중…','',{role:'status'}));
-        try {
-          const result=await service.request('GET','/api/payments/orders/'+encodeURIComponent(order.order_id));
-          if (!dialog.open) return;
-          const labels={paid:'모의 결제 완료',failed:'결제 실패',cancelled:'결제 취소'};
-          const title=labels[result.status];
-          if (!title) {
-            body.replaceChildren(node('p','결제 확인 대기 중입니다.'),button('주문 상태 다시 확인',verify));
-            return;
-          }
-          openModal(title,result.status==='failed'?result.reason || '승인을 확인하지 못했습니다.':result.status==='paid'?'주문 상태가 결제 완료로 확인되었습니다.':'주문이 취소되었습니다.',(content,endDialog)=>{
-            content.append(button('내 계정 보기',()=>{endDialog.close();navigate('account');}));
-          });
-        } catch(error) {
-          body.replaceChildren(node('p',error.message),button('주문 상태 다시 확인',verify));
-        }
-      }
-      for (const [outcome,label] of [['paid','성공'],['failed','실패'],['cancelled','취소']])
-        body.append(button(label,()=>{service.simulateGateway(order.order_id,outcome);verify();}));
-    });
+  const orderLabels = {paid:'결제 완료', failed:'결제 실패', cancelled:'결제 취소', refunded:'환불', pending:'결제 확인 중', confirming:'결제 확인 중'};
+  async function showOrderResult(box,oid) {
+    box.replaceChildren(node('p','주문 상태를 조회하고 있습니다.','',{role:'status'}));
+    const retry = button('주문 상태 다시 확인',()=>showOrderResult(box,oid));
+    try {
+      const order = await auth.api('/api/payments/orders/'+encodeURIComponent(oid),null,'GET');
+      box.replaceChildren(node('h2',orderLabels[order.status] || '주문 상태 미확인'));
+      if (order.reason) box.append(node('p',order.reason));
+      if (!['paid','failed','cancelled','refunded'].includes(order.status)) box.append(retry);
+      else box.append(link('내 계정 보기','account'));
+    } catch(error) {
+      box.replaceChildren(node('p',error.detail || '주문 상태를 조회하지 못했습니다.'),retry);
+    }
+  }
+  async function paymentHistory(box) {
+    let cursor = '';
+    const more = button('결제 내역 더 보기',load);
+    const error = node('p','','portal-form-error',{role:'alert'});
+    box.append(node('h3','결제 내역'),error,more);
+    async function load() {
+      more.disabled = true;
+      error.textContent = '';
+      try {
+        const path = '/api/payments/history?limit=20'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
+        const {data,headers} = await auth.api(path,null,'GET',true);
+        if (!cursor && !data.length) more.before(node('p','결제 내역이 없습니다.'));
+        for (const row of data) more.before(paymentRows([['날짜',row.date],['플랜',row.name],
+          ['금액',paymentMoney(row.amount,row.currency)],['상태',orderLabels[row.status] || '확인 중']]));
+        cursor = headers.get('X-Next-Cursor');
+        if (!cursor) more.remove();
+      } catch(failure) {
+        error.textContent=failure.detail || '결제 내역을 조회하지 못했습니다.';
+      } finally { more.disabled=false; }
+    }
+    await load();
   }
   async function paymentAccount(root) {
-    const box=card('결제·구독','모의 주문과 구독 내역은 현재 페이지에서만 유지됩니다. 실제 계정 이용 권한은 변경되지 않습니다.');
+    const box=card('결제·구독');
     root.append(box);
+    if (auth.paymentMode==='off') {box.append(node('p','결제 준비 중'));return;}
+    if (auth.paymentMode==='test') box.append(node('span','테스트 결제','portal-pill'));
+    box.append(paymentRows([['현재 계정 플랜',plans[realProfile()?.plan_code]?.name || realProfile()?.plan_code || '확인 중']]));
     try {
-      const service=payments();
-      const [sub,history]=await Promise.all([service.request('GET','/api/payments/subscription'),service.request('GET','/api/payments/history')]);
-      box.append(paymentRows([['현재 계정 플랜',plans[realProfile()?.plan_code]?.name || realProfile()?.plan_code || '확인 중']]));
+      const sub=await auth.api('/api/payments/subscription',null,'GET');
+      if (!box.isConnected) return;
       if (sub) {
-        const rows=[['모의 이용 플랜',sub.name],['이용 기간',sub.start+' ~ '+sub.end],['결제 방식',sub.mode==='recurring'?'자동 갱신':'이용권']];
-        if (sub.mode==='recurring' && !sub.cancelled) rows.push(['다음 결제일',sub.next],['다음 결제 금액',paymentMoney(sub.amount,sub.currency)]);
+        const rows=[['이용 플랜',sub.name],['이용 기간',sub.start+' ~ '+sub.end],['결제 방식',sub.mode==='recurring'?'자동 갱신':'이용권']];
+        if (sub.next) rows.push(['다음 결제일',sub.next],['다음 결제 금액',paymentMoney(sub.amount,sub.currency)]);
         box.append(paymentRows(rows));
-        if (sub.cancelled) box.append(node('p',sub.end+'까지 이용, 이후 자동 결제 없음'));
+        if (sub.renewal_failed) box.append(node('p','갱신 결제가 실패했습니다. '+sub.end+'까지 이용할 수 있습니다.'));
+        else if (sub.cancelled) box.append(node('p',sub.end+'까지 이용, 이후 자동 결제 없음'));
         else if (sub.mode==='recurring') box.append(button('구독 해지',()=>confirmAction('자동 갱신을 해지할까요?',sub.end+'까지 이용할 수 있습니다.','해지 확인','confirm-payment-cancel',async()=>{
-          try {await service.request('POST','/api/payments/subscription/cancel',{}); renderRoute(false);} catch(error){notify(error.message,true);}
+          try {
+            const result=await auth.api('/api/payments/subscription/cancel',{});
+            renderRoute(false);
+            if (result.renewal_in_progress) notify('진행 중인 회차 이후 자동 결제가 중단됩니다.');
+          } catch(error){notify(error.detail || '구독 해지에 실패했습니다.',true);}
         })));
-      } else box.append(node('p','모의 이용권이나 자동 갱신 구독이 없습니다.'));
-      box.append(node('h3','결제 내역'));
-      const statuses={paid:'결제 완료',refunded:'환불',failed:'실패'};
-      if (!history.length) box.append(node('p','결제 내역이 없습니다.'));
-      for (const entry of history) box.append(paymentRows([['날짜',entry.start],['플랜',entry.name],['금액',paymentMoney(entry.amount,entry.currency)],['상태',statuses[entry.status]]]));
-      box.append(link('요금제 보기','pricing'));
-    } catch(error){box.append(node('p',error.message,'portal-form-error'));}
+      } else box.append(node('p','이용권이나 자동 갱신 구독이 없습니다.'));
+    } catch(error){box.append(node('p',error.detail || '구독을 조회하지 못했습니다.','portal-form-error'));}
+    await paymentHistory(box);
+    box.append(link('요금제 보기','pricing'));
   }
 
   function billingPage(root) {
     if (!realProfile()) return navigate('login');
     root.append(heading('YOUR PLAN','결제·구독','이용 기간과 결제 내역을 확인하세요.'));
+    const oid = new URLSearchParams(location.hash.split('?')[1]).get('payment');
+    if (oid) {
+      const result = card();
+      root.append(result);
+      return showOrderResult(result,oid);
+    }
     return paymentAccount(root);
   }
 
@@ -1103,7 +1153,13 @@
         node('p','문서 보관 '+number(l.maxDocuments)+'개'),
         node('p',(beta?'베타 중 미적용 · ':'')+'월 '+number(l.monthlyReviews)+'회 / '+number(l.monthlyChars)+'자'),
         node('p',beta||l.generation?'서버 플랜에 포함 · 현재 편집기 미사용':'규칙 제안만 가능'));
-      if (['plus','team'].includes(p.code)) box.append(button(realProfile()?'결제하기':'로그인 후 결제하기',()=>paymentCheckout(p),'primary'));
+      if (['plus','team'].includes(p.code)) {
+        const enabled = ['test','live'].includes(auth.paymentMode);
+        const buy = button(enabled ? (realProfile()?'결제하기':'로그인 후 결제하기') : '결제 준비 중',()=>paymentCheckout(p),'primary');
+        buy.disabled = !enabled;
+        if (auth.paymentMode === 'test') box.append(node('span','테스트 결제','portal-pill'));
+        box.append(buy);
+      }
       grid.append(box);
     }
     root.append(grid);
@@ -1514,11 +1570,6 @@
     const profile=realProfile();
     const key=profile?.uid || (realAuth()?'guest':'local');
     const switched=key!==accountKey;
-    if (switched && paymentMember && paymentMember !== profile?.uid) {
-      paymentMember = null;
-      paymentPreview = null;
-      activeDialog?.close();
-    }
     accountKey=key;
     if(profile?.must_change_password&&['login','signup'].includes(routeName)){navigate('account');return;}
     if(switched || ['login','signup','account'].includes(routeName))renderRoute(false);
