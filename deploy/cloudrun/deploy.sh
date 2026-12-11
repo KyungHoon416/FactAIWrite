@@ -82,6 +82,11 @@ LEGACY_HOST="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --re
 HOSTS="$SERVICE-$NUMBER.$REGION.run.app,${LEGACY_HOST:+$LEGACY_HOST,}factaiwrite.web.app,factaiwrite.firebaseapp.com,factaiwrite-admin.web.app,factaiwrite-admin.firebaseapp.com,factai.co.kr,www.factai.co.kr${EXTRA_HOSTS:+,$EXTRA_HOSTS}"
 # The user site is also served on its own domain (Firebase Hosting custom domain).
 ORIGINS="https://factaiwrite.web.app,https://factaiwrite.firebaseapp.com,https://factaiwrite-admin.web.app,https://factaiwrite-admin.firebaseapp.com,https://factai.co.kr,https://www.factai.co.kr"
+# Main user-site domain and every domain the user site is served on. Sign-in and
+# payment return URLs follow the domain the member is using (all must be
+# registered at Kakao, Naver and the PG); the main one is the fallback.
+PUBLIC_ORIGIN="${HWT_PUBLIC_ORIGIN:-https://factai.co.kr}"
+SITE_ORIGINS="https://factai.co.kr,https://www.factai.co.kr,https://factaiwrite.web.app,https://factaiwrite.firebaseapp.com"
 
 # --set-env-vars replaces every variable, so the neural stage setting lives here.
 # Production turned it on 2026-12-08 (active gap_editor version: Firestore
@@ -92,6 +97,6 @@ gcloud run deploy "$SERVICE" \
   --memory 2Gi --cpu 1 --concurrency 8 --timeout 60 \
   --min-instances 0 --max-instances 2 \
   ${SECRETS:+--set-secrets "$SECRETS"} \
-  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_PAYMENTS=$PAYMENTS@WELCOME_MID=$WELCOME_ID@WELCOME_BILLING_MID=$WELCOME_BILLING_ID@PAYMENTS_JOB_AUDIENCE=$JOB_AUDIENCE@PAYMENTS_SCHEDULER_SA=$SCHEDULER_SA@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
+  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_PAYMENTS=$PAYMENTS@WELCOME_MID=$WELCOME_ID@WELCOME_BILLING_MID=$WELCOME_BILLING_ID@PAYMENTS_JOB_AUDIENCE=$JOB_AUDIENCE@PAYMENTS_SCHEDULER_SA=$SCHEDULER_SA@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS@HWT_PUBLIC_ORIGIN=$PUBLIC_ORIGIN@HWT_SITE_ORIGINS=$SITE_ORIGINS"
 
 echo "Bundle: $BUILD_DIR"

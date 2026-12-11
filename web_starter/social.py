@@ -82,6 +82,7 @@ PROVIDERS = {
 class SocialConfig:
     origin: str
     clients: tuple  # ((provider, client_id, client_secret), ...)
+    sites: tuple = ()   # every user-site origin; the redirect URI follows the one in use
 
     @classmethod
     def from_env(cls, environ=None):
@@ -92,8 +93,9 @@ class SocialConfig:
             secret = environ.get(f"{name.upper()}_CLIENT_SECRET", "").strip()
             if client_id and secret:
                 clients.append((name, client_id, secret))
-        origin = environ.get("HWT_PUBLIC_ORIGIN", DEFAULT_ORIGIN).strip().rstrip("/") or DEFAULT_ORIGIN
-        return cls(origin=origin, clients=tuple(clients))
+        from web_starter.config import site_origins
+        origin, sites = site_origins(environ, DEFAULT_ORIGIN)
+        return cls(origin=origin, clients=tuple(clients), sites=sites)
 
     def __repr__(self):  # never print secrets
         return f"SocialConfig(origin={self.origin!r}, providers={self.providers})"
@@ -108,8 +110,12 @@ class SocialConfig:
                 return client_id, secret
         return None
 
-    def redirect_uri(self, name):
-        return f"{self.origin}/api/auth/{name}/callback"
+    def redirect_uri(self, name, origin=None):
+        return f"{origin or self.origin}/api/auth/{name}/callback"
+
+    def site(self, request):
+        from web_starter.config import request_site
+        return request_site(request.headers, self.origin, self.sites or (self.origin,))
 
 
 class SocialError(Exception):
@@ -176,12 +182,12 @@ def get_json(url, access_token):
         "Authorization": "Bearer " + access_token, "Accept": "application/json"}))
 
 
-def exchange_code(provider, config, code, state):
+def exchange_code(provider, config, code, state, origin=None):
     """Authorization code -> provider member number (string). Raises SocialError."""
     client_id, secret = config.client(provider.name)
     data = {"grant_type": "authorization_code", "client_id": client_id, "client_secret": secret, "code": code}
     if provider.name == "kakao":
-        data["redirect_uri"] = config.redirect_uri(provider.name)
+        data["redirect_uri"] = config.redirect_uri(provider.name, origin)
     else:
         data["state"] = state
     try:
@@ -227,7 +233,7 @@ def add_routes(router, ctx, config: SocialConfig):
         return RedirectResponse(f"{LOGIN_PAGE}?{result}", status_code=302)
 
     def secure(request):
-        return config.origin.startswith("https://")
+        return config.site(request).startswith("https://")
 
     @router.get("/api/auth/{provider}/start", summary="카카오·네이버 로그인 시작 (공급자 화면으로 이동)",
                 status_code=302, response_class=RedirectResponse)
@@ -236,7 +242,7 @@ def add_routes(router, ctx, config: SocialConfig):
         client_id, _ = config.client(provider)
         state = secrets.token_urlsafe(32)
         query = {"response_type": "code", "client_id": client_id,
-                 "redirect_uri": config.redirect_uri(provider), "state": state}
+                 "redirect_uri": config.redirect_uri(provider, config.site(request)), "state": state}
         response = RedirectResponse(spec.authorize_url + "?" + urlencode(query), status_code=302)
         cookie(response, f"st.{provider}.{state}", STATE_SECONDS, secure(request))
         return response
@@ -278,7 +284,7 @@ def add_routes(router, ctx, config: SocialConfig):
             clear(response, secure(request))
             return response
         try:
-            member_id = exchange_code(spec, config, code, state)
+            member_id = exchange_code(spec, config, code, state, config.site(request))
         except Exception as error:  # provider failure; only the reason code is logged
             log_failure(provider, _reason(error, "") if isinstance(error, SocialError)
                         else "exchange:" + type(error).__name__)

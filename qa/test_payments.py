@@ -54,6 +54,16 @@ class Helpers(unittest.TestCase):
         self.assertEqual(payments.kst_midnight(date(2026, 2, 1)).astimezone(timezone.utc),
                          datetime(2026, 1, 31, 15, 0, tzinfo=timezone.utc))
 
+    def test_site_origin_selection(self):
+        from web_starter.config import request_site, site_origins
+        main, sites = site_origins({"HWT_PUBLIC_ORIGIN": "https://factai.co.kr/",
+                                    "HWT_SITE_ORIGINS": "https://factaiwrite.web.app, https://factai.co.kr"})
+        self.assertEqual((main, sites), ("https://factai.co.kr", ("https://factai.co.kr", "https://factaiwrite.web.app")))
+        self.assertEqual(request_site({"x-fh-requested-host": "factaiwrite.web.app"}, main, sites), "https://factaiwrite.web.app")
+        self.assertEqual(request_site({"x-forwarded-host": "evil.example"}, main, sites), main)
+        self.assertEqual(request_site({}, main, sites), main)
+        self.assertEqual(site_origins({})[0], "https://factaiwrite.web.app")
+
     def test_pg_urls_and_billkey_sealing(self):
         ok = ["https://tstdpay.paywelcome.co.kr/api/payAuth", "https://tmobile.paywelcome.co.kr/smart/approve"]
         bad = ["http://tstdpay.paywelcome.co.kr/x", "https://paywelcome.co.kr.evil.example/x",
