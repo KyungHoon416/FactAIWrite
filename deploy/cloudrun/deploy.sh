@@ -79,8 +79,9 @@ NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 # keep the deterministic host too. Empty on the very first deploy: redeploy once.
 LEGACY_HOST="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" \
   --format='value(status.url)' 2>/dev/null | sed 's#^https://##' || true)"
-HOSTS="$SERVICE-$NUMBER.$REGION.run.app,${LEGACY_HOST:+$LEGACY_HOST,}factaiwrite.web.app,factaiwrite.firebaseapp.com,factaiwrite-admin.web.app,factaiwrite-admin.firebaseapp.com${EXTRA_HOSTS:+,$EXTRA_HOSTS}"
-ORIGINS="https://factaiwrite.web.app,https://factaiwrite.firebaseapp.com,https://factaiwrite-admin.web.app,https://factaiwrite-admin.firebaseapp.com"
+HOSTS="$SERVICE-$NUMBER.$REGION.run.app,${LEGACY_HOST:+$LEGACY_HOST,}factaiwrite.web.app,factaiwrite.firebaseapp.com,factaiwrite-admin.web.app,factaiwrite-admin.firebaseapp.com,factai.co.kr,www.factai.co.kr${EXTRA_HOSTS:+,$EXTRA_HOSTS}"
+# The user site is also served on its own domain (Firebase Hosting custom domain).
+ORIGINS="https://factaiwrite.web.app,https://factaiwrite.firebaseapp.com,https://factaiwrite-admin.web.app,https://factaiwrite-admin.firebaseapp.com,https://factai.co.kr,https://www.factai.co.kr"
 
 # --set-env-vars replaces every variable, so the neural stage setting lives here.
 # Production turned it on 2026-12-08 (active gap_editor version: Firestore
