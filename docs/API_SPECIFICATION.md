@@ -99,10 +99,13 @@
 | `GET /api/auth/{kakao\|naver}/start` | 공개 | 구현, 키 설정 시 사용 | 공급자 로그인 화면으로 302. state를 `__session` 쿠키(HttpOnly, `/api/auth`, 10분)에 둠 (`docs/BACKEND_HANDOFF.md` 13절) |
 | `GET /api/auth/{kakao\|naver}/callback` | 공개 | 구현, 키 설정 시 사용 | state 확인 → 서버에서 코드 교환 → Firebase 커스텀 토큰을 쿠키(2분)에 두고 `/pages/login/#login?social=<공급자>` 또는 `?social_error=cancelled\|failed`로 302 |
 | `POST /api/auth/social/exchange` | 같은 출처 JSON | 구현, 키 설정 시 사용 | 본문 `{}`. 커스텀 토큰을 1회만 반환 `{provider, custom_token}`하고 쿠키 삭제. 없으면 401 |
-| `POST /api/payments/orders` | 회원, 같은 출처 JSON | 구현, `HWT_PAYMENTS` 기본 off | `{plan_code: plus\|team, cycle: monthly\|yearly, mode: one_time\|recurring}`. 금액은 서버가 `plans`에서 결정. 응답 `{order_id, amount, currency, mode, pg: {provider, env, script_url, close_script_url, form}}`. `recurring`은 501 (`docs/BACKEND_HANDOFF.md` 14절) |
-| `POST /api/payments/welcome/return` | PG 전용 (form-urlencoded, 교차 출처 허용) | 구현 | 웰컴페이먼츠 인증 결과 수신 → 승인 API → 검증 → 기록 → `/pages/billing/#billing?payment=<oid>&result=paid\|failed`로 303 |
-| `GET /api/payments/orders/{order_id}` | 회원 (본인 주문만) | 구현 | `{order_id, status: created\|approving\|paid\|failed\|cancelled\|expired\|error, amount, plan_code, cycle, mode, paid_at, period_end}` |
-| `GET /api/payments/history` | 회원 | 구현 | `{payments: [{payment_id, amount, status, plan_code, cycle, mode, paid_at, refunded_amount}]}` |
+| `POST /api/payments/orders` | 회원 | 구현, `HWT_PAYMENTS` 기본 off | 1회·정기 주문. 금액·가격 재확인·멱등 키·자동 갱신 동의 (`docs/BACKEND_HANDOFF.md` 14.2) |
+| `GET /api/payments/orders/{order_id}` | 회원 (본인) | 구현 | `pending/confirming/paid/failed/cancelled/refunded` |
+| `GET /api/payments/subscription` | 회원 | 구현 | 현재 구매 플랜 또는 `null` |
+| `POST /api/payments/subscription/cancel` | 회원 | 구현 | 자동 갱신 해지(남은 기간 이용) |
+| `GET /api/payments/history` | 회원 | 구현 | 배열, `limit`/`cursor`, `X-Next-Cursor` |
+| `POST /api/payments/welcome/return`, `GET·POST /api/payments/welcome/mobile-return` | PG 전용 | 구현 | 인증 결과 → 승인 → 검증 → 기록 → `/pages/billing/#billing?payment=…&result=…` |
+| `POST /api/payments/jobs/renew` | Cloud Scheduler (Google OIDC) | 구현, 설정 시 사용 | 만기 도래 자동 갱신 청구 |
 | `GET /api/admin/traffic?days=` | 관리자 | 구현 | 회원·비회원별 유입, 조회, 클릭 기간 합계 |
 
 배포 상태 저장소:

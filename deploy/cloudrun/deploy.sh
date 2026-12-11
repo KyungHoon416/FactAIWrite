@@ -46,6 +46,9 @@ case "$PAYMENTS" in
   *) echo "HWT_PAYMENTS must be off, test or live (got '$PAYMENTS')." >&2; exit 1 ;;
 esac
 WELCOME_ID="${WELCOME_MID:-$(live WELCOME_MID '' || true)}"
+WELCOME_BILLING_ID="${WELCOME_BILLING_MID:-$(live WELCOME_BILLING_MID '' || true)}"
+JOB_AUDIENCE="${PAYMENTS_JOB_AUDIENCE:-$(live PAYMENTS_JOB_AUDIENCE '' || true)}"
+SCHEDULER_SA="${PAYMENTS_SCHEDULER_SA:-$(live PAYMENTS_SCHEDULER_SA '' || true)}"
 
 # Kakao/Naver sign-in (web_starter/social.py). Client IDs are public and kept
 # like the setting above (or given as KAKAO_CLIENT_ID=... ./deploy.sh). Client
@@ -54,7 +57,13 @@ WELCOME_ID="${WELCOME_MID:-$(live WELCOME_MID '' || true)}"
 KAKAO_ID="${KAKAO_CLIENT_ID:-$(live KAKAO_CLIENT_ID '' || true)}"
 NAVER_ID="${NAVER_CLIENT_ID:-$(live NAVER_CLIENT_ID '' || true)}"
 SECRETS=""
-for pair in "KAKAO_CLIENT_SECRET=kakao-client-secret" "NAVER_CLIENT_SECRET=naver-client-secret" "WELCOME_SIGN_KEY=welcome-sign-key"; do
+PAIRS="KAKAO_CLIENT_SECRET=kakao-client-secret NAVER_CLIENT_SECRET=naver-client-secret"
+# Payment secrets are attached only while payments are on (the service account
+# needs secretAccessor on each one first, or the new revision cannot start).
+if [ "$PAYMENTS" != off ]; then
+  PAIRS="$PAIRS WELCOME_SIGN_KEY=welcome-sign-key WELCOME_BILLING_SIGN_KEY=welcome-billing-sign-key BILLKEY_ENCRYPTION_KEY=billkey-encryption-key"
+fi
+for pair in $PAIRS; do
   if gcloud secrets describe "${pair#*=}" --project "$PROJECT" >/dev/null 2>&1; then
     SECRETS="${SECRETS:+$SECRETS,}$pair:latest"
   fi
@@ -82,6 +91,6 @@ gcloud run deploy "$SERVICE" \
   --memory 2Gi --cpu 1 --concurrency 8 --timeout 60 \
   --min-instances 0 --max-instances 2 \
   ${SECRETS:+--set-secrets "$SECRETS"} \
-  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_PAYMENTS=$PAYMENTS@WELCOME_MID=$WELCOME_ID@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
+  --set-env-vars "^@^HWT_DEPLOYMENT=hosted@HWT_ACCOUNTS=firebase@HWT_BETA_FREE=${HWT_BETA_FREE:-1}@HWT_NEURAL_MODE=${HWT_NEURAL_MODE:-standard}@HWT_TRAFFIC=$TRAFFIC@KAKAO_CLIENT_ID=$KAKAO_ID@NAVER_CLIENT_ID=$NAVER_ID@HWT_PAYMENTS=$PAYMENTS@WELCOME_MID=$WELCOME_ID@WELCOME_BILLING_MID=$WELCOME_BILLING_ID@PAYMENTS_JOB_AUDIENCE=$JOB_AUDIENCE@PAYMENTS_SCHEDULER_SA=$SCHEDULER_SA@HWT_ALLOWED_HOSTS=$HOSTS@HWT_ALLOWED_ORIGINS=$ORIGINS"
 
 echo "Bundle: $BUILD_DIR"

@@ -438,10 +438,13 @@ class MemberData(unittest.TestCase):
     def test_deletion_blocked_by_active_subscription(self):
         from datetime import datetime, timedelta, timezone
         self.db.collection("subscriptions").document("alice1").set({
-            "status": "active", "planCode": "plus",
+            "status": "active", "planCode": "plus", "mode": "recurring", "autoRenew": True,
             "currentPeriodEnd": datetime.now(timezone.utc) + timedelta(days=10)})
         self.assertEqual(self.call("GET", "/api/usage", "alice").json()["plan_source"], "subscription")
+        # Auto-renew must be cancelled first; a pass or a cancelled subscription ends with the account.
         self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"}).status_code, 409)
+        self.db.collection("subscriptions").document("alice1").update({"autoRenew": False})
+        self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"}).status_code, 200)
 
 
 

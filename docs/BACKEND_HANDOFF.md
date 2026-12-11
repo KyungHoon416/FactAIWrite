@@ -271,56 +271,181 @@ ID와 Secret이 둘 다 있어야 그 공급자가 켜진다. 하나라도 없�
 4. 키를 넣고 배포한 뒤 `/api/health`의 `social_login`을 확인한다.
 5. 실제 카카오·네이버 테스트 계정으로 로그인해서, 내 계정에 로그인 방식이 표시되는지와 로그아웃·재로그인 시 같은 계정이 되는지 확인한다.
 
-## 14. 웰컴페이먼츠 1회 결제 (2026-12-11, 테스트 MID)
+## 14. 웰컴페이먼츠 결제 (1회 이용권·정기결제) — 2026-12-11
 
-`web_starter/payments.py`는 웰컴페이먼츠 웹 표준 결제창(PC Web 매뉴얼 v1.10.16과 Python 샘플)으로 **이용권(1회 결제)**을 처리한다. 정기결제는 빌링 전용 MID와 별도 계약이 필요해서 아직 구현하지 않았다(`mode: recurring` → 501).
+`web_starter/payments.py`는 웰컴페이먼츠와 직접 연동한다. 중계 서비스(포트원 등)는 쓰지 않는다. 근거 문서는 PC Web 매뉴얼 v1.10.16, Mobile Web 매뉴얼 v1.10.8, PAYAPI 매뉴얼 v5.1.8, Python 샘플이다. 기본값은 `HWT_PAYMENTS=off`다.
 
-**흐름**
-1. `POST /api/payments/orders`
-   - 서버가 `plans/{code}.prices[cycle]`로 금액을 정한다. 브라우저가 보낸 금액은 받지 않는다(422).
-   - `paymentOrders/{oid}`(status `created`)를 만든다.
-   - 결제창 폼 값을 돌려준다. `signature`는 `sha256(mKey&oid&price&timestamp)`, `mKey`는 `sha256(signKey)`다. signKey 자체는 서버 밖으로 나가지 않는다.
-2. 프론트가 `pg.script_url`(INIStdPay.js)을 불러와 `form` 값으로 숨은 폼을 만들고 `INIStdPay.pay(formId)`를 호출한다. 카드 정보는 PG 결제창에서만 입력한다.
-3. PG가 `returnUrl`(`/api/payments/welcome/return`)로 인증 결과를 form POST한다. 서버는 다음 순서로 처리한다.
-   - `resultCode=0000`, `mid`가 일치하는지, `authUrl`·`netCancelUrl`이 `https://*.paywelcome.co.kr`인지 확인한다(SSRF 차단).
-   - 주문이 30분 이내이고 `created` 상태인지 확인한 뒤, 트랜잭션으로 1회만 선점한다(`approving`).
-   - 승인 API에 `mid, authToken, price, timestamp, signature(authToken&timestamp), charset, format=JSON`을 보낸다.
-   - 결과의 `resultCode=0000`, `MOID=oid`, `TotPrice=주문 금액`, `authSignature`(샘플의 tstamp 끝자리 규칙)를 모두 확인한다.
-   - 한 트랜잭션으로 `payments/{tid}`(status `paid`)를 만들고, `subscriptions/{uid}`(status `active`, `autoRenew:false`, `currentPeriodEnd`)를 기록하고, 주문을 `paid`로 바꾼다. 그다음 권한(entitlement)을 갱신한다.
-     - 같은 플랜의 이용 기간이 남아 있으면 그 끝에서 연장하고, 아니면 지금부터 계산한다.
-   - 승인 이후 검증·기록 중 하나라도 실패하거나 승인 결과를 알 수 없으면 `netCancelUrl`로 **망취소**한다. 그래서 돈만 빠지고 이용권이 없는 상태는 생기지 않는다.
-   - 결과에 따라 `/pages/billing/#billing?payment=<oid>&result=paid|failed`로 303 응답을 보낸다.
-4. 결과 화면은 `GET /api/payments/orders/{oid}`의 `status`(`paid`)로만 완료를 표시한다.
+### 14.1 기능과 PG 근거
 
-**게이트웨이 예외:** PG가 보내는 교차 출처 form POST를 받으려고, `POST /api/payments/welcome/return` **한 경로만** 같은 출처 확인을 건너뛰고 `application/x-www-form-urlencoded`를 받는다. Host·크기·시간·요청 수 제한은 그대로이고, 다른 경로는 기존과 같다(테스트로 확인).
+| 기능 | 경로 | PG 규격 |
+|---|---|---|
+| 1회 이용권 (PC) | `INIStdPay` 결제창 → `POST /api/payments/welcome/return` → 승인 API(`authUrl`) | PC 3.1~3.3. 서명은 `mKey·oid·price·timestamp`를 정렬해 만든다. 결과는 `authSignature`로 검증한다 |
+| 1회 이용권 (모바일) | `/smart/wcard/` → `GET·POST /api/payments/welcome/mobile-return` → 승인(`P_REQ_URL`) | Mobile 1.x. 서명은 `mkey, P_AMT, P_OID, P_TIMESTAMP` 순서. 주문번호는 `P_NOTI`로 돌려받는다 |
+| 빌키 발급 | 빌링 MID, 모바일 창 `P_RESERVED=card_bill=Y` → mobile-return → `P_TYPE=BILL`, `P_CARD_BILLKEY` | Mobile 1.3·1.8. **PC 매뉴얼에는 카드 빌키 발급 옵션이 없다** |
+| 첫 청구·갱신 청구 | `POST {payapi}/billing/billpay` | PAYAPI 3.3.3. 서명은 `mid, mkey, oid, price, timestamp(14자리)` 순서 |
+| 빌키 삭제 | `POST {payapi}/billing/billkey/delete` | PAYAPI 3.3.4 |
+| 취소 | PC는 `netCancelUrl`(망취소), 모바일·빌링은 `POST {payapi}/cancel/cancel`(모바일 인증 단계 취소는 `cancelType=C`) | PC 3.3.1, PAYAPI 3.2.1 |
+| 승인 조회 | **PAYAPI에 없음** | 결과를 모르면 문서의 취소를 시도한다. 취소도 확인되지 않으면 `confirming`(수동 대사 필요)으로 두고 자동으로 다시 청구하지 않는다 |
 
-**기록**
-- 저장하는 것: 금액, 플랜, 주기, `tid`, 결제수단 구분. 카드번호(마스킹된 값 포함), authToken, signKey는 저장하지도 로그에 남기지도 않는다.
-- 실패할 때는 stderr에 `payment_failed stage=… reason=<코드>` 한 줄만 남긴다.
+갱신은 PG가 아니라 **우리 서버**가 일정을 정해 청구한다(Cloud Scheduler → `POST /api/payments/jobs/renew`). PG에는 청구만 요청한다.
 
-**설정**
+### 14.2 회원 API (Firebase ID 토큰, 본인 것만)
 
-| 값 | 위치 |
+**`POST /api/payments/orders`**
+
+```json
+{"plan_code": "plus", "cycle": "monthly", "mode": "one_time",
+ "expected_amount": 9900, "idempotency_key": "b6c0d3a1-attempt-1",
+ "auto_renew_consent": {"agreed": true, "amount": 9900, "cycle": "monthly", "notice_version": "2026-12-11"}}
+```
+
+- 필드
+  - `auto_renew_consent`: `mode: "recurring"`일 때만 필수
+  - `expected_amount`: 사용자가 마지막으로 확인한 금액
+  - `idempotency_key`: 결제 시도마다 새 값으로 만든다. 더블클릭이나 재시도에는 같은 값을 보낸다
+- 응답 200
+  - 공통: `{order_id, status:"pending", amount, currency:"KRW", mode, plan_code, name, cycle, start, end, next, notice_version, test, pg}`
+  - `pg`
+    - `{provider, env, pc:{script_url, close_script_url, form}|null, mobile:{action, accept_charset:"EUC-KR", form}}`
+    - 정기결제는 `pc: null`이다(빌키는 모바일 창에서만 발급).
+- 같은 키로 다시 요청하면 같은 `order_id`가 온다. 이미 진행된 주문이면 `pg: null`이다.
+- 오류
+
+| 상태 | 응답 | 경우 |
+|---|---|---|
+| 401 | — | 로그인하지 않음 |
+| 422 | — | 허용되지 않은 값, 금액 필드를 직접 보냄, 정기결제 동의 누락 |
+| 409 | `{code, detail, ...}` | 아래 code 표 참고 |
+| 501 | — | 정기결제 설정 없음 |
+| 404 | — | 결제 꺼짐 |
+
+| 409 `code` | 뜻 |
 |---|---|
-| `HWT_PAYMENTS` | `off`(기본) · `test`(테스트 서버, 기본 테스트 MID `welcometst`) · `live`. `deploy.sh`는 운영 값을 유지한다 |
-| `WELCOME_MID` | 운영 MID(예: `wphaeda200`). `test`에서 비우면 매뉴얼의 공개 테스트 MID를 쓴다 |
-| `WELCOME_SIGN_KEY` | Secret Manager `welcome-sign-key`. `live`인데 MID나 키가 없으면 결제는 꺼진다(테스트 키로 대체하지 않음) |
-| `HWT_PUBLIC_ORIGIN` | returnUrl·closeUrl의 출처(기본 `https://factaiwrite.web.app`) |
+| `price_changed` | 가격이 바뀜. 응답에 새 `amount` 포함 |
+| `price_not_final` | 운영 모드에서 `example:true`이거나 `taxType`이 없는 요금제 |
+| `consent_mismatch` | 동의한 금액·주기·고지 버전이 현재와 다름 |
+| `already_subscribed` | 이미 자동 갱신 구독 중 |
+| `plan_active` | 이용 중인 다른 플랜이 있음. 응답에 `end` 포함 |
+| `idempotency_conflict` | 같은 키로 다른 조건의 주문이 이미 있음 |
 
-**프론트엔드(Codex)가 할 일**
-- Hosting CSP에 다음 주소를 추가한다.
-  - `script-src`, `frame-src`: `https://tstdpay.paywelcome.co.kr https://stdpay.paywelcome.co.kr`
-- `web_starter/static/payments/close.html`을 만든다. 내용은 `pg.close_script_url` 스크립트만 불러오는 페이지다(샘플 close.html과 같음). 결제창에서 취소했을 때 오버레이를 닫는다.
-- `launchPayment`
-  - `pg.script_url`을 불러온다.
-  - `form`의 모든 키를 hidden input으로 만들어 `<form id>`에 넣는다. action과 submit은 붙이지 않는다.
-  - `INIStdPay.pay(id)`를 호출한다.
-- 결과 화면은 `#billing?payment=<oid>&result=…`를 읽고 `GET /api/payments/orders/{oid}`로 최종 상태를 확인한다.
+**`GET /api/payments/orders/{order_id}`**
 
-**운영 전환 전 확인**
-- 테스트 결제 1건을 끝까지 진행한다(결제 → 기록 → 권한 → 망취소 경로).
-- 웰컴페이먼츠에 해외 IP 차단 여부를 확인한다.
-- 상품 구분(goodsType)을 확인한다.
-- `buyertel`은 PG 필수값이다. 지금은 회원 전화번호를 수집하지 않아서 `010-0000-0000`을 보낸다. PG가 이 값을 허용하는지 테스트에서 확인한다.
-- 환불은 아직 관리자 기능이 없다. PAYAPI의 취소·환불로 별도 구현한다.
+- 응답: `{order_id, status, reason, plan_code, name, cycle, mode, kind:"pass|billing_setup|renewal", amount, currency, paid_at, start, end, next}`
+- `status`는 `pending | confirming | paid | failed | cancelled | refunded`이다.
+- `reason`은 `failed`, `cancelled`, `confirming`일 때 사용자에게 보여 줄 문구다.
 
+**`GET /api/payments/subscription`**: 결과는 `null`(Free) 또는 아래 형태다.
+
+```json
+{"plan_code":"plus","name":"Plus","mode":"one_time","cycle":"monthly","status":"active",
+ "start":"2026-12-11","end":"2027-01-10","next":null,"amount":9900,"currency":"KRW",
+ "cancelled":false,"renewal_failed":false,"test":true}
+```
+
+- 자동 갱신: `mode:"recurring"`, `next:"2027-01-11"`
+- 해지 예약: `status:"cancel_scheduled"`, `cancelled:true`, `next:null`
+- 갱신 실패: `renewal_failed:true`, `next:null`. 이미 결제한 `end`까지는 계속 이용한다.
+
+**`POST /api/payments/subscription/cancel`** `{}`
+- 응답: `{cancelled:true, end, next:null, next_amount:null, renewal_in_progress}`
+- 여러 번 호출해도 같은 결과다. 자동 갱신 구독이 없으면 409를 돌려준다.
+
+**`GET /api/payments/history?limit=20&cursor=<order_id>`**
+- 응답은 배열이다(최신순). 빈 목록은 `[]`이다.
+- 다음 페이지가 있으면 `X-Next-Cursor` 헤더로 알린다.
+- 항목: `{order_id, date, start, end, name, plan_code, cycle, mode, kind:"pass|first|renewal", amount, currency, status, reason}`
+- 승인 실패도 목록에 포함한다. 환불은 `status:"refunded"`로 표시한다(관리자 환불 기능은 아직 없음).
+
+### 14.3 상태 전이
+
+| 주문 | 다음 상태 |
+|---|---|
+| `pending` | 결과 수신 → `confirming` (트랜잭션으로 1회만 선점) · PG 실패 코드 → `failed` · 30분 경과 → `failed`(expired) |
+| `confirming` | 승인과 검증, 기록 성공 → `paid` · 거절 → `failed` · 승인 후 불일치나 기록 실패 → 취소 성공 시 `cancelled`, 취소 미확인 시 `confirming` 유지(`needsReconciliation`) |
+| `paid` | 같은 결과가 다시 와도 `paid`를 유지하고 승인 API를 다시 부르지 않는다 |
+
+| 구독 | 다음 상태 |
+|---|---|
+| 없음 | 이용권 결제 → `active`(mode `one_time`) · 빌키 발급과 첫 청구 성공 → `active`(mode `recurring`, `autoRenew`) |
+| `active` (recurring) | 해지 → `autoRenew:false`(`cancel_scheduled`) · 갱신 성공 → 기간 연장 · 갱신 거절 → `autoRenew:false`, `renewalFailed`(연장 없음) |
+| `active` | `currentPeriodEnd`(서울 기준 다음 날 00시)가 지나면 권한이 Free(또는 관리자가 부여한 플랜)로 돌아간다 |
+
+### 14.4 정책
+
+- **기간:** 서울 날짜 기준이다. 시작일부터 `end = 다음 결제일 - 1일`까지 이용한다.
+  - 월말: 1/31에 시작하면 2/27까지 이용하고 2/28에 갱신한다. 시작한 날짜(31일)를 기억하므로 그다음 갱신은 3/31이다.
+  - 윤년: 2028-02-29에 연간으로 시작하면 다음 결제일은 2029-02-28이다.
+- **중복 구매:** 같은 플랜의 이용권은 기존 이용 기간 끝에 이어 붙인다.
+  - 다른 플랜이나 자동 갱신 구독 중의 구매는 409로 거부한다.
+  - 일할 정산이나 업·다운그레이드는 정책이 확정되지 않아 구현하지 않았다.
+- **갱신 실패:** 재시도하지 않는다(미납 재시도 정책이 미확정). 연장하지 않고 자동 갱신을 멈춘다.
+- **해지와 갱신이 겹칠 때**
+  - 갱신 청구가 시작되기 전에 해지되면: 청구하지 않는다.
+  - 청구가 진행 중일 때 해지되면: 그 회차는 완료되고 이후 청구는 없다. 회차가 끝난 뒤 빌키를 삭제한다.
+- **탈퇴**
+  - 자동 갱신 중이면 409로 막는다(먼저 해지해야 함).
+  - 이용권이나 해지된 구독은 탈퇴와 함께 남은 기간이 끝난다.
+  - 탈퇴하면 빌키를 PG와 DB에서 모두 삭제한다. 갱신 작업은 사용자가 없으면 청구하지 않고 구독을 닫는다.
+- **기존 권한:** 구매 기간이 끝나면 `users.planCode`(관리자가 부여한 플랜)로 돌아간다. 관리자 부여 플랜은 지우지 않는다.
+  - `/api/session`의 `plan_code`는 실제 권한(entitlement)을 따른다.
+- **테스트와 운영 분리**
+  - 테스트 거래는 `pgMode:"test"`로 기록한다.
+  - 운영 매출(`revenue.test_records`로 따로 셈)과, 운영 모드에서의 권한에는 넣지 않는다.
+  - 운영 모드에서 키가 없으면 결제는 꺼진다(테스트 키로 대체하지 않는다).
+- **보호**
+  - 빌키는 `billingKeys/{uid}`에 AES-GCM으로 암호화해 둔다. 클라이언트 규칙상 접근할 수 없다.
+  - 카드번호·빌키·authToken·signKey는 응답, 로그, 관리자 통계에 나오지 않는다.
+  - 로그는 `payment_failed stage=… reason=<코드>` 한 줄만 남긴다.
+
+### 14.5 설정
+
+| 이름 | 용도 |
+|---|---|
+| `HWT_PAYMENTS` | `off`, `test`, `live` |
+| `WELCOME_MID` / Secret `welcome-sign-key` | 1회 결제 MID와 사인키(test 모드 기본값은 매뉴얼의 `welcometst`) |
+| `WELCOME_BILLING_MID` / Secret `welcome-billing-sign-key` | 빌링 MID와 사인키(test 모드 기본값은 `wpaybill01`) |
+| Secret `billkey-encryption-key` | 빌키 암호화 키. base64로 인코딩한 32바이트. 운영에서는 필수 |
+| `PAYMENTS_JOB_AUDIENCE`, `PAYMENTS_SCHEDULER_SA` | 갱신 작업 OIDC 토큰의 audience와 서비스 계정 이메일 |
+| `PAYMENT_NOTICE_VERSION` | 결제 고지 버전(동의 대조용) |
+| `HWT_PUBLIC_ORIGIN` | returnUrl과 P_NEXT_URL의 출처 |
+
+- `deploy.sh`는 결제가 켜져 있을 때만 결제용 비밀값을 연결한다.
+- Firestore 색인 2개가 추가됐다: `paymentOrders`(uid, createdAt↓), `subscriptions`(autoRenew, nextChargeAt). 운영에 아직 배포하지 않았다.
+
+### 14.6 프론트(Codex) 인계
+
+1. **`payment-preview.js` 교체:** 실제 `HWTAuth.api`로 `/api/payments/orders | orders/{id} | subscription | subscription/cancel | history`를 호출한다.
+   - 기존 필드명(`order_id, status, amount, name, currency, start, end, next, cancelled`)은 유지했다.
+   - `history`는 배열 그대로다.
+2. **주문 요청**
+   - `expected_amount`: 화면에 보인 금액
+   - `idempotency_key`: 결제 버튼을 누를 때마다 `crypto.randomUUID()`로 새로 만든다. 재시도에는 같은 값을 보낸다.
+   - 정기결제: `auto_renew_consent`에 체크한 금액, 주기, `notice_version`을 담는다. `notice_version`은 주문 응답이나 고지에 표시된 버전을 쓴다.
+   - 409 `price_changed`가 오면 새 `amount`를 보여 주고 다시 동의를 받는다.
+3. **`launchPayment(order)`**
+   - **PC이고 `pg.pc`가 있을 때:** `pg.pc.script_url`을 불러온다. `pg.pc.form`의 모든 키를 hidden input으로 넣은 form(id 지정, action·submit 없음)을 만들고 `INIStdPay.pay(id)`를 호출한다. `/payments/close.html`에서 `pg.pc.close_script_url`을 불러와야 한다.
+   - **모바일 또는 정기결제일 때:** `<form method="POST" action="{pg.mobile.action}" accept-charset="EUC-KR">`에 `pg.mobile.form`을 hidden으로 넣고 submit한다(페이지 이동).
+     - 정기결제는 PC에서도 이 모바일 창을 쓴다. PC 브라우저에서 이 창이 정상적으로 열리는지는 웰컴페이먼츠 확인이 필요하다.
+4. **복귀**
+   - 서버가 `/pages/billing/#billing?payment=<oid>&result=paid|failed|confirming`으로 돌려보낸다.
+   - 화면은 반드시 `GET /api/payments/orders/{oid}`의 `status`로 판단한다.
+   - `confirming`이면 "확인 중"을 표시하고 재조회 버튼을 둔다.
+5. **CSP:** `script-src`·`frame-src`에 `https://tstdpay.paywelcome.co.kr https://stdpay.paywelcome.co.kr`을 추가한다.
+   - 모바일 창은 페이지 이동이라 `form-action`을 쓴다면 `https://tmobile.paywelcome.co.kr https://mobile.paywelcome.co.kr`도 허용한다.
+6. **`/api/health`의 `payments`:** `off`이면 결제 버튼을 막고, `test`이면 "테스트 결제" 배지를 보인다.
+
+### 14.7 운영자 준비
+
+- **계약 확인:** 일반결제 MID(`wphaeda200`, 인증)와 **빌링 전용 MID**(별도 계약). 신용카드 빌링 사용 설정과 PAYAPI 빌링·취소 사용 요청도 필요하다.
+- **웰컴페이먼츠에 물어볼 것**
+  - PC 결제창에서 카드 빌키를 발급할 수 있는지(모바일 창을 PC에서 써도 되는지)
+  - `card_bill=Y` 발급 단계에서 `P_AMT`가 실제로 청구되는지(우리는 발급만 하고 첫 청구는 billpay로 따로 한다고 가정했고, 테스트에서 확인해야 함)
+  - 해외 IP 차단 여부, `buyertel` 자리값 허용 여부, 상품 구분(goodsType)
+- **등록할 URL**
+  - returnUrl: `https://factaiwrite.web.app/api/payments/welcome/return`
+  - P_NEXT_URL: `https://factaiwrite.web.app/api/payments/welcome/mobile-return`
+  - closeUrl: `https://factaiwrite.web.app/payments/close.html`
+  - 노티 URL은 카드 결제에 쓰지 않는다(가상계좌 미사용).
+- **요금제:** 확정 가격, `taxType`(예: 부가세 포함), `example:false`로 바꾼 버전, 환불 기준과 고지 버전
+- **Secret Manager:** `welcome-sign-key`(입력됨), `welcome-billing-sign-key`, `billkey-encryption-key`를 넣고, Cloud Run 서비스 계정에 secretAccessor 권한을 준다.
+- **Cloud Scheduler:** `POST https://<run.app>/api/payments/jobs/renew` 하루 1회, OIDC(서비스 계정 = `PAYMENTS_SCHEDULER_SA`, audience = `PAYMENTS_JOB_AUDIENCE`). **운영 활성화는 별도 승인 후 진행한다.**

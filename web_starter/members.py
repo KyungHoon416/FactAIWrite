@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import hashlib
+import os
 import time
 from typing import Literal, Optional
 import uuid
@@ -116,7 +117,9 @@ class MemberStore:
         if sub.exists:
             s = sub.to_dict() or {}
             end = s.get("currentPeriodEnd")
-            if s.get("status") in ("active", "past_due") and end and end > datetime.now(timezone.utc):
+            # Purchases made with the test PG count only while the service runs in test mode.
+            test_only = s.get("pgMode") == "test" and os.environ.get("HWT_PAYMENTS", "off") != "test"
+            if not test_only and s.get("status") in ("active", "past_due") and end and end > datetime.now(timezone.utc):
                 code, source = s.get("planCode") or code, "subscription"
         plan = self.plan(code) or self.plan("free") or {}
         limits = {**FREE_LIMITS, **(plan.get("limits") or {})}
@@ -128,6 +131,7 @@ class MemberStore:
         self.db.collection("entitlements").document(uid).set({
             "planCode": ent["plan_code"], "planVersion": ent["plan_version"], "limits": ent["limits"],
             "source": ent["source"], "updatedAt": self.fs.SERVER_TIMESTAMP})
+        return ent
         return ent
 
     def set_plan(self, actor, uid, plan_code, reason):
@@ -402,8 +406,12 @@ class MemberStore:
         since = datetime.now(timezone.utc) - timedelta(days=days)
         payments = self.db.collection("payments")
         approved = refunded = paid_count = refund_count = skipped = 0
+        test = 0
         for doc in payments.where(filter=FieldFilter("paidAt", ">=", since)).stream():
             d = doc.to_dict() or {}
+            if d.get("pgMode") == "test":      # test PG payments are never revenue
+                test += 1
+                continue
             amount = d.get("amount")
             if d.get("currency", "KRW") != "KRW" or not isinstance(amount, int) or amount < 0:
                 skipped += 1
@@ -411,6 +419,8 @@ class MemberStore:
             approved += amount; paid_count += 1
         for doc in payments.where(filter=FieldFilter("refundedAt", ">=", since)).stream():
             d = doc.to_dict() or {}
+            if d.get("pgMode") == "test":
+                continue
             amount = d.get("refundedAmount", d.get("amount") if d.get("status") == "refunded" else None)
             if d.get("currency", "KRW") != "KRW" or not isinstance(amount, int) or amount < 0:
                 skipped += 1
@@ -418,7 +428,7 @@ class MemberStore:
             refunded += amount; refund_count += 1
         return {"currency": "KRW", "days": days, "since": since.isoformat(), "approved": approved,
                 "refunded": refunded, "net": approved - refunded, "paid_count": paid_count,
-                "refund_count": refund_count, "skipped_records": skipped}
+                "refund_count": refund_count, "skipped_records": skipped, "test_records": test}
 
     def operator_info(self):
         ref = self.db.collection("serviceConfig").document("publicOperator")
@@ -482,7 +492,10 @@ class MemberStore:
     # -- deletion (14) --------------------------------------------------------
     def delete_member(self, uid):
         sub = self.db.collection("subscriptions").document(uid).get()
-        if sub.exists and (sub.to_dict() or {}).get("status") in ("active", "past_due"):
+        s = sub.to_dict() or {} if sub.exists else {}
+        # An auto-renewing subscription must be cancelled first; a pass or a cancelled
+        # subscription ends with the account (its remaining days are forfeited).
+        if s.get("status") in ("active", "past_due") and s.get("autoRenew"):
             raise Conflict
         user_ref = self._user(uid)
         removed = {
@@ -492,7 +505,7 @@ class MemberStore:
             "support_tickets": self._delete_query(self.db.collection("supportTickets").where(filter=self._eq("uid", uid))),
             "usage_reservations": self._delete_query(self.db.collection("usageReservations").where(filter=self._eq("uid", uid))),
         }
-        for name in ("entitlements", "subscriptions"):
+        for name in ("entitlements", "subscriptions", "billingKeys"):
             self.db.collection(name).document(uid).delete()
         user_ref.delete()
         # consentEvents are kept as the record of what was agreed and withdrawn;
@@ -904,10 +917,14 @@ def add_routes(router, ctx):
     @router.delete("/api/account", summary="회원 탈퇴와 개인정보 삭제")
     async def delete_account(req: DeleteAccountRequest, token=Depends(member)):
         uid = token["uid"]
+        release = getattr(ctx, "release_billing", None)
         try:
+            sub = await run_in_threadpool(lambda: store().db.collection("subscriptions").document(uid).get().to_dict() or {})
+            if release is not None and not sub.get("autoRenew"):
+                await run_in_threadpool(release, uid)        # PG billing key, if any, before the record goes
             removed = await run_in_threadpool(store().delete_member, uid)
         except Conflict:
-            raise HTTPException(409, "이용 중인 구독을 먼저 해지해 주세요.") from None
+            raise HTTPException(409, "자동 갱신 구독을 먼저 해지해 주세요.") from None
         except Exception:
             raise HTTPException(503, "탈퇴를 처리하지 못했습니다. 다시 시도해 주세요.") from None
         try:
