@@ -73,7 +73,7 @@ const ctx={confirm:()=>true,document:{body,addEventListener(){},getElementById:i
       const {text}=JSON.parse(opts.body);
       assert.equal(text,'서울에서 작성할때');
       return {ok:true,status:200,json:async()=>({original:text,edits:[
-        {start:5,end:9,original:'작성할때',replacement:'작성할 때',default_selected:false}
+        {start:5,end:9,edit_type:'spacing',original:'작성할때',replacement:'작성할 때',default_selected:false}
       ]})};
     }
     throw Error('Unexpected fetch: '+path);

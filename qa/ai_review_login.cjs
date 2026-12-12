@@ -56,18 +56,18 @@ w.eval(read('app.js'));w.eval(read('portal.js'));
      coverage:{units:1,segments:2,protected_spans:1,candidates:5,context_candidates:1,duplicates:1,rejected:3,accepted:1},
      rejection_counts:{'verifier:unlicensed_replace':1,'verifier:unlicensed_insert':1,semantic_change:1},
      models_invoked:[{model_id:'editorial_rank_v50',parameters:74313,calls:3}]},
-   edits:[{start:5,end:18,original:'실무 경험을 축적했습니다',replacement:'실무 경험을 쌓았습니다'}]})};
+   edits:[{start:5,end:18,rule:'experience',original:'실무 경험을 축적했습니다',replacement:'실무 경험을 쌓았습니다'}]})};
  resolve(ok);await tick();assert.match($('badge').textContent,/제안 1개/);
  assert.equal($('execution').hidden,false);
  assert.match($('execution').textContent,/HWT 5.0.0.*호출 모델 1개.*파라미터 74,313.*editorial_rank_v50.*호출 3회/);
  assert.doesNotMatch($('execution').textContent,/100,000|2,442,337/);
- assert.match($('execution').textContent,/후보 5개 · 중복 1개 · 개별 점검 3개 · 일반 선택 1개/);
- assert.match($('execution').textContent,/분석 구간 2개 · 보호 구간 1개/);
- assert.match($('execution').textContent,/규칙 미충족 2개 · 의미 변경 위험 1개/);
- assert.doesNotMatch($('execution').textContent,/실무 경험|unlicensed/);
+ assert.match($('execution').textContent,/교정 제안 1개 · 문체 1개/);
+ assert.doesNotMatch($('execution').textContent,/후보|개별 점검|확인만|실무 경험|unlicensed/);
  w.HWTPortal.navigate('models');await new Promise(r=>setTimeout(r,40));
  assert.match($('portal-view').textContent,/editorial_rank_v50/);
- assert.match($('portal-view').textContent,/개별 점검 3개/);
+ assert.match($('portal-view').textContent,/후보 5개 · 중복 1개 · 개별 점검 3개 · 검사 통과 1개/);
+ assert.match($('portal-view').textContent,/분석 구간 2개 · 보호 구간 1개/);
+ assert.match($('portal-view').textContent,/규칙 미충족 2개 · 의미 변경 위험 1개/);
  w.HWTPortal.navigate('editor');await new Promise(r=>setTimeout(r,40));
  $('accept').click();assert.equal($('preview').textContent,'😀 저는 실무 경험을 쌓았습니다.');
  assert.equal(calls.length,1);
@@ -75,7 +75,7 @@ w.eval(read('app.js'));w.eval(read('portal.js'));
  assert.equal($('badge').textContent,'교정 전');assert.equal($('execution').hidden,true);
  await submit();resolve({ok:true,json:async()=>({original:'다른 문서',version:'5.0.0',edits:[],
    neural_execution:{models_invoked:[],parameters_invoked:0}})});await tick();
- assert.match($('badge').textContent,/제안 없음/);assert.match($('execution').textContent,/호출 모델 0개.*파라미터 0/);
+ assert.equal(w.HWTEditor.modelCoverage(),undefined);assert.match($('badge').textContent,/제안 없음/);assert.match($('execution').textContent,/호출 모델 0개.*파라미터 0/);
  await submit();resolve({ok:false,status:503});await tick();
  assert.match($('badge').textContent,/실패/);assert.equal($('source').value,'다른 문서');
  assert.equal($('execution').hidden,true);
