@@ -146,6 +146,11 @@
         button(label, () => { dialog.close(); action(); }, danger ? 'portal-danger' : '', {id:confirmId})));
     });
   }
+  function confirmReview(run){
+    confirmAction('기본 교정을 시작할까요?',
+      '원문 전체(파일에서 읽은 글 포함), 문서 유형, 보호할 표현을 FactAIwrite 서버에 보냅니다. 이번 교정에만 사용하며 저장하거나 학습에 쓰지 않습니다. 취소하면 전송되지 않습니다.',
+      '동의하고 교정', 'confirm-review', run);
+  }
   let returnToEditor=false;
   function canReview(){
     if(localDemo())return !!state.account;
@@ -661,7 +666,7 @@
     const plan = plans[state.plan], count=state.reviewCount, total=plan.quota;
     portal.append(heading('A CLEAR VIEW OF YOUR WORK','오늘의 문장 작업.',
       '이 탭에서 완료한 분석을 집계합니다. 원문은 사용량 목록에 남기지 않습니다.',link('편집실로 이동','editor','portal-button-link secondary')));
-    portal.append(banner('이 탭에서 실행한 기본 교정 횟수입니다. 계정 사용량이나 요금에 반영되지 않습니다.'));
+    portal.append(banner('이 탭에서 완료된 기본 교정 횟수입니다. 계정 전체의 사용량과 다를 수 있습니다.'));
     if(realProfile())portal.append(link('기존 계정 사용량 보기','usage?account'));
     const stats=node('div',null,'portal-stats');
     add(stats,stat('성공한 문서 분석',number(count)+'회','선택 적용 요청은 중복 집계하지 않음','usage-count'),
@@ -1091,10 +1096,10 @@
       add(node('div',null,'public-feature-grid'),
         add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 업무 문서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
         add(card('직접 고르는 보관','회원과 비회원 모두 새 문서를 이 탭에만 보관할 수 있어요.'),link('문서 이력 보기','history')),
-        add(card('사용한 정보 확인','이 편집기의 기본 교정 방식과 선택형 AI 교정 안내를 확인하세요.'),link('신경망 정보 보기','models'))));
+        add(card('사용한 정보 확인','이번 교정에 사용된 엔진과 모델별 파라미터 수를 확인하세요.'),link('신경망 정보 보기','models'))));
     root.append(features);
     add(root,add(node('section',null,'home-trust'),
-      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','기본 교정은 브라우저에서 처리하며 AI 교정은 별도 동의 후 서버에서 처리합니다. 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
+      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','기본 교정은 전송에 동의하면 서버에서 실행합니다. 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
       actions(link('개인정보와 동의','privacy','portal-button-link secondary'),link('서비스 소개','about'))));
   }
 
@@ -1104,11 +1109,11 @@
       'FactAIwrite는 한국어 문서의 표현을 검토하고, 작성자가 필요한 변경을 선택하도록 돕습니다.',link('내 문장 편집하기','editor','portal-button-link')),
       add(node('section',null,'public-statement'),node('p','제안은 도구가, 선택은 작성자가.'),node('span','원문을 기준으로 읽고 판단할 수 있는 편집 흐름을 지향합니다.')));
     const grid=node('div',null,'public-feature-grid');
-    add(grid,card('표현과 문서의 흐름','일부 맞춤법과 띄어쓰기 표현을 규칙으로 찾아 제안합니다. 선택하기 전에는 원문이 바뀌지 않습니다.'),
-      card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 기본 교정은 이 기기에서, 선택한 AI 교정은 서버에서 실행합니다.'),
+    add(grid,card('표현과 문서의 흐름','HWT 엔진이 맞춤법, 띄어쓰기와 표현을 검토하고 수정안을 제안합니다. 선택하기 전에는 원문이 바뀌지 않습니다.'),
+      card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 기본 교정을 누르고 전송에 동의하면 서버에서 원문을 분석합니다.'),
       card('내가 확정하는 결과','선택한 제안만 이 기기에서 적용합니다. 교정 결과가 의도한 뜻과 맞는지 직접 읽어 보세요.'));
     add(root,grid,add(node('div',null,'portal-two-columns'),
-      add(card('문서와 계정','원문은 로그인 전에 입력할 수 있습니다. 기본 교정과 선택형 AI 교정은 로그인 후 이용하세요. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
+      add(card('문서와 계정','원문은 로그인 전에 입력할 수 있습니다. 기본 교정은 로그인 후 이용하세요. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
       add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help'),link('실행 정보 확인','models')))));
   }
 
@@ -1123,10 +1128,10 @@
     const faq=card('자주 묻는 질문');
     const questions=node('div',null,'public-faq');
     const entries=[
-      ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 기본 교정을 눌러도 파일이나 원문을 서버로 보내지 않습니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
+      ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 기본 교정을 누르고 전송에 동의하면 원문, 문서 유형과 보호할 표현을 보냅니다. 파일 자체는 전송하지 않습니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
       ['원문을 바꾸면 이전 결과를 사용할 수 있나요?','원문이나 문서 유형, 보호 표현 등 설정이 달라지면 다시 분석해야 합니다. 이전 선택과 확정 결과는 초기화됩니다. 화면 메뉴를 이동하는 것만으로 현재 편집 입력이 지워지지는 않습니다.'],
-      ['서버 AI도 사용하나요?','매번 전송에 동의하고 AI 교정을 실행할 때만 사용합니다. 기본 교정은 브라우저에서 실행됩니다.'],
-      ['제안이 없거나 일부 문장이 생략됐어요.','기본 규칙에 해당하는 표현이 없거나 보호할 표현과 겹치면 제안을 표시하지 않습니다.'],
+      ['어떤 모델이 사용됐나요?','미리보기에서 엔진 버전과 파라미터 수를 확인하고 모델별 실행 내역을 펼쳐 보세요. 문서에 따라 호출되는 모델은 달라집니다.'],
+      ['제안이 없거나 일부 문장이 생략됐어요.','검증을 통과한 수정안이 없거나 보호할 표현과 겹치면 제안이 없을 수 있습니다.'],
       ['문서는 어디에 저장되나요?','회원과 비회원 모두 문서 이력은 이 탭의 메모리에만 보관합니다. 새로고침하면 사라집니다.'],
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
     ];
@@ -1136,7 +1141,27 @@
   }
 
   function modelsPage(root) {
-    root.append(heading('LOCAL EDITING','브라우저 기본 교정','기본 교정은 이 기기에서 실행합니다. 동의 후 AI 교정을 실행하면 FactAIwrite 서버에서 HWT 엔진이 원문을 분석합니다.',link('편집실로 이동','editor')));
+    root.append(heading('HWT ENGINE','신경망 실행 정보','기본 교정에서 사용한 엔진과 실제로 호출된 모델의 파라미터 수를 표시합니다.',link('편집실로 이동','editor')));
+    const result=node('div');
+    function showResult(){
+      const execution=document.getElementById('execution');
+      if(execution.hidden){
+        result.replaceChildren(node('p',execution.getAttribute('aria-busy')==='true'?'분석 중입니다.':'편집실에서 기본 교정을 실행하면 여기에 모델별 실행 내역이 표시됩니다.','portal-muted'));
+        return;
+      }
+      const copy=execution.cloneNode(true);
+      copy.removeAttribute('id');
+      copy.querySelector('details').open=true;
+      result.replaceChildren(copy);
+    }
+    root.append(result);
+    showResult();
+    const observer=new MutationObserver(()=>{
+      if(!root.isConnected){observer.disconnect();return;}
+      showResult();
+    });
+    observer.observe(document.getElementById('execution'),{childList:true,attributes:true});
+    observer.observe(portal,{childList:true});
   }
   function errorPage(root) {
     root.classList.add('public-page','public-error');
@@ -1155,7 +1180,7 @@
       if(list.length>20 || list.some(t=>Array.from(t).length>40)){notify('표현은 20개까지, 각각 40자 이내로 입력하세요.',true);return;}
       localPrefs={default_genre:genre.input.value,protected_terms:list};window.HWTEditor.preferences(localPrefs,true);navigate('editor');
     });
-    add(root,heading('EDITOR PREFERENCES','이 탭의 편집 설정','보호할 표현은 AI 교정에 동의하고 실행할 때만 원문과 함께 전송됩니다. 새로고침하면 설정이 사라집니다.'),
+    add(root,heading('EDITOR PREFERENCES','이 탭의 편집 설정','보호할 표현은 기본 교정에서 전송에 동의할 때만 원문과 함께 전송됩니다. 새로고침하면 설정이 사라집니다.'),
       genre.wrap,node('label','보호할 표현 · 한 줄에 하나','',{for:'pref-terms'}),terms,save);
   }
   async function memberUsage(root){
@@ -1596,7 +1621,7 @@
     if(state.requests.length>100)state.requests.shift();
     if(routeName==='usage')renderRoute(false);
   }
-  window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate,requireReviewLogin,canReview});
+  window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate,requireReviewLogin,canReview,confirmReview});
   window.addEventListener('hashchange',()=>renderRoute(true));
 
   let accountKey;
