@@ -1,6 +1,6 @@
 # FactAIwrite 문서 편집실
 
-> 운영 편집실의 기본 교정과 AI 교정은 로그인 후 사용할 수 있습니다. 기본 교정은 브라우저에서만 실행합니다. 선택형 AI 교정은 매번 동의 후 실행할 때만 원문, 문서 유형, 보호 표현을 `POST /api/ai-review`로 보냅니다. `X-AI-Consent: review-once-v1` 헤더가 없으면 본문을 읽기 전에 거부합니다. 기존 분석·적용·문서 저장 경로의 410 응답은 유지합니다. 선택 적용은 브라우저에서 처리합니다.
+> 기본 교정은 로그인 후 HWT 엔진을 호출합니다. 화면은 응답의 엔진 버전과 실제로 호출된 모델 및 파라미터 합계를 보여 줍니다. 매번 전송에 동의할 때만 원문, 문서 유형, 보호 표현을 `POST /api/ai-review`로 보냅니다. `X-AI-Consent: review-once-v1` 헤더가 없으면 본문을 읽기 전에 거부합니다. 기존 분석·적용·문서 저장 경로의 410 응답은 유지합니다. 선택 적용은 브라우저에서 처리합니다.
 >
 > 공개 저장소에는 추가 신경망 모델 일부가 없습니다. 이 경우 HWT 기본 엔진 결과만 표시합니다. 운영 반영 전에는 기존 모델이 포함된 환경에서 `neural_execution.models_invoked` 및 경고를 확인하고, 동의 안내와 처리방침을 검토하세요. 합성 문장 테스트는 `python -m unittest qa.test_ai_review qa.test_document_intake_retired qa.test_gateway_security`로 실행합니다.
 
