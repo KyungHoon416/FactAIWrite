@@ -71,7 +71,11 @@
   function heading(eyebrow, title, description, action) {
     const copy = add(node('div'), node('p', eyebrow, 'eyebrow'),
       node('h1', title, 'portal-title', {id:'portal-heading', tabindex:'-1'}), node('p', description, 'portal-lead'));
-    return add(node('div', null, 'portal-page-head'), copy, action);
+    const head = node('div', null, 'portal-page-head');
+    if (state.account && ['pricing','support','settings','usage','history','billing'].includes(routeName)) {
+      return add(head,copy,actions(link('계정 설정','account'),action));
+    }
+    return add(head,copy,action);
   }
   function card(title, description) {
     const result = node('section', null, 'portal-card');
@@ -181,21 +185,11 @@
       if (member) control.removeAttribute('aria-haspopup');
       else control.setAttribute('aria-haspopup','dialog');
     }
-    if (account) {
-      if (state.account) {
-        account.removeAttribute('aria-haspopup');
-        account.removeAttribute('aria-controls');
-      } else {
-        account.setAttribute('aria-haspopup','dialog');
-        account.setAttribute('aria-controls','login-dialog');
-      }
-      const real = !localDemo();
-      account.textContent = state.account ? (real ? '내 계정' : '내 체험 계정') : (real ? '로그인' : '로그인 체험');
-      account.href = state.account ? '#account' : '#login';
-      account.setAttribute('aria-label', account.textContent);
-      if (['account','login','signup'].includes(routeName)) account.setAttribute('aria-current','page');
-      else account.removeAttribute('aria-current');
-    }
+    account.hidden = !!state.account;
+    account.textContent = localDemo() ? '로그인 체험' : '로그인';
+    if (routeName==='login') account.setAttribute('aria-current','page');
+    else account.removeAttribute('aria-current');
+    document.getElementById('logout-button').hidden = !state.account;
     const matching = routeName === 'billing' ? 'pricing' : routeName;
     document.querySelectorAll('#workspace-nav a').forEach(anchor => {
       const current = anchor.getAttribute('href') === '#' + matching;
@@ -205,6 +199,7 @@
   }
   function resetWorkspace() {
     localPrefs={default_genre:'general',protected_terms:[]};
+    accountTab = 'security';
     state.account = null; state.documents = []; state.requests = [];
     state.reviewCount = 0; state.characters = 0; state.suggestions = 0;
     state.plan = 'free'; state.cycle = 'monthly'; state.cancelled = false;
@@ -228,6 +223,16 @@
       '초기화하고 전환', 'confirm-account-switch', begin, true);
     else begin();
   }
+  function requestLogout() {
+    if (!state.account) return;
+    if (localDemo()) { logout(); return; }
+    confirmAction('로그아웃할까요?', '로그아웃하면 작성 중인 글과 이 탭에 보관한 문서가 사라져요. 필요한 결과는 먼저 저장해 주세요.',
+      '로그아웃', 'confirm-real-logout', async () => {
+        try { await window.HWTAuth.signOut(false); navigate('editor'); notify('로그아웃했습니다.'); }
+        catch (failure) { notify(failure.message, true); }
+      }, true);
+  }
+  document.getElementById('logout-button').addEventListener('click', requestLogout);
   function logout() {
     confirmAction('이 탭의 체험을 끝낼까요?',
       '체험 계정, 저장한 문서, 사용량, 플랜 선택과 현재 편집기 입력을 모두 지웁니다. 필요한 문서는 먼저 TXT로 내려받으세요.',
@@ -434,7 +439,7 @@
       node('small', '아이디와 비밀번호는 Firebase Authentication이 처리합니다. 새로 편집한 문서는 계정에 저장하지 않습니다.'));
     const panel = card();
     add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
-      signup && node('h1', '나만의 작업 공간을\n만들어 보세요.', 'portal-title',
+      signup && node('h1', '회원가입', 'portal-title',
         {id:'portal-heading', tabindex:'-1'}));
     const tabs = add(node('div', null, 'portal-auth-tabs'), link('로그인','login'), link('회원가입','signup'));
     tabs.children[signup ? 1 : 0].setAttribute('aria-current','page'); panel.append(tabs);
@@ -494,24 +499,81 @@
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
   }
+  // Account navigation never stores profile details or in-progress form values.
+  let accountTab = 'security';
+  const accountIcons = {
+    settings:'M4 7h8m5 0h3M4 17h3m5 0h8M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
+    history:'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
+    usage:'M5 19v-6m7 6V5m7 14V9',
+    pricing:'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18M7 15h4',
+    support:'M8 17H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-5 4ZM8 9h8m-8 4h5'
+  };
+  function accountShortcuts() {
+    const nav = node('nav',null,'account-shortcuts',{'aria-label':'내 계정 바로가기'});
+    for (const [route,label] of [['settings','문체 설정'],['history','내 문서'],['usage','사용량'],['pricing','요금제'],['support','고객 지원']]) {
+      const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      icon.setAttribute('viewBox','0 0 24 24');
+      icon.setAttribute('aria-hidden','true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d',accountIcons[route]);
+      icon.append(path);
+      nav.append(add(link(null,route,'account-shortcut'),icon,node('span',label)));
+    }
+    return nav;
+  }
+  function accountSections(profile) {
+    const shell = node('div',null,'account-settings'), tabs = node('div',null,'account-tabs',
+      {role:'tablist','aria-label':'계정 설정'});
+    shell.append(tabs);
+    const groups = [['security','로그인 관리'],['billing','결제·구독'],['marketing','수신 설정'],['privacy','개인정보']];
+    const panels = {}, labels = {};
+    const load = {
+      billing: () => paymentAccount(panels.billing),
+      privacy: () => showPage(root=>accountPrivacy(root,profile.uid),true,panels.privacy)
+    };
+    function select(key,focus) {
+      accountTab = key;
+      for (const [name] of groups) {
+        const active = key===name;
+        panels[name].hidden = !active;
+        labels[name].setAttribute('aria-selected',String(active));
+        labels[name].tabIndex = active ? 0 : -1;
+      }
+      if (load[key]) { load[key](); delete load[key]; }
+      if (focus) labels[key].focus();
+    }
+    groups.forEach(([key,title],index)=>{
+      const tab = button(title,()=>select(key,false),'account-tab',{
+        role:'tab',id:'account-tab-'+key,'aria-controls':'account-'+key});
+      tab.addEventListener('keydown',event=>{
+        const n = groups.length;
+        const to = {ArrowRight:(index+1)%n,ArrowLeft:(index+n-1)%n,Home:0,End:n-1}[event.key];
+        if (typeof to!=='number') return;
+        event.preventDefault();select(groups[to][0],true);
+      });
+      const panel = node('section',null,'account-panel',{
+        role:'tabpanel',id:'account-'+key,'aria-labelledby':'account-tab-'+key,tabindex:'0'});
+      labels[key] = tab;panels[key] = panel;
+      tabs.append(tab);shell.append(panel);
+    });
+    portal.append(shell);
+    select(profile.must_change_password ? 'security' : accountTab,false);
+    return panels;
+  }
   function renderRealAccount() {
     const profile = realProfile();
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
     if (!profile) { navigate('login'); return; }
-    portal.append(heading('YOUR WORKSPACE','내 계정.', '로그인한 계정의 프로필과 이용 상태입니다.'));
+    portal.append(add(node('h1','내 ','account-title',{id:'portal-heading',tabindex:'-1'}),node('em','계정')));
     if (profile.must_change_password) {
       portal.append(add(node('div', null, 'portal-notice', {id:'must-change-notice', role:'alert'}),
         node('span', '비밀번호 변경 필요', 'portal-pill'),
         node('p', '관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.')));
     }
-    const grid = node('div', null, 'portal-two-columns'), info = card('프로필'), workspace = card('작업 공간');
     const name = profile.display_name || state.account?.name || '회원';
-    add(info, add(node('div', null, 'portal-profile'), node('span', Array.from(name)[0] || 'H', 'portal-avatar', {'aria-hidden':'true'}),
-      add(node('div'), node('h2', name, '', {id:'account-name'}), node('p', profile.username ? '아이디 ' + profile.username : (profile.email || ''), 'portal-muted', {id:'account-email'}))),
-      add(node('dl', null, 'portal-summary'),
-        node('dt','로그인 방식'), node('dd', profile.username ? '아이디·비밀번호' : ({'google.com':'Google', 'apple.com':'Apple', kakao:'카카오', naver:'네이버'}[profile.sign_in_provider] || '이메일')),
-        node('dt','권한'), node('dd', profile.role === 'admin' ? '관리자' : '회원')),
-      actions(button('이름 변경', () => {
+    const provider = profile.username ? '아이디·비밀번호' :
+      ({'google.com':'Google','apple.com':'Apple',kakao:'카카오',naver:'네이버'}[profile.sign_in_provider] || '이메일');
+    const rename = button('이름 변경', () => {
         openModal('표시 이름 변경', '화면에 보이는 이름을 바꿉니다.', (body, dialog) => {
           const field = inputField('이름', 'rename-account', {value:name, maxLength:40});
           const form = add(node('form', null, 'portal-form'), field.wrap);
@@ -527,13 +589,19 @@
           });
           body.append(form);
         });
-      }, 'secondary', {id:'rename-account-open'})));
-    add(workspace, add(node('dl', null, 'portal-summary'),
-      node('dt','현재 플랜'), node('dd', plans[profile.plan_code]?.name || profile.plan_code || '서버 응답 미제공'),
-      node('dt','문서 보관'), node('dd','새 문서는 이 탭에만 보관')),
-      actions(link('문체 설정','settings'),link('내 문서','history'),link('사용량','usage'),link('요금제','pricing'),link('고객 지원','support')));
-    add(grid, info, workspace); portal.append(grid);
-    paymentAccount(portal);
+      }, 'secondary', {id:'rename-account-open'});
+    const identity = add(node('div',null,'account-identity'),
+      node('span',Array.from(name)[0] || 'F','portal-avatar',{'aria-hidden':'true'}),
+      add(node('div',null,'account-who'),node('h2',name,'',{id:'account-name'}),
+        node('p',profile.username ? '아이디 '+profile.username : (profile.email || provider+' 계정'),'',{id:'account-email'})),rename);
+    const facts = node('dl',null,'account-facts');
+    for (const [label,value] of [['로그인 방식',provider],['계정 유형',profile.role==='admin'?'관리자':'회원'],
+        ['현재 요금제',plans[profile.plan_code]?.name || profile.plan_code || '확인 중']]) {
+      facts.append(add(node('div'),node('dt',label),node('dd',value)));
+    }
+    portal.append(add(node('section',null,'account-overview',{'aria-label':'내 프로필'}),
+      add(node('div',null,'account-profile'),identity,facts),accountShortcuts()));
+    const panels = accountSections(profile);
     if (profile.username) {
       const box = card('비밀번호 변경');
       const form = node('form', null, 'portal-form', {id:'change-password-form'}); form.noValidate = true;
@@ -563,7 +631,9 @@
           current.input.value = ''; next.input.value = ''; again.input.value = '';
         }
       });
-      add(box, form); portal.append(box);
+      add(box, form); panels.security.append(box);
+    } else {
+      panels.security.append(card('연결된 계정',provider+' 계정으로 로그인했어요. 비밀번호는 '+provider+'에서 변경할 수 있어요.'));
     }
     const preferences = signupConsentFields(false,profile.marketing_choices || {});
     const saveMarketing = runButton('수신 설정 저장',async()=>{
@@ -571,16 +641,11 @@
       await window.HWTAuth.refresh();
       notify('수신 설정을 저장했습니다.');
     },'secondary');
-    portal.append(add(card(),preferences.box,saveMarketing));
-    showPage(root=>accountPrivacy(root,profile.uid));
-    add(portal, add(card('로그아웃'),
-      node('p', '로그아웃하면 이 탭에 보관한 문서와 사용량, 편집기 입력이 지워집니다.', 'portal-muted'),
+    panels.marketing.append(add(card(),preferences.box,saveMarketing));
+    add(panels.security, add(card('로그아웃'),
+      node('p', '로그아웃하면 작성 중인 글과 이 탭에 보관한 문서가 사라져요. 필요한 결과는 먼저 저장해 주세요.', 'portal-muted'),
       actions(
-        button('로그아웃', () => confirmAction('로그아웃할까요?', '이 탭의 문서·사용량·편집기 입력을 지웁니다. 필요한 문서는 먼저 TXT로 내려받으세요.',
-          '로그아웃', 'confirm-real-logout', async () => {
-            try { await window.HWTAuth.signOut(false); navigate('editor'); notify('로그아웃했습니다.'); }
-            catch (failure) { notify(failure.message, true); }
-          }, true), 'portal-danger-quiet', {id:'logout-session'}),
+        button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}),
         button('모든 기기에서 로그아웃', () => confirmAction('모든 기기에서 로그아웃할까요?', '다른 기기의 로그인도 1시간 안에 만료됩니다.',
           '모두 로그아웃', 'confirm-real-logout-all', async () => {
             try { await window.HWTAuth.signOut(true); navigate('editor'); notify('모든 기기에서 로그아웃했습니다.'); }
@@ -673,14 +738,14 @@
 
   function renderUsage() {
     const plan = plans[state.plan], count=state.reviewCount, total=plan.quota;
-    portal.append(heading('A CLEAR VIEW OF YOUR WORK','오늘의 문장 작업.',
+    portal.append(heading('A CLEAR VIEW OF YOUR WORK','이 탭의 사용량',
       '이 탭에서 완료한 분석을 집계합니다. 원문은 사용량 목록에 남기지 않습니다.',link('편집실로 이동','editor','portal-button-link secondary')));
     portal.append(banner('이 탭에서 완료된 기본 교정 횟수입니다. 계정 전체의 사용량과 다를 수 있습니다.'));
-    if(realProfile())portal.append(link('기존 계정 사용량 보기','usage?account'));
+    if(realProfile())portal.append(link('이번 달 계정 사용량 보기','usage?account'));
     const stats=node('div',null,'portal-stats');
-    add(stats,stat('성공한 문서 분석',number(count)+'회','선택 적용 요청은 중복 집계하지 않음','usage-count'),
-      stat('분석한 글자 수',number(state.characters)+'자','Unicode code point 기준','usage-characters'),
-      stat('받아본 교정 제안',number(state.suggestions)+'개','수락률이나 품질 점수가 아님','usage-suggestions'));
+    add(stats,stat('교정 완료',number(count)+'회','선택 적용 요청은 중복 집계하지 않음','usage-count'),
+      stat('분석한 글자 수',number(state.characters)+'자','공백을 포함한 글자 수','usage-characters'),
+      stat('받아본 교정 제안',number(state.suggestions)+'개','문체와 띄어쓰기 제안','usage-suggestions'));
     portal.append(stats);
     const quota=card('플랜 한도 표시 미리보기');
     add(quota,add(node('div',null,'portal-row-between'),node('strong',plan.name,'',{id:'current-plan-name'}),
@@ -688,7 +753,7 @@
     const progress=node('progress',null,'portal-progress',{max:String(total),value:String(Math.min(count,total)),'aria-label':'설계 예시 한도 대비 현재 탭 분석 횟수'});
     add(quota,progress,node('p','이 탭의 누적 횟수를 예시 한도에 대입한 표시입니다. 새로고침하면 초기화되고 실제 편집은 이 표시로 제한되지 않습니다.','portal-muted'),link('플랜 비교하기','pricing'));
     if (localDemo()) portal.append(quota);
-    const recent=card('최근 분석 요청','최근 12건을 표시합니다. 날짜는 한국 시간 기준입니다.');
+    const recent=card('최근 교정 내역','최근 12건을 표시합니다. 날짜는 한국 시간 기준입니다.');
     if (!state.requests.length) recent.append(empty('아직 분석한 문서가 없어요.','편집실에서 문서를 분석하면 여기에 활동이 나타납니다.',link('첫 문서 분석하기','editor','portal-button-link')));
     else {
       const tableWrap=node('div',null,'portal-table-wrap');
@@ -732,9 +797,9 @@
     });
   }
   function renderHistory() {
-    portal.append(heading('YOUR DOCUMENT SHELF','다시 꺼내 읽을 문장들.',
+    portal.append(heading('YOUR DOCUMENT SHELF','내 문서',
       '직접 저장한 문서만 모았습니다. 이 탭을 닫기 전 필요한 결과를 내려받으세요.',link('새 문서 편집','editor','portal-button-link secondary')));
-    portal.append(banner('저장은 사용자가 직접 누를 때만 실행됩니다. 현재 탭 메모리에 최대 20개를 보관하며 새로고침·체험 종료 시 모두 지워집니다.'));
+    portal.append(banner('저장은 사용자가 직접 누를 때만 실행됩니다. 현재 탭 메모리에 최대 20개를 보관하며 새로고침하거나 로그아웃하면 사라집니다.'));
     if(realProfile())portal.append(link('이전에 계정에 저장한 문서 보기','history?archive'));
     const toolbar=node('div',null,'portal-filterbar');
     const search=inputField('문서 검색','history-search',{type:'search',value:state.query,placeholder:'제목이나 문서 내용 검색'});
@@ -876,14 +941,14 @@
     },style);
     return b;
   }
-  function showPage(render, requireMember=true) {
+  function showPage(render, requireMember=true, target=portal) {
     const root = node('div',null,'member-page');
-    portal.append(root);
+    target.append(root);
     if (requireMember && !realProfile()) {
       root.append(empty('로그인 후 이용할 수 있어요.', '로그인하면 직접 글을 쓰거나 파일을 열어 교정할 수 있습니다.',link('로그인','login')));
       return;
     }
-    const busy = node('p','불러오는 중…','portal-muted',{role:'status'});
+    const busy = node('p','불러오는 중…','portal-muted portal-wait',{role:'status'});
     root.append(busy);
     Promise.resolve().then(()=>render(root)).catch(e=>{
       if (!root.isConnected) return;
@@ -1097,14 +1162,14 @@
       '처음이라면 ‘샘플 보기’를 눌러 보세요. 로그인 없이 문체와 띄어쓰기 제안을 확인할 수 있습니다.',link('문서 편집 시작하기','editor','portal-button-link')));
     const flow=node('div',null,'public-feature-grid');
     add(flow,card('01　원문 준비','로그인하고 글을 입력하거나 TXT, DOCX, PDF에서 글자를 가져오세요. 이미지로만 구성된 PDF는 지원하지 않습니다.'),
-      card('02　제안 검토','문서 유형을 고르고 ‘기본 교정’을 누르세요. 전송에 동의하면 내 글의 교정 제안을 볼 수 있어요. 각 제안에서 ‘변경하기’와 ‘원본 유지’를 선택해 보세요.'),
-      card('03　결과 확정','필요한 제안만 선택하세요. 이 기기에서 적용한 결과를 복사하거나 이 탭의 문서 이력에 보관할 수 있어요.'));
+      card('02　제안 검토','문서 유형을 고르고 ‘기본 교정’을 누르세요. 전송에 동의하면 내 글의 교정 제안을 볼 수 있어요. 제안을 누르면 원문과 교정한 표현 중 하나를 고를 수 있어요.'),
+      card('03　결과 확정','‘복사하기’로 미리보기의 글을 바로 복사할 수 있어요. ‘교정하기’를 누르면 선택한 표현을 확정하고 결과를 이 탭에 보관할 수 있어요.'));
     const faq=card('자주 묻는 질문');
     const questions=node('div',null,'public-faq');
     const entries=[
       ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 기본 교정을 누르고 전송에 동의하면 원문, 문서 유형과 보호할 표현을 보냅니다. 파일 자체는 전송하지 않습니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
       ['원문을 바꾸면 이전 결과를 사용할 수 있나요?','원문이나 문서 유형, 보호 표현 등 설정이 달라지면 다시 분석해야 합니다. 이전 선택과 확정 결과는 초기화됩니다. 화면 메뉴를 이동하는 것만으로 현재 편집 입력이 지워지지는 않습니다.'],
-      ['어떤 모델이 사용됐나요?','미리보기에서 엔진 버전과 파라미터 수를 확인하고 모델별 실행 내역을 펼쳐 보세요. 문서에 따라 호출되는 모델은 달라집니다.'],
+      ['어떤 모델이 사용됐나요?','교정을 마치고 신경망 정보 화면에서 모델별 실행 내역을 확인할 수 있어요. 문서에 따라 호출되는 모델은 달라집니다.'],
       ['제안이 없거나 일부 문장이 생략됐어요.','편집실에는 문체와 띄어쓰기 제안만 표시합니다. 보호할 표현과 겹치는 수정안은 제외됩니다.'],
       ['문서는 어디에 저장되나요?','편집실의 문서 이력은 현재 탭의 메모리에만 보관합니다. 새로고침하면 사라집니다.'],
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
@@ -1157,14 +1222,15 @@
       if(list.length>20 || list.some(t=>Array.from(t).length>40)){notify('표현은 20개까지, 각각 40자 이내로 입력하세요.',true);return;}
       localPrefs={default_genre:genre.input.value,protected_terms:list};window.HWTEditor.preferences(localPrefs,true);navigate('editor');
     });
-    add(root,heading('EDITOR PREFERENCES','이 탭의 편집 설정','보호할 표현은 기본 교정에서 전송에 동의할 때만 원문과 함께 전송됩니다. 새로고침하면 설정이 사라집니다.'),
-      genre.wrap,node('label','보호할 표현 · 한 줄에 하나','',{for:'pref-terms'}),terms,save);
+    const box=card();box.classList.add('portal-form','account-preferences');
+    add(root,heading('EDITOR PREFERENCES','문체 설정','보호할 표현은 기본 교정에서 전송에 동의할 때만 원문과 함께 전송됩니다. 새로고침하면 설정이 사라집니다.'),
+      add(box,genre.wrap,add(node('div',null,'portal-field'),node('label','보호할 표현 · 한 줄에 하나','',{for:'pref-terms'}),terms),actions(save)));
   }
   async function memberUsage(root){
     const u=await memberApi('/api/usage'),l=u.limits;
     const remaining=(limit,used,suffix)=>u.limits_enforced ?
       '남은 '+number(Math.max(0,limit-used))+suffix+' / 총 '+number(limit)+suffix : '무료 베타 · 제한 없음';
-    root.append(heading('MONTHLY USAGE','기존 계정 사용량',u.period+' · '+u.plan_code+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
+    root.append(heading('MONTHLY USAGE','이번 달 사용량',u.period+' · '+u.plan_code+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
     const stats=node('div',null,'portal-stats');
     add(stats, stat('분석 완료',number(u.review_count)+'회',remaining(l.monthlyReviews,u.review_count+u.reserved_count,'회')),
       stat('분석 글자 수',number(u.chars)+'자',remaining(l.monthlyChars,u.chars,'자')),
@@ -1457,6 +1523,7 @@
     const grid = node('div',null,'portal-two-columns');
     const manage = card('개인정보 삭제 및 탈퇴','일부 정보만 지우려면 고객 지원에 삭제 범위를 알려 주세요. 탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.');
     add(manage,actions(link('개인정보 삭제 요청','support?delete'),button('회원 탈퇴',()=>leaveAccount(uid),'portal-danger-quiet')));
+    manage.classList.add("account-delete");
     add(root,grid,manage);
     const {consents,history:records=[]} = await memberApi('/api/account/consents');
     if (!sameMember(uid) || !grid.isConnected) return;
@@ -1601,7 +1668,14 @@
     const landing=routeName==='home';
     document.body.classList.toggle('fa-landing',landing);
     const showEditor = routeName === 'editor' || login;
-    document.body.classList.toggle('fa-desk',showEditor);
+    const panel = !landing && !showEditor;
+    document.body.classList.toggle('fa-desk',!landing);
+    document.body.classList.toggle('fa-portal',panel);
+    portal.dataset.page = routeName;
+    if (routeName!=='account') accountTab = 'security';
+    const skip = document.getElementById('skip-main');
+    skip.href = panel ? '#portal-view' : landing ? '#fa-title' : '#source';
+    skip.textContent = panel || landing ? '본문으로 건너뛰기' : '문서 입력으로 건너뛰기';
     editor.hidden=!showEditor;
     portal.hidden=landing || showEditor;
     if(window.FactHome)window.FactHome.show(landing);
@@ -1637,6 +1711,12 @@
     if(routeName==='usage')renderRoute(false);
   }
   window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate,requireReviewLogin,canReview,confirmReview});
+  document.getElementById('skip-main').addEventListener('click',event=>{
+    const target = document.getElementById(event.currentTarget.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    target.focus();target.scrollIntoView({block:'nearest'});
+  });
   window.addEventListener('hashchange',()=>renderRoute(true));
 
   let accountKey;

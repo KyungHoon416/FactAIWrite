@@ -30,6 +30,7 @@
 <script defer src="/seo.js"></script>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/portal.css"><link rel="stylesheet" href="/policy.css"><link rel="stylesheet" href="/home/home.css">
 <link rel="stylesheet" href="/home/desk.css">
+<link rel="stylesheet" href="/home/account.css">
 <script defer src="/app.js"></script><script defer src="/auth.js"></script><script defer src="/welcome-payment.js"></script>
 <script defer src="/home/gsap.min.js"></script>
 <script defer src="/home/ScrollTrigger.min.js"></script>
@@ -38,12 +39,17 @@
 <script defer src="/portal.js"></script><script defer src="/import.js"></script><script defer src="/traffic.js"></script>
 </head>
 <body class="fa-landing">
-<a class="skip-link" href="#source">문서 입력으로 건너뛰기</a>
+<a class="skip-link" id="skip-main" href="#source">문서 입력으로 건너뛰기</a>
 <header class="site-header">
-  <a class="brand" href="#home" aria-label="FactAI 홈"><span class="brand-mark" aria-hidden="true"></span><span>FactAI<span class="brand-write">write</span> <small>문서 편집실</small></span></a>
+  <a class="brand" href="#home" aria-label="FactAI 홈"><span class="brand-mark" aria-hidden="true"></span><span>FactAI<span class="brand-write">write</span></span></a>
   <nav aria-label="계정과 도움말">
     <a href="#about" class="about-header">서비스 소개</a><span class="local-tag"><span aria-hidden="true"></span> 한국어 편집</span><a class="header-help" href="#help">이용 안내 <span aria-hidden="true">↗</span></a>
+    <a class="member-editor" href="#editor" aria-label="편집실로 돌아가기">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      <span>편집실<span>로 돌아가기</span></span>
+    </a>
     <a id="account-link" href="#login" aria-haspopup="dialog" aria-controls="login-dialog">로그인</a>
+    <button id="logout-button" type="button" aria-haspopup="dialog" hidden>로그아웃</button>
     <button type="button" class="desk-only" id="desk-menu" aria-expanded="false" aria-controls="desk-nav" aria-label="편집실 메뉴 열기">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18M3 12h18M3 18.5h18"/></svg>
     </button>
@@ -138,7 +144,7 @@
     <div><h2 id="fa-faq-heading" tabindex="-1">자주 묻는 질문</h2><a href="#help">이용 안내 보기 <span aria-hidden="true">↗</span></a></div>
     <div>
       <details><summary>어떤 부분을 교정하나요?</summary><p>FactAI가 자체 개발한 한국어 교정 엔진으로 장황한 표현과 어색한 문체, 띄어쓰기를 살펴봅니다. 교정한 문장이 원래 전하려던 뜻과 맞는지 확인한 뒤 사용해 주세요.</p></details>
-      <details><summary>원래 표현을 그대로 둘 수도 있나요?</summary><p>네. 교정 제안에서 ‘원본 유지’를 누르면 그 부분은 원래 표현으로 돌아가요. 미리보기에서 확인하고 원하는 변경만 적용하세요.</p></details>
+      <details><summary>원래 표현을 그대로 둘 수도 있나요?</summary><p>네. 원하는 교정 제안을 한 번 더 누르면 그 부분은 원래 표현으로 돌아가요. 미리보기에서 확인하고 원하는 변경만 적용하세요.</p></details>
       <details><summary>문서는 어떻게 처리되나요?</summary><p>로그인 후 기본 교정을 누르고 매번 전송에 동의하면 원문, 문서 유형, 보호할 표현을 FactAI 서버에서 일시적으로 처리합니다. 문서는 저장하거나 모델 학습에 사용하지 않으며 외부 AI 서비스로 보내지 않습니다. <a href="/privacy-policy.html#article-2">개인정보 처리방침</a></p></details>
     </div>
   </section>
@@ -209,7 +215,7 @@
               <input hidden disabled type="file" id="upload" accept=".txt,.docx,.pdf">
               <label id="file-note" for="pick" aria-live="polite">TXT · DOCX · PDF</label>
             </div>
-            <button id="clear" class="text-button" type="button">지우기</button>
+            <button id="clear" class="secondary" type="button" title="원문과 교정 결과 초기화" disabled>초기화</button>
             <div class="desk-action">
               <div class="sample-tip" id="sample-hint" hidden>
                 <span class="tip-step" aria-hidden="true">1</span>
@@ -218,7 +224,6 @@
               </div>
               <button id="review" type="button" aria-label="기본 교정">기본 교정 →</button>
             </div>
-            <button id="restore-original" type="button" disabled>원문으로 돌아가기</button>
           </div>
         </article>
         <article class="result-panel" aria-labelledby="preview-heading">
@@ -228,12 +233,12 @@
           <div id="preview" class="preview empty" tabindex="0" aria-label="편집 결과 미리보기"></div>
           <div class="panelbottom">
             <span id="input-hint"><span class="underline-key">밑줄</span> 변경한 표현</span>
-            <button id="copy" class="secondary" type="button" disabled>결과 복사</button>
+            <button id="copy" class="secondary" type="button" disabled>복사하기</button>
             <div id="sample-apply-hint" class="sample-tip" hidden>
               <span class="tip-step" aria-hidden="true">2</span>
               <span id="apply-instruction" role="status">‘교정하기’를 눌러 보세요.</span>
             </div>
-            <button id="accept" type="button" disabled>선택 결과 적용</button>
+            <button id="accept" type="button" disabled>교정하기</button>
           </div>
         </article>
       </div>
@@ -261,17 +266,18 @@
     </div>
     <div id="review-filters" aria-label="교정 제안 분류" role="group" hidden></div>
     <div id="list" class="list"></div>
-    <div id="decision-bar" hidden><span id="decision-count"></span><button id="apply-bottom" type="button">선택 결과 적용</button></div>
   </section>
-  <section id="writing-notes" aria-label="문서 점검" hidden></section>
-  <section id="execution" class="execution" aria-label="이번 교정의 엔진 실행 정보" hidden></section>
   <section id="guide" aria-labelledby="guide-heading">
     <h2 id="guide-heading">교정 결과 확인하기</h2>
-    <p>각 제안에서 ‘변경하기’ 또는 ‘원본 유지’를 선택하면 미리보기에 바로 반영돼요. 선택한 결과를 적용한 뒤 복사할 수 있어요.</p>
+    <p>제안을 누르면 해당 부분을 원문으로 되돌리거나 다시 반영할 수 있어요. ‘복사하기’로 미리보기의 글을 복사하고 ‘교정하기’로 선택한 내용을 확정하세요.</p>
     <a href="/privacy-policy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
   </section>
 </div>
-<section id="portal-view" hidden aria-label="워크스페이스 화면"></section>
+<!-- Source for the separate model details page. -->
+<div hidden>
+  <section id="execution" class="execution" aria-label="이번 교정의 엔진 실행 정보" hidden></section>
+</div>
+<section id="portal-view" hidden tabindex="-1" aria-label="서비스 메뉴"></section>
 </main>
 <dialog id="login-dialog" class="fact-modal" aria-label="로그인">
   <button id="login-close" type="button" class="modal-close" aria-label="로그인 창 닫기" autofocus>×</button>

@@ -75,6 +75,7 @@ def main():
             };
             location.hash='account';
         }""")
+        page.locator('#account-tab-privacy').click()
         expect(page.locator('#consent-document_storage')).to_be_visible()
         expect(page.get_by_role('link',name='개인정보 삭제 요청')).to_have_attribute('href','#support?delete')
         expect(page.get_by_role('button',name='회원 탈퇴')).to_be_visible()
@@ -95,7 +96,7 @@ def main():
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['kind']=='page_view'):
             check.check()
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['kind']=='page_view'):
-            page.locator('#workspace-nav a[href="#editor"]').click()
+            page.locator('.fa-copy .fa-go').click()
         page.evaluate("window.HWTAuth.user={getIdToken:async()=>'fixture'}")
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json.get('action')=='example'):
             page.locator('#example').click()

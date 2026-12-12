@@ -1,0 +1,94 @@
+// Real portal rendering with an in-memory account and no external requests.
+const {JSDOM} = require('jsdom');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const read = name => fs.readFileSync(path.join(__dirname,'../web_starter/static',name),'utf8');
+const tick = () => new Promise(resolve=>setImmediate(resolve));
+
+async function run() {
+  const {window:w} = new JSDOM(read('index.html'),{
+    url:'https://editor.test/#editor',runScripts:'outside-only',pretendToBeVisual:true
+  });
+  const d=w.document, $=id=>d.getElementById(id);
+  const goto=async link=>{
+    const moved=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+    link.click();await moved;await tick();
+  };
+  const calls=[];
+  let changed, signedOut=false;
+  const auth=w.HWTAuth={
+    ready:true,available:true,user:{uid:'fixture'},
+    profile:{uid:'fixture',display_name:'테스트',username:'example',plan_code:'free'},
+    betaFree:true,paymentMode:'off',onChange(fn){changed=fn;},
+    plans:async()=>[{name:'무료',code:'free',description:'테스트 요금제'}],
+    async signOut(all){
+      assert.equal(all,false);
+      signedOut=true;auth.profile=auth.user=null;changed();
+    },
+    async api(url){
+      calls.push(url);
+      if(url==='/api/account/consents')return {consents:{document_storage:{granted:false},feedback_stats:{granted:false}}};
+      throw new Error('Unexpected request '+url);
+    }
+  };
+  w.scrollTo=w.HTMLElement.prototype.scrollIntoView=()=>{};
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+  w.fetch=async url=>{assert.equal(url,'/api/health');return {ok:false};};
+  for(const file of ['seo.js','app.js','home/desk.js','portal.js'])w.eval(read(file));
+  const el=d.createElement('style');
+  el.textContent=['style.css','portal.css','home/desk.css','home/account.css'].map(read).join('\n');
+  d.head.append(el);
+  const visible=node=>w.getComputedStyle(node).display!=='none';
+  await tick();
+  assert.ok($('account-link').hidden && !$('logout-button').hidden);
+  assert.equal($('logout-button').textContent,'로그아웃');
+  assert.ok(!visible(d.querySelector('.member-editor')) && !$('source').readOnly);
+  assert.ok(visible($('clear')) && $('clear').disabled && !visible(d.querySelector('.result-panel')));
+  $('source').value='돌아와도 유지되는 글';
+  $('source').dispatchEvent(new w.Event('input'));
+  assert.ok(!$('clear').disabled);
+  $('logout-button').click();
+  assert.ok($('confirm-real-logout'));
+  $('portal-dialog').close();
+  assert.equal(signedOut,false);
+  $('desk-menu').click();
+  await goto(d.querySelector('#desk-nav a[href="#pricing"]'));
+  await goto(d.querySelector('#portal-view a[href="#account"]'));
+  assert.equal($('portal-view').dataset.page,'account');
+  assert.ok(d.body.classList.contains('fa-portal') && visible(d.querySelector('.member-editor')));
+  assert.equal($('account-name').textContent,'테스트');
+  assert.equal($('account-email').textContent,'아이디 example');
+  assert.deepEqual([...d.querySelectorAll('.account-shortcut')].map(a=>a.hash),['#settings','#history','#usage','#pricing','#support']);
+  assert.equal(d.querySelectorAll('[role="tab"]').length,4);
+  assert.ok(!$('account-security').hidden && $('account-privacy').hidden);
+  assert.equal($('consent-document_storage'),null);
+  $('rename-account-open').click();
+  assert.equal($('rename-account').value,'테스트');
+  $('portal-dialog').close();
+  $('account-tab-security').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight'}));
+  assert.equal(d.activeElement,$('account-tab-billing'));
+  assert.ok($('account-security').hidden && !$('account-billing').hidden);
+  assert.match($('account-billing').textContent,/결제 준비 중/);
+  $('account-tab-marketing').click();
+  const [marketing,email]=d.querySelectorAll('#account-marketing input');
+  assert.ok(email.disabled && !marketing.checked);
+  marketing.click();assert.equal(email.disabled,false);
+  assert.equal(calls.length,0);
+  $('account-tab-privacy').click();await tick();
+  assert.ok($('consent-document_storage') && !$('account-privacy').hidden);
+  $('account-tab-security').click();
+  $('account-tab-privacy').click();await tick();
+  assert.deepEqual(calls,['/api/account/consents']);
+  await goto(d.querySelector('.member-editor'));
+  assert.ok(!$('editor-view').hidden && $('portal-view').hidden);
+  assert.equal($('source').value,'돌아와도 유지되는 글');
+  $('logout-button').click();$('confirm-real-logout').click();await tick();
+  assert.ok(signedOut && $('logout-button').hidden && !$('account-link').hidden);
+  assert.equal($('source').value,'');
+  assert.ok($('clear').disabled && $('source').readOnly);
+  w.close();
+  console.log('PASS member profile, tabs, permissions, return to draft and logout');
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

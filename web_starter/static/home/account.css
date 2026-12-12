@@ -1,0 +1,236 @@
+/* Portal screens use the editor's type, blue palette and paper background. */
+.site-header .member-editor{display:none}
+.fa-portal .site-header .member-editor{
+  display:inline-flex;gap:7px;align-items:center;white-space:nowrap;min-height:42px;
+}
+.fa-portal .site-header .member-editor:hover{color:var(--blue)}
+.member-editor svg,.account-shortcut svg{
+  fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+}
+.member-editor svg{width:19px;height:19px}
+.fa-portal.fa-desk>main{
+  background:linear-gradient(115deg,#dcedff,transparent 35%,transparent 68%,#e0f1ff) top/100% 440px no-repeat,
+    linear-gradient(#edf7ff,#f6faff 430px,#fff 1050px);
+}
+.fa-portal.fa-desk>main:before{
+  display:block;inset:auto 0 0;height:min(630px,75%);opacity:.55;
+}
+.fa-portal #portal-view{
+  --sheet:0 16px 50px -22px #2648982b;--inset:clamp(22px,3vw,36px);
+  width:min(100%,1080px);margin:auto;overflow-wrap:anywhere;
+  padding:clamp(34px,5.4vh,68px) 0 clamp(52px,9vh,100px);
+  min-height:clamp(600px,calc(100svh - 144px),975px);
+}
+.fa-portal #portal-view[data-page=account]{width:min(100%,1030px)}
+.fa-portal .portal-page-head{margin:0 0 28px;align-items:center}
+.fa-portal .portal-page-head>.portal-actions{margin:0;flex:none;gap:16px}
+.fa-portal .eyebrow,.fa-portal .portal-auth-story{display:none}
+.fa-portal :is(.account-title,.portal-title){
+  color:var(--ink);font-size:clamp(30px,3.1vw,45px);font-weight:785;
+  line-height:1.32;letter-spacing:-.047em;margin:0 0 12px;
+}
+.fa-portal .account-title{text-align:center;margin-bottom:clamp(34px,5vh,55px)}
+.account-title em{font-style:normal;color:var(--blue);position:relative;display:inline-block}
+.account-title em:after{
+  content:"";position:absolute;left:-4%;right:-4%;top:99%;height:.15em;
+  border-top:.105em solid #70a7ff;border-radius:50%;transform:rotate(-3deg);
+}
+.fa-portal :is(.portal-lead,.portal-muted,.portal-card>p,.portal-empty p,.portal-stat small,.portal-field-help,.portal-summary dt){
+  font-size:15px;line-height:1.7;color:#516581;
+}
+.fa-portal :is(.portal-card,.portal-empty,.portal-document-card,.portal-stat,.portal-plan-card,.account-overview,.account-settings){
+  border:1px solid var(--line);border-radius:23px;background:white;box-shadow:var(--sheet);
+  padding:var(--inset);min-width:0;
+}
+.fa-portal .portal-card{margin-bottom:20px}
+.fa-portal :is(.portal-two-columns,.public-feature-grid)>.portal-card{margin-bottom:0}
+.fa-portal :is(.portal-card>h2,.portal-empty h2,.portal-plan-card h2,#account-privacy-heading){
+  font-size:21px;font-weight:735;letter-spacing:-.037em;margin:0 0 14px;color:var(--ink);
+}
+.fa-portal .portal-card>h3{font-size:17px}
+.fa-portal :is(.portal-notice,.portal-current-plan,.public-statement,.model-overview,.portal-neutral-block){
+  background:#f2f7ff;border:1px solid #dce9ff;border-radius:15px;
+}
+.fa-portal :is(.portal-notice,.model-overview) p{font-size:14px;color:#38527e}
+.fa-portal .portal-notice.warm{background:#fff9ed;border-color:#f3e5bb}
+.fa-portal .portal-notice.warm p{color:#715021}
+.fa-portal :is(.portal-pill,.portal-empty-mark,.public-error-mark){
+  border:none;background:var(--soft);color:#194ecb;font-weight:650;
+}
+.fa-portal .portal-pill{font-size:13px;border-radius:10px;white-space:normal}
+.fa-portal .portal-empty{padding-block:44px}
+.fa-portal .portal-avatar{background:var(--soft);color:var(--blue);flex-shrink:0;font-weight:730}
+.fa-portal .portal-link,.fa-portal .portal-actions .portal-link{color:#174ccc;font-size:14px}
+.fa-portal .portal-link:hover{color:#00349a}
+.fa-portal :is(.portal-table th,.portal-table tbody tr:hover,.portal-document-text,.portal-progress){background:#f5f9ff}
+.fa-portal :is(.portal-table td,.portal-table th,.portal-document-text,.portal-summary dd){font-size:14px;border-color:var(--line)}
+.fa-portal :is(.portal-stats,.portal-two-columns,.portal-document-grid,.portal-plan-grid,.public-feature-grid){gap:18px}
+.fa-portal .portal-plan-card.is-featured{border-color:#9dbcff;background:#f5f9ff}
+.fa-portal .portal-billing-switch{background:#f1f6ff;border-color:var(--line);border-radius:14px}
+.fa-portal #portal-view .portal-billing-switch button{background:none;border-color:transparent;color:var(--muted)}
+.fa-portal #portal-view .portal-billing-switch button:is(.is-selected,:hover){background:white;color:var(--blue);border-color:var(--line)}
+.fa-portal .portal-progress::-webkit-progress-value{background:var(--blue)}
+.fa-portal .portal-progress::-moz-progress-bar{background:var(--blue)}
+.fa-portal .portal-progress::-webkit-progress-bar{background:var(--soft)}
+.fa-portal .portal-document-title{font-size:19px;color:var(--ink)}
+.fa-portal :is(.portal-document-title:hover,.portal-feature-list li:before,.portal-stat strong,.portal-plan-card.is-featured .portal-plan-overline){color:var(--accent)}
+
+/* Forms, dialogs and action feedback */
+.fa-desk :is(#portal-view,.portal-dialog) :is(button,.portal-button-link){
+  font:inherit;font-size:15px;line-height:1.4;letter-spacing:-.025em;font-weight:640;
+  border-radius:13px;min-height:45px;padding:10px 17px;
+}
+.fa-desk :is(#portal-view,.portal-dialog) :is(button:not([class]),button.primary,.portal-button-link:not(.secondary)){
+  background:var(--blue);color:white;border-color:transparent;
+}
+.fa-desk :is(#portal-view,.portal-dialog) :is(button:not([class]),button.primary,.portal-button-link:not(.secondary)):hover:not(:disabled){background:#073ee7}
+.fa-desk :is(#portal-view,.portal-dialog) .secondary{
+  border:1px solid #d5e3fa;background:white;color:#234d9f;
+}
+.fa-desk :is(#portal-view,.portal-dialog) :is(.secondary,.text-button,.portal-password-toggle):hover:not(:disabled){
+  background:var(--soft);border-color:#c6dbff;color:var(--blue);
+}
+.fa-desk :is(#portal-view,.portal-dialog) :is(.portal-danger-quiet,.text-button,.portal-password-toggle){background:transparent}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-danger-quiet{color:#ab3643}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-danger-quiet:hover:not(:disabled){background:#fff1f3}
+.fa-desk :is(#portal-view,.portal-dialog) button:disabled{opacity:.58;cursor:not-allowed}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-field label{font-size:14px;line-height:1.4;color:#364d6d;font-weight:580}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-field :is(input,textarea,select){
+  width:100%;min-width:0;min-height:46px;border:1px solid #d8e4f6;border-radius:12px;
+  color:var(--ink);background-color:#fbfdff;padding:10px 13px;font:inherit;font-size:16px;
+}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-field .portal-password-wrap input{padding-right:68px}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-password-toggle{min-height:36px;padding:4px 10px;font-size:13px}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-field :is(input,textarea,select):focus{
+  outline:0;border-color:#8eafff;box-shadow:0 0 0 3px #174cff12;background-color:white;
+}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-field [aria-invalid=true]{border-color:#ce6b75}
+.fa-desk :is(#portal-view,.portal-dialog) input[type=checkbox]{accent-color:var(--blue)}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-form-error{color:#af2b38;font-size:14px}
+.fa-desk .portal-toast{background:#173777;border-radius:16px;border:none;color:white;font-size:15px;box-shadow:0 12px 32px #0d316a20}
+.fa-desk .portal-toast.is-error{background:#962b3a}
+.fa-desk .portal-dialog .portal-close{padding:5px;min-height:38px;min-width:38px;font-size:21px;border-radius:50%}
+.fa-portal .signup-consents{border-radius:16px;padding:16px 20px;color:#38506e;font-size:15px}
+.fa-portal .signup-consents a{color:#174ccc;font-size:14px}
+.fa-portal .signup-consents legend{color:var(--ink);font-size:17px}
+.fa-portal .portal-auth-layout{display:block;max-width:510px;margin:0 auto}
+.fa-portal .portal-auth-layout .portal-pill{display:none}
+.fa-portal .portal-auth-layout .portal-title{font-size:27px;text-align:center;margin-bottom:18px}
+.fa-portal .portal-auth-tabs a{color:#526583;font-size:16px}
+.fa-portal .portal-auth-tabs a[aria-current=page]{color:var(--blue);border-color:var(--blue)}
+.fa-portal .portal-auth-layout .portal-card>.portal-muted{font-size:14px}
+.fa-portal .account-preferences{max-width:780px;margin-inline:auto}
+
+/* Profile and quick links */
+.fa-portal .account-overview{position:relative;margin-bottom:24px;padding-bottom:0}
+.account-overview:after{
+  content:"";position:absolute;bottom:calc(100% - 6px);right:4.5%;width:clamp(68px,7vw,96px);
+  aspect-ratio:7/6;background:url("./check.webp") center/contain no-repeat;pointer-events:none;
+  filter:drop-shadow(0 5px 4px #22429320);
+}
+@media(prefers-reduced-motion:no-preference){
+  body:not(:has(.fa-motion.paused)) .account-overview:after{animation:login-check-hop .68s .16s 2;transform-origin:42% 88%}
+}
+.account-profile,.account-identity,.account-facts{display:flex;align-items:center}
+.account-profile{justify-content:space-between;padding-bottom:28px;gap:24px}
+.account-identity{gap:16px;min-width:0}
+.account-who{min-width:0}
+#account-name{font-size:24px;font-weight:730;letter-spacing:-.04em;line-height:1.35;margin:0}
+#account-email{font-size:15px;color:var(--muted);margin:3px 0 0;line-height:1.45}
+.fa-portal #portal-view #rename-account-open{padding:8px 14px;min-height:38px;font-size:14px;flex:none;border-radius:30px}
+.account-facts{margin:0;flex-shrink:0}
+.account-facts div{padding:0 clamp(15px,2.2vw,30px);text-align:center}
+.account-facts div+div{border-left:1px solid #e7eef9}
+.account-facts div:last-child{padding-right:6px}
+.account-facts dt{font-size:14px;color:var(--muted)}
+.account-facts dd{font-size:16px;font-weight:640;line-height:1.3;margin:6px 0 0}
+.account-facts div:last-child dd{color:var(--blue)}
+.account-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid #e4ecf9;padding:14px 0}
+.account-shortcut{
+  display:flex;gap:9px;align-items:center;justify-content:center;
+  padding:12px 2px;text-decoration:none;color:#233d65;font-size:16px;font-weight:620;
+  border-radius:15px;transition:background .16s,color .16s;
+}
+.account-shortcut svg{width:37px;height:37px;padding:8px;border-radius:12px;color:var(--blue);background:var(--soft)}
+.account-shortcut:hover{color:var(--blue);background:#f3f7ff}
+.fa-portal .account-settings{padding:0}
+.account-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-bottom:1px solid var(--line);padding:0 var(--inset)}
+.fa-portal #portal-view .account-tab{
+  position:relative;border:0;color:#61738e;background:transparent;padding:20px 4px;font-size:17px;
+}
+.fa-portal #portal-view .account-tab:is([aria-selected=true],:hover){color:var(--blue)}
+.account-tab[aria-selected=true]:after{
+  content:"";position:absolute;inset:auto 0 -1px;background:var(--blue);height:3px;border-radius:9px;
+}
+.account-panel{padding:var(--inset);border-radius:0 0 23px 23px}
+.account-panel:focus-visible{outline:2px solid #70a7ff;outline-offset:-3px}
+.account-panel>.portal-card,.account-panel>.member-page>.portal-card{
+  box-shadow:none;padding:0;border:0;border-radius:0;margin:0;
+}
+.account-panel>.portal-card+.portal-card,.account-panel>.member-page>:is(.account-delete,.portal-card+.portal-card){
+  border-top:1px solid #e4ecf9;margin-top:24px;padding-top:24px;
+}
+.account-panel .portal-two-columns>.portal-card{box-shadow:none;background:#f7faff;border-radius:16px;padding:22px}
+.account-panel .portal-actions{flex-wrap:wrap;margin-top:16px}
+.account-panel .signup-consents{margin-top:0}
+#change-password-form{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:14px}
+#change-password-submit{min-height:46px}
+#change-password-error{order:1;grid-column:1/-1;margin:0}
+@media(max-width:925px){
+  .account-profile{display:block}
+  .account-identity{width:100%}
+  #rename-account-open{margin-left:auto}
+  .account-facts{justify-content:space-evenly;margin-top:22px}
+  .account-facts div,.account-facts div:last-child{padding-inline:5px;flex:1}
+  .account-shortcut{flex-direction:column;gap:6px;font-size:15px}
+  #change-password-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #change-password-error{order:0}
+  #change-password-submit{grid-column:1/-1;justify-self:end}
+}
+@media(max-width:760px){
+  .fa-portal #portal-view{--inset:20px;padding:32px 0 48px;min-height:calc(100svh - 104px)}
+  .fa-portal .portal-page-head{align-items:flex-start;gap:15px;flex-direction:column;margin-bottom:20px}
+  .fa-portal .portal-auth-layout>.portal-card{padding:var(--inset)}
+  .fa-portal :is(.portal-card,.portal-empty,.portal-document-card,.portal-stat,.portal-plan-card,.account-overview,.account-settings){border-radius:18px}
+  .fa-portal :is(.portal-two-columns,.portal-document-grid,.portal-plan-grid,.public-feature-grid){grid-template-columns:minmax(0,1fr)}
+  .fa-portal :is(.portal-card>h2,#account-privacy-heading){font-size:19px}
+  .fa-portal .portal-notice{flex-wrap:wrap;gap:8px}
+  .fa-portal :is(.portal-card>p,.portal-muted,.portal-lead,.portal-empty p,.portal-field-help,.portal-stat small,.signup-consents){font-size:14px}
+  .account-overview:after{width:60px}
+  .account-profile{padding-bottom:20px}
+  .account-shortcuts{margin-inline:-8px;padding-block:10px}
+  .account-shortcut{padding-block:8px;font-size:13px}
+  .account-tabs{padding:0 8px}
+  .fa-portal #portal-view .account-tab{font-size:15px;padding:16px 1px}
+  .account-panel .portal-two-columns>.portal-card{padding:16px}
+  #change-password-form{grid-template-columns:minmax(0,1fr)}
+  #change-password-submit{width:100%}
+}
+@media(max-width:560px){
+  .fa-portal .member-editor span span{display:none}
+  .fa-portal .site-header .member-editor{gap:4px;font-size:14px}
+  .fa-portal .account-overview{margin-bottom:16px}
+  .account-identity{gap:10px}
+  .account-identity .portal-avatar{width:45px;height:45px;font-size:20px}
+  #account-name{font-size:20px}
+  #account-email{font-size:13px}
+  .fa-portal #portal-view #rename-account-open{font-size:13px;padding:7px 10px}
+  .account-facts{align-items:start;display:grid;grid-template-columns:1.3fr .9fr 1fr}
+  .account-facts dt{font-size:12px}
+  .account-facts dd{font-size:14px}
+  .account-facts div:first-child{padding-left:0}
+  .account-shortcut{font-size:clamp(11px,3.2vw,14px);padding-inline:0}
+  .fa-portal #portal-view .account-tab{font-size:clamp(12px,3.55vw,15px)}
+  .account-panel .portal-actions{align-items:stretch;gap:9px}
+  .account-panel .portal-actions button{flex:1 auto}
+  .fa-portal .signup-consents{padding:10px 14px}
+}
+@media(max-width:380px){
+  .fa-portal #portal-view{--inset:15px}
+  .fa-portal .site-header nav{gap:6px}
+  .fa-portal .site-header .member-editor span{display:none}
+  .fa-portal .site-header .member-editor{justify-content:center;width:32px}
+  .account-shortcut svg{width:32px;height:32px;padding:7px}
+  .account-facts dd{font-size:12px}
+  .account-identity .portal-avatar{width:36px;height:36px;font-size:18px}
+}
