@@ -206,7 +206,6 @@
     }
     if (routeName===(signedIn?'account':'login')) account.setAttribute('aria-current','page');
     else account.removeAttribute('aria-current');
-    document.getElementById('logout-button').hidden = !signedIn;
     const matching = routeName === 'billing' ? 'pricing' : routeName;
     document.querySelectorAll('#workspace-nav a').forEach(anchor => {
       const current = anchor.getAttribute('href') === '#' + matching;
@@ -249,11 +248,6 @@
         catch (failure) { notify(failure.message, true); }
       }, true);
   }
-  document.getElementById('logout-button').addEventListener('click', () => {
-    // The menu closes when the dialog opens. Restore focus to its visible trigger on cancel.
-    document.getElementById('desk-menu').focus({preventScroll:true});
-    requestLogout();
-  });
   function logout() {
     confirmAction('이 탭의 체험을 끝낼까요?',
       '체험 계정, 저장한 문서, 사용량, 플랜 선택과 현재 편집기 입력을 모두 지웁니다. 필요한 문서는 먼저 TXT로 내려받으세요.',
@@ -665,13 +659,7 @@
     panels.marketing.append(add(card(),preferences.box,saveMarketing));
     add(panels.security, add(card('로그아웃'),
       node('p', '로그아웃하면 작성 중인 글과 이 탭에 보관한 문서가 사라져요. 필요한 결과는 먼저 저장해 주세요.', 'portal-muted'),
-      actions(
-        button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}),
-        button('모든 기기에서 로그아웃', () => confirmAction('모든 기기에서 로그아웃할까요?', '다른 기기의 로그인도 1시간 안에 만료됩니다.',
-          '모두 로그아웃', 'confirm-real-logout-all', async () => {
-            try { await window.HWTAuth.signOut(true); navigate('editor'); notify('모든 기기에서 로그아웃했습니다.'); }
-            catch (failure) { notify(failure.message, true); }
-          }, true), 'portal-danger-quiet', {id:'logout-everywhere'}))));
+      actions(button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}))));
   }
 
   function renderPricing() {
