@@ -52,6 +52,8 @@ main{max-width:1280px;margin:auto;padding:52px 40px 0}.intro{display:flex;align-
 .execution ul{list-style:none;padding:0;margin:8px 0}
 .execution li{padding:6px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .execution p{color:var(--muted);margin:6px 0}
+.execution .execution-coverage{color:var(--ink);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
+.execution details p{overflow-wrap:anywhere}
 .execution .execution-warning{color:var(--error)}
 
 footer .business-details{width:100%;border-top:1px solid var(--line);margin-top:6px;padding-top:18px;color:#52675e;font-size:13px;line-height:1.85;word-break:keep-all}

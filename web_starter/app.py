@@ -190,8 +190,8 @@ IN_SERVICE = (
     ("style_generator_v50", "sentence_generation_suggestions", "generation_mode=suggest"),
     ("edit_router_v32", "routing", "neural_mode=standard"),
     ("gap_editor", "correction_candidates", "neural_mode=standard"),
-    ("attention_editor_v23", "particle_candidates", "neural_mode=standard (router or particle-path signal)"),
-    ("semantic_pair_v24", "meaning_cross_check", "neural_mode=standard"),
+    ("attention_editor_v23", "particle_candidates", "neural_mode=standard"),
+    ("semantic_pair_v24", "meaning_cross_check", "neural_mode=standard (verified candidates)"),
 )
 
 

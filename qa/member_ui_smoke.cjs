@@ -37,7 +37,7 @@ const usage={plan_code:'free',period:'2026-12',reset_at:'2027-01-01',limits_enfo
   review_count:2,chars:30,reserved_count:0,limits};
 const prefs={default_genre:'resume',protected_terms:['서울','부산'],allow_structure:true,generation_mode:'suggest'};
 const consent={granted:true,current_policy_version:'2026-12-07'};
-let doc, session;
+let doc, session, reviews=0;
 const auth={ready:true,available:true,betaFree:true,user:{uid:'test',getIdToken:async()=>'mock'},
   profile:{uid:'test',username:'user',plan_code:'free'},onChange:fn=>session=fn,
   plans:async()=>[{name:'Free',prices:{monthly:0,yearly:0},limits,example:true}],
@@ -66,6 +66,16 @@ const ctx={confirm:()=>true,document:{body,addEventListener(){},getElementById:i
   scrollTo(){},dispatchEvent(event){changes[event.type]?.(event)},addEventListener:(k,fn)=>changes[k]=fn,HWTAuth:auth,
   async fetch(path,opts){
     if(path==='/api/health')return {ok:true,status:200,json:async()=>({status:'ok',engine_version:'5.0.0',service_version:'0.2.0',mode:'local_demo',accounts:'firebase'})};
+    if(path==='/api/ai-review'){
+      reviews++;
+      assert.equal(opts.headers['X-AI-Consent'],'review-once-v1');
+      assert.equal(opts.headers.Authorization,'Bearer mock');
+      const {text}=JSON.parse(opts.body);
+      assert.equal(text,'서울에서 작성할때');
+      return {ok:true,status:200,json:async()=>({original:text,edits:[
+        {start:5,end:9,original:'작성할때',replacement:'작성할 때',default_selected:false}
+      ]})};
+    }
     throw Error('Unexpected fetch: '+path);
   }};
 ctx.window=ctx;
@@ -79,7 +89,10 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
 (async()=>{
   await flush();
   els.genre.value='resume';els.source.value='서울에서 작성할때';await els.source.emit('input');
-  await els.review.emit('click');await els.accept.emit('click');assert.equal(els.copy.disabled,false);
+  await els.review.emit('click');assert.equal(reviews,0);
+  await id('confirm-review').emit('click');assert.equal(reviews,1);
+  assert.equal(els.accept.disabled,true);
+  await els.all.emit('click');await els.accept.emit('click');assert.equal(els.copy.disabled,false);
   await els['save-history'].emit('click');await submit('confirm-save');
   await route('history');assert(portal.nodes().some(n=>n['data-action']==='open-document'));
   assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));
@@ -111,5 +124,5 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   await flush();
   assert.equal(els.source.value,'');
   assert.equal(els['share-stats'],undefined);
-  console.log('PASS member UI mock: tab preferences, offline review, apply, local history, consents, support, navigation, sign-out');
+  console.log('PASS member UI mock: tab preferences, consented review, apply, local history, consents, support, navigation, sign-out');
 })().catch(err=>{console.error(err);process.exitCode=1});

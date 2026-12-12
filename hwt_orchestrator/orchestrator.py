@@ -1,28 +1,19 @@
-"""Neural correction stage that runs after the frozen engine review.
+"""Request-scoped correction pipeline around the read-only HWT engine.
 
-Order per editable sentence (unit):
-  1. edit_router_v32     routes the unit: its probabilities, together with the
-                         engine's own particle-path signal, decide whether the
-                         particle specialist (attention_editor_v23) also runs.
-  2. gap_editor          active version from the registry (spacing / spelling /
-                         particle correction).
-  3. validators          deterministic licence check for every difference.
-  4. semantic_pair_v24   cross-check: reject if it predicts a meaning change.
-  5. editorial_rank_v50  score; picks between competing specialist candidates.
-  6. engine checks       pair_evidence + context_audit per unit and document.
-
-Only verified corrections are added, as span edits with ``source="neural"``.
-Every model call is recorded; models that did not run are listed with a reason.
-The engine package is imported read-only and never modified.
+Both specialists run on each editable segment. Router scores are diagnostic.
+Local changes from the editors and bounded contextual rules are deduplicated,
+licensed, checked for meaning and ranked before document-wide verification.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
@@ -168,13 +159,25 @@ class Tracker:
         self.accepted = {k: 0 for k in self.ROLES}
         self.rejections: dict[str, int] = {}
         self.skips: dict[str, int] = {}
+        self.failures: dict[str, int] = {}
+        self.units = self.segments = self.protected = 0
+        self.total = self.contextual = self.duplicates = self.kept = 0
+
+    def fail(self, name):
+        self.failures[name] = self.failures.get(name, 0) + 1
+
+    def coverage(self):
+        return {"units": self.units, "segments": self.segments, "protected_spans": self.protected,
+                "candidates": self.total, "context_candidates": self.contextual, "duplicates": self.duplicates,
+                "rejected": sum(self.rejections.values()), "accepted": self.kept, "model_errors": self.failures}
 
     def run(self, name, fn, *args):
         t = time.perf_counter()
         try:
-            return fn(*args)
-        finally:
+            result = fn(*args)
             self.calls[name] += 1
+            return result
+        finally:
             self.ms[name] += (time.perf_counter() - t) * 1000
 
     def reject(self, reason):
@@ -229,7 +232,10 @@ def execution_summary(tracker: Tracker | None, mode: str, report: dict, cfg: dic
                                 "ms": round(tracker.ms[name], 2), "candidates": tracker.candidates[name],
                                 "candidates_accepted": tracker.accepted[name], "role": role})
             else:
-                not_invoked.append({"model_id": model_id, "reason": "no_eligible_input"})
+                reason = "model_error" if name in tracker.failures else (
+                    "no_verified_candidates" if tracker.segments and name in ("semantic_pair_v24", "editorial_rank_v50")
+                    else "no_eligible_input")
+                not_invoked.append({"model_id": model_id, "reason": reason})
         loaded_ids = [cfg["gap_id"] if k == "gap_editor" else k for k in loaded["parameters"]]
         loaded_params = sum(loaded["parameters"].values())
     if gen_invoked:
@@ -241,7 +247,7 @@ def execution_summary(tracker: Tracker | None, mode: str, report: dict, cfg: dic
     return {**base, "release_id": cfg["release_id"] if cfg and tracker is not None else None,
             "models_loaded": loaded_ids, "parameters_loaded": loaded_params,
             "models_invoked": invoked, "parameters_invoked": sum(m["parameters"] or 0 for m in invoked),
-            "models_not_invoked": not_invoked,
+            "models_not_invoked": not_invoked, "coverage": tracker.coverage() if tracker is not None else None,
             "rejection_counts": tracker.rejections if tracker else {}, "skip_counts": tracker.skips if tracker else {}}
 
 
@@ -290,115 +296,231 @@ def edit_id(report: dict, edit: dict, release_id: str, service_version: str) -> 
 
 # --------------------------------------------------------------------------- stage
 
-def _unit_candidates(s: str, models: dict, tracker: Tracker, genre: str) -> list[dict]:
-    """Collect verified corrections for one unit.
+def _protected_mask(text: str, required: list[str]) -> bytearray:
+    """Mask real protected spans, including repetitions and overlapping terms."""
+    from clre.document_editor import protected_spans
+    from clre.reconstruction import PROTECTED
 
-    A specialist's whole-sentence output is split into word-level spans and each
-    span is licensed on its own, so one bad change does not discard a good fix in
-    the same sentence. The surviving spans form one candidate sentence.
-    """
-    from clre.neural_grammar import legal_paths
-    from hwt_orchestrator.validators import verify_correction
-    probs = tracker.run("edit_router_v32", models["edit_router_v32"].predict, s)
-    specialists = ["gap_editor"]
-    if probs.get("grammar", 0) >= 0.05 or len(legal_paths(s)) > 1:
-        specialists.append("attention_editor_v23")
+    spans, unmatched = protected_spans(text)
+    if unmatched:
+        return bytearray(b"\1") * len(text)
+    mask = bytearray(len(text))
+    for a, b in spans:
+        mask[a:b] = b"\1" * (b - a)
+    # Engine spans include paired delimiters, URLs and emails. Extend the
+    # DOI/ISBN marker to the identifier itself, even when it contains hyphens.
+    for match in re.finditer(r"\b(?:doi\b[:\s]*\S+|ISBN\b[:\s]*(?:[\dX-][ \t]*)+)", text, re.I):
+        mask[match.start():match.end()] = b"\1" * len(match[0])
+    for m in PROTECTED.finditer(text):
+        mask[m.start():m.end()] = b"\1" * len(m[0])
+    for term in set(required):
+        if not term:
+            continue
+        start = text.find(term)
+        while start >= 0:
+            mask[start:start + len(term)] = b"\1" * len(term)
+            start = text.find(term, start + 1)
+    return mask
+
+
+def _segments(text: str, units: list[dict], mask: bytearray):
+    """Use original code point offsets even across quotes, CRLF and long lines."""
+    limit = MAX_UNIT_CHARS - 4  # room for insertions during pair verification
+    for unit in units:
+        pos, end = unit["start"], unit["end"]
+        if unit.get("protected") and not any(mask[pos:end]):
+            continue  # unknown protection from a future engine version
+        while pos < end:
+            if mask[pos] or text[pos].isspace():
+                pos += 1
+                continue
+            stop = pos
+            while stop < end and not mask[stop] and text[stop] not in "\r\n" and stop - pos < limit:
+                stop += 1
+            if stop < end and not mask[stop] and not text[stop].isspace():
+                # Prefer the end of a word. A single oversized token still
+                # advances, but cannot be rewritten across the artificial seam.
+                split = next((i for i in range(stop - 1, pos, -1) if text[i].isspace()), None)
+                if split is not None:
+                    stop = split
+            segment = text[pos:stop].rstrip()
+            if any(c.isalnum() for c in segment):
+                yield unit, pos, segment
+            pos = stop
+
+
+def _particle_candidate(editor, s):
+    # Preserve the trained path decoder where it actually runs. Its copy-only
+    # shortcut otherwise bypasses the network, so score the raw token actions
+    # and limit them to verified particle corrections below.
+    out = editor.generate(s)
+    if out.get("model_scored") is False:
+        return {"candidate": editor.raw(s), "particles_only": True}
+    return out
+
+
+def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]:
+    """Run both editors for every segment and consolidate identical local edits."""
+    from hwt_orchestrator.validators import contextual_edits, verify_correction
+    jobs = {
+        "gap_editor": pool.submit(tracker.run, "gap_editor", models["gap_editor"].generate, s),
+        "attention_editor_v23": pool.submit(tracker.run, "attention_editor_v23", _particle_candidate,
+                                            models["attention_editor_v23"], s),
+    }
+    try:
+        probs = tracker.run("edit_router_v32", models["edit_router_v32"].predict, s)
+    except Exception:
+        tracker.fail("edit_router_v32")
+        probs = {}
+
     found = {}
-    for name in specialists:
-        out = tracker.run(name, models[name].generate, s)
+
+    def nominate(a, b, repl, source, particles_only=False):
+        if s[a:b] == repl:
+            return
+        tracker.total += 1
+        if source in tracker.candidates:
+            tracker.candidates[source] += 1
+        else:
+            tracker.contextual += 1
+        local = s[:a] + repl + s[b:]
+        if local in found:
+            tracker.duplicates += 1
+        entry = found.setdefault(local, {"span": (a, b, repl), "sources": [], "router": probs,
+                                         "particles_only": True})
+        entry["sources"].append(source)
+        entry["particles_only"] &= particles_only
+        if b - a < entry["span"][1] - entry["span"][0]:
+            entry["span"] = (a, b, repl)
+
+    for name, job in jobs.items():
+        try:
+            out = job.result()
+        except Exception:
+            tracker.fail(name)
+            continue
         cand = out.get("candidate")
         if not out.get("terminated", True) or not cand or cand == s:
             continue
-        tracker.candidates[name] += 1
         spans = span_edits(s, cand)
         if not spans:
-            tracker.reject("span_split"); continue
-        good = []
-        for a, b, repl in spans:
-            verdict = verify_correction(s, s[:a] + repl + s[b:])
-            if verdict["ok"]:
-                good.append((a, b, repl))
-            else:
-                tracker.reject("verifier:" + (verdict["reason"] or "unknown"))
-        if not good:
+            tracker.total += 1
+            tracker.candidates[name] += 1
+            tracker.reject("span_split")
             continue
-        pieces, pos = [], 0
-        for a, b, repl in good:
-            pieces += [s[pos:a], repl]; pos = b
-        merged = "".join(pieces) + s[pos:]
-        verdict = verify_correction(s, merged)
-        if not verdict["ok"]:
-            tracker.reject("verifier_combined:" + (verdict["reason"] or "unknown")); continue
-        found.setdefault(merged, {"candidate": merged, "models": [], "types": verdict["types"], "router": probs})
-        found[merged]["models"].append(name)
-    return list(found.values())
+        for a, b, repl in spans:
+            nominate(a, b, repl, name, out.get("particles_only", False))
+    for a, b, repl, _ in contextual_edits(s):
+        nominate(a, b, repl, "context_rule")
+
+    verified = []
+    for local, c in found.items():
+        if not local.strip() or len(local) > MAX_UNIT_CHARS:
+            tracker.reject("candidate_length")
+            continue
+        v = verify_correction(s, local)
+        if not v["ok"]:
+            tracker.reject("verifier:" + (v["reason"] or "unknown"))
+            continue
+        if c["particles_only"] and v["types"] != ["particle"]:
+            tracker.reject("verifier:particle_only")
+            continue
+        verified.append({**c, "candidate": local, "types": v["types"]})
+    return verified
+
+
+def _segment_edits(text, unit, offset, s, genre, cfg, models, tracker, pool, existing):
+    from clre.document_context import context_audit
+    from clre.unified_editorial import pair_evidence
+
+    scored = []
+    for c in _unit_candidates(s, models, tracker, pool):
+        a, b, repl = c["span"]
+        start, end = offset + a, offset + b
+        if ((a == 0 and start and text[start - 1].isalnum() and s[0].isalnum()) or
+                (b == len(s) and end < len(text) and text[end].isalnum() and s[-1].isalnum())):
+            tracker.reject("word_boundary")
+            continue
+        if any(start < e["end"] and e["start"] < end for e in existing):
+            tracker.reject("overlaps_rule_edit")
+            continue
+        local = c["candidate"]
+        try:
+            sem = tracker.run("semantic_pair_v24", models["semantic_pair_v24"].scores, s, local)
+        except Exception:
+            tracker.fail("semantic_pair_v24")
+            tracker.reject("model_error")
+            continue
+        if not sem.get("changed", 1) < SEMANTIC_CHANGE_REJECT:
+            tracker.reject("semantic_change")
+            continue
+        checks = pair_evidence(s, local, [{"start": a, "end": b, "original": s[a:b], "replacement": repl}])
+        checks["document_context"] = context_audit(s, local)["passed"]
+        if not all(checks.values()):
+            tracker.reject("engine_unit_checks")
+            continue
+        try:
+            rank = tracker.run("editorial_rank_v50", models["editorial_rank_v50"].score, s, local, genre)
+        except Exception:
+            tracker.fail("editorial_rank_v50")
+            tracker.reject("model_error")
+            continue
+        names = [cfg["gap_id"] if m == "gap_editor" else m for m in c["sources"] if m in tracker.ROLES]
+        edit_type = "+".join(c["types"])
+        label = {"spacing": "띄어쓰기", "spelling": "맞춤법", "particle": "조사", "duplicate": "중복 표현"}
+        scored.append({
+            "start": start, "end": end, "original": text[start:end], "replacement": repl,
+            "rule": "neural_correction" if names else "contextual_correction",
+            "reason": ("신경망 교정 제안 · " if names else "문맥 규칙 제안 · ") + "·".join(label[t] for t in c["types"]),
+            "source": "neural" if names else "rule", "default_selected": False, "structure": False, "priority": 1,
+            "preview_start": None, "preview_end": None,
+            "unit": unit["id"], "paragraph": unit["paragraph"], "checks": checks,
+            "edit_type": edit_type, "model_id": names[0] if names else None, "models": names,
+            "context_rule": "context_rule" in c["sources"], "rank_score": round(rank, 4),
+            "router": {k: round(v, 4) for k, v in c["router"].items()},
+            "semantic": {k: round(v, 4) for k, v in sem.items()},
+            "requires_human_review": True, "semantic_equivalence_verified": False,
+        })
+    # Independent edits survive together. Only competing spans need a winner.
+    chosen = []
+    for e in sorted(scored, key=lambda x: (-(len(x["models"]) + x["context_rule"]), -x["rank_score"], x["start"])):
+        if any(e["start"] < prev["end"] and prev["start"] < e["end"] for prev in chosen):
+            tracker.reject("conflicting_span")
+        else:
+            chosen.append(e)
+    return sorted(chosen, key=lambda e: e["start"])
 
 
 def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: dict) -> tuple[dict, Tracker]:
-    """Add verified neural correction edits to an engine report (in place)."""
+    """Add verified corrections to an engine report (in place)."""
     from clre.document_editor import compose
     from clre.document_context import context_audit
     from clre.unified_editorial import pair_evidence
-    from clre.reconstruction import PROTECTED
-    models = loaded["models"]
+
     tracker = Tracker()
     if report["status"] == "rolled_back":
-        tracker.skip("engine_rolled_back"); return report, tracker
+        tracker.skip("engine_rolled_back")
+        return report, tracker
     text, genre, required = report["original"], report["genre"], report["required"]
-    rule_edits = [e for e in report["edits"] if e.get("source") == "rule"]
+    mask = _protected_mask(text, required)
+    tracker.protected = sum(1 for i, v in enumerate(mask) if v and (not i or not mask[i - 1]))
+    existing = {}
+    for e in report["edits"]:
+        existing.setdefault(e["unit"], []).append(e)
     proposals = []
+    seen = set()
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="proofread") as pool:
+        for unit, offset, s in _segments(text, report["units"], mask):
+            seen.add(unit["id"])
+            tracker.segments += 1
+            proposals.extend(_segment_edits(text, unit, offset, s, genre, cfg, loaded["models"], tracker,
+                                            pool, existing.get(unit["id"], ())))
+    tracker.units = len(seen)
     for unit in report["units"]:
-        s = unit["text"]
-        if unit.get("protected") or PROTECTED.search(s):
-            tracker.skip("protected"); continue
-        if len(s) > MAX_UNIT_CHARS or "\n" in s or "\r" in s:
-            tracker.skip("unit_length"); continue
-        cands = _unit_candidates(s, models, tracker, genre)
-        scored = []
-        for c in cands:
-            c["rank_score"] = tracker.run("editorial_rank_v50", models["editorial_rank_v50"].score, s, c["candidate"], genre)
-            scored.append(c)
-        if not scored:
-            continue
-        best = max(scored, key=lambda c: (c["rank_score"], len(c["models"])))
-        spans = span_edits(s, best["candidate"])
-        if not spans:
-            tracker.reject("span_split"); continue
-        unit_rules = [e for e in rule_edits if e["unit"] == unit["id"]]
-        for a, b, repl in spans:
-            start, end = unit["start"] + a, unit["start"] + b
-            if any(start < e["end"] and e["start"] < end for e in unit_rules):
-                tracker.reject("overlaps_rule_edit"); continue
-            local = s[:a] + repl + s[b:]
-            # Meaning cross-check per span: judged together, two independent
-            # orthographic fixes in one sentence can look like a meaning change.
-            sem = tracker.run("semantic_pair_v24", models["semantic_pair_v24"].scores, s, local)
-            if sem.get("changed", 0) >= SEMANTIC_CHANGE_REJECT:
-                tracker.reject("semantic_change"); continue
-            protected = [t for t in required if t in s]
-            checks = pair_evidence(s, local, [{"start": a, "end": b, "original": s[a:b], "replacement": repl}], protected)
-            checks["document_context"] = context_audit(s, local)["passed"]
-            if not all(checks.values()):
-                tracker.reject("engine_unit_checks"); continue
-            from hwt_orchestrator.validators import verify_correction
-            v = verify_correction(s, local)
-            if not v["ok"]:
-                tracker.reject("span_verifier"); continue
-            edit_type = v["types"][0] if len(v["types"]) == 1 else "+".join(v["types"])
-            proposals.append({
-                "start": start, "end": end, "original": text[start:end], "replacement": repl,
-                "rule": "neural_correction", "reason": "신경망 교정 제안: " + {"spacing": "띄어쓰기", "spelling": "맞춤법",
-                                                                        "particle": "조사"}.get(edit_type, edit_type),
-                "source": "neural", "default_selected": True, "structure": False, "priority": 1,
-                "preview_start": None, "preview_end": None,
-                "unit": unit["id"], "paragraph": unit["paragraph"], "checks": checks,
-                "edit_type": edit_type, "model_id": cfg["gap_id"] if "gap_editor" in best["models"] else best["models"][0],
-                "models": [cfg["gap_id"] if m == "gap_editor" else m for m in best["models"]],
-                "rank_score": round(best["rank_score"], 4),
-                "router": {k: round(v_, 4) for k, v_ in best["router"].items()},
-                "semantic": {k: round(v_, 4) for k, v_ in sem.items()},
-                "requires_human_review": True, "semantic_equivalence_verified": False,
-            })
+        if unit["id"] not in seen:
+            tracker.skip("protected" if any(mask[unit["start"]:unit["end"]]) else "no_eligible_text")
+    if tracker.failures:
+        report.setdefault("warnings", []).append("neural_stage_unavailable:partial")
     # Document-level transaction: keep neural edits that pass together with the rule preview.
     defaults = [e for e in report["edits"] if e.get("default_selected", True) and e.get("preview_start") is not None]
 
@@ -424,6 +546,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         return left + admit(batch[mid:], base + left)
 
     kept = admit(proposals, defaults)
+    tracker.kept = len(kept)
     for p in kept:
         p["id"] = edit_id(report, p, cfg["release_id"], service_version)
         for m in p["models"]:
@@ -433,6 +556,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
     selected_by_default = neural_default_selected()
     for p in kept:
         p["default_selected"] = selected_by_default
+    changed = {p["unit"] for p in kept}
     if kept and not selected_by_default:
         # Offered for individual selection only: the preview, its checks and the
         # rule edits' preview offsets stay exactly as the engine produced them.
@@ -441,7 +565,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         report["edits"] = sorted(report["edits"] + kept, key=lambda e: e["start"])
         report["status"] = "review_required"
         for unit in report["units"]:
-            if any(e["unit"] == unit["id"] for e in kept) and unit.get("status") == "unchanged":
+            if unit["id"] in changed:
                 unit["status"] = "review_required"
     elif kept:
         all_defaults = defaults + kept
@@ -458,7 +582,7 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         report["status"] = "review_required"
         report["changed_units"] = len({e["unit"] for e in report["edits"] if e.get("default_selected", True)})
         for unit in report["units"]:
-            if any(e["unit"] == unit["id"] for e in kept) and unit.get("status") == "unchanged":
+            if unit["id"] in changed:
                 unit["status"] = "review_required"
     return report, tracker
 
@@ -475,6 +599,7 @@ def run(report: dict, mode: str, service_version: str) -> dict:
             cfg = active_models()
             loaded = load_models(cfg["gap_id"])
             report, tracker = neural_corrections(report, service_version, cfg, loaded)
+            error = bool(tracker.failures)
         except Exception as exc:  # noqa: BLE001 - neural stage must never break the rule review
             report.setdefault("warnings", []).append("neural_stage_unavailable:" + type(exc).__name__)
             tracker, error = None, True
@@ -488,11 +613,23 @@ def run(report: dict, mode: str, service_version: str) -> dict:
 def reverify_selection(report: dict, selected_ids: list[str]) -> bool:
     """Accept-time re-check for selected neural edits (on top of engine checks)."""
     from hwt_orchestrator.validators import verify_correction
-    chosen = [e for e in report["edits"] if e["id"] in set(selected_ids) and e.get("source") == "neural"]
-    for e in chosen:
-        unit = next(u for u in report["units"] if u["id"] == e["unit"])
-        a, b = e["start"] - unit["start"], e["end"] - unit["start"]
-        local = unit["text"][:a] + e["replacement"] + unit["text"][b:]
-        if not verify_correction(unit["text"], local)["ok"]:
-            return False
-    return True
+    selected = set(selected_ids)
+    chosen = [e for e in report["edits"] if e["id"] in selected and
+              (e.get("source") == "neural" or e["rule"] == "contextual_correction")]
+    if not chosen:
+        return True
+    text = report["original"]
+    mask = _protected_mask(text, report["required"])
+    remaining = {e["id"] for e in chosen}
+    by_unit = {}
+    for edit in chosen:
+        by_unit.setdefault(edit["unit"], []).append(edit)
+    for unit, offset, s in _segments(text, report["units"], mask):
+        for e in by_unit.get(unit["id"], ()):
+            a, b = e["start"] - offset, e["end"] - offset
+            if not 0 <= a < b <= len(s):
+                continue
+            if e["original"] != s[a:b] or not verify_correction(s, s[:a] + e["replacement"] + s[b:])["ok"]:
+                return False
+            remaining.discard(e["id"])
+    return not remaining
