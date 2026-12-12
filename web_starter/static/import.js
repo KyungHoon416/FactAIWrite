@@ -1,4 +1,4 @@
-// Files stay in the browser. Basic correction also runs entirely in the tab.
+// Read files locally only after sign-in. Review has a separate consent step.
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
@@ -143,12 +143,14 @@
     } finally { await task.destroy(); }
   }
 
-  button.addEventListener('click', () => picker.click());
+  button.addEventListener('click', () => {
+    if (window.HWTPortal?.requireReviewLogin()) picker.click();
+  });
   button.setAttribute('aria-describedby',note.id+' file-privacy');
   picker.addEventListener('change', async () => {
     const file = picker.files[0];
-    if (!file || button.disabled) return;
     picker.value = '';
+    if (!file || button.disabled || picker.disabled || !window.HWTPortal?.canReview()) return;
     const original = source.value, uid = window.HWTAuth?.user?.uid;
     button.disabled = true;
     note.textContent = '파일을 읽는 중입니다…';
@@ -161,7 +163,7 @@
       const raw = ext === 'txt' ? readText(bytes) : ext === 'pdf' ? await readPDF(bytes) : await readDocx(bytes);
       const text = withinLimit(raw.replace(/\r\n?/g,'\n'));
       check(text.trim() && !/[\x00-\x08\x0e-\x1f]/.test(text), '읽을 수 있는 본문이 없습니다.');
-      check(original === source.value && uid === window.HWTAuth?.user?.uid,
+      check(window.HWTPortal?.canReview() && original === source.value && uid === window.HWTAuth?.user?.uid,
         '파일을 읽는 동안 문서나 계정이 바뀌었습니다. 다시 열어 주세요.');
       if (original && original !== text && !confirm('현재 원문과 편집 결과를 파일의 본문으로 바꿀까요?')) {
         note.textContent = '기존 원문을 유지했습니다.';

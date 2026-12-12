@@ -2,75 +2,288 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#215c48">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <!-- SEO -->
-<title>한국어 문서 첨삭과 문장 교정 · FactAIwrite</title>
+<title>AI가 쓴 글도, 내가 쓴 것처럼 · FactAI</title>
 <link rel="canonical" href="https://factaiwrite.web.app/">
-<meta name="description" content="자기소개서, 업무 문서, 학술 문서의 원문과 수정 제안을 나란히 비교하고 내 문장에 필요한 변경만 선택하세요.">
+<meta name="description" content="논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.">
 <meta name="robots" content="index,follow">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="한국어 문서 첨삭과 문장 교정 · FactAIwrite">
-<meta name="twitter:description" content="자기소개서, 업무 문서, 학술 문서의 원문과 수정 제안을 나란히 비교하고 내 문장에 필요한 변경만 선택하세요.">
+<meta name="twitter:title" content="AI가 쓴 글도, 내가 쓴 것처럼 · FactAI">
+<meta name="twitter:description" content="논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.">
 <meta name="twitter:image" content="https://factaiwrite.web.app/share-card.png">
 <meta name="twitter:image:alt" content="FactAIwrite 한국어 문서 편집실">
-<meta property="og:site_name" content="FactAIwrite">
+<meta property="og:site_name" content="FactAI">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:type" content="website">
-<meta property="og:title" content="한국어 문서 첨삭과 문장 교정 · FactAIwrite">
-<meta property="og:description" content="자기소개서, 업무 문서, 학술 문서의 원문과 수정 제안을 나란히 비교하고 내 문장에 필요한 변경만 선택하세요.">
+<meta property="og:title" content="AI가 쓴 글도, 내가 쓴 것처럼 · FactAI">
+<meta property="og:description" content="논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.">
 <meta property="og:url" content="https://factaiwrite.web.app/">
 <meta property="og:image" content="https://factaiwrite.web.app/share-card.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="FactAIwrite 한국어 문서 편집실">
-<script id="page-schema" type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"FactAIwrite","url":"https://factaiwrite.web.app/","description":"자기소개서, 업무 문서, 학술 문서의 원문과 수정 제안을 나란히 비교하고 내 문장에 필요한 변경만 선택하세요.","inLanguage":"ko"}</script>
+<script id="page-schema" type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"FactAI","url":"https://factaiwrite.web.app/","description":"논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.","inLanguage":"ko"}</script>
 <!-- /SEO -->
 <script defer src="/seo.js"></script>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/portal.css"><link rel="stylesheet" href="/policy.css"><script defer src="/app.js"></script><script defer src="/auth.js"></script><script defer src="/welcome-payment.js"></script><script defer src="/portal.js"></script><script defer src="/import.js"></script><script defer src="/traffic.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/portal.css"><link rel="stylesheet" href="/policy.css"><link rel="stylesheet" href="/home/home.css">
+<link rel="stylesheet" href="/home/desk.css">
+<script defer src="/app.js"></script><script defer src="/auth.js"></script><script defer src="/welcome-payment.js"></script>
+<script defer src="/home/gsap.min.js"></script>
+<script defer src="/home/ScrollTrigger.min.js"></script>
+<script defer src="/home/home.js"></script>
+<script defer src="/home/desk.js"></script>
+<script defer src="/portal.js"></script><script defer src="/import.js"></script><script defer src="/traffic.js"></script>
 </head>
-<body>
+<body class="fa-landing">
 <a class="skip-link" href="#source">문서 입력으로 건너뛰기</a>
 <header class="site-header">
-<a class="brand" href="#home" aria-label="FactAIwrite 문서 편집실"><span class="brand-mark" aria-hidden="true">f.</span><span>FactAIwrite <small>문서 편집실</small></span></a>
-<nav aria-label="계정과 도움말"><a href="#about" class="about-header">서비스 소개</a><span class="local-tag"><span aria-hidden="true"></span> 한국어 편집</span><a href="#help">이용 안내 <span aria-hidden="true">↗</span></a><a id="account-link" href="#login">로그인</a></nav>
+  <a class="brand" href="#home" aria-label="FactAI 홈"><span class="brand-mark" aria-hidden="true"></span><span>FactAI<span class="brand-write">write</span> <small>문서 편집실</small></span></a>
+  <nav aria-label="계정과 도움말">
+    <a href="#about" class="about-header">서비스 소개</a><span class="local-tag"><span aria-hidden="true"></span> 한국어 편집</span><a class="header-help" href="#help">이용 안내 <span aria-hidden="true">↗</span></a>
+    <a id="account-link" href="#login" aria-haspopup="dialog" aria-controls="login-dialog">로그인</a>
+    <button type="button" class="desk-only" id="desk-menu" aria-expanded="false" aria-controls="desk-nav" aria-label="편집실 메뉴 열기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18M3 12h18M3 18.5h18"/></svg>
+    </button>
+  </nav>
 </header>
-<nav id="workspace-nav" aria-label="워크스페이스"><a href="#editor">편집실</a><a href="#models">신경망 정보</a><a href="#history">문서 이력</a><a href="#usage">사용량</a><a href="#pricing">요금제</a><a href="#settings">문체 설정</a><a href="#support">문의</a></nav>
+<nav id="desk-nav" aria-label="편집실 메뉴" hidden>
+  <a href="#pricing">요금제</a>
+  <a href="#support">문의</a>
+</nav>
+<nav id="workspace-nav" aria-label="워크스페이스">
+  <a href="#editor">편집실</a><a href="#models">신경망 정보</a><a href="#history">문서 이력</a><a href="#usage">사용량</a><a href="#pricing">요금제</a><a href="#settings">문체 설정</a><a href="#support">문의</a>
+</nav>
 <main>
-<noscript id="page-intro"><h1>한국어 문서 첨삭과 문장 교정</h1><p>자기소개서, 업무 문서, 학술 문서의 원문과 수정 제안을 나란히 비교하고 내 문장에 필요한 변경만 선택하세요.</p><nav aria-label="공개 화면"><a href="/">한국어 문서 첨삭과 문장 교정</a> · <a href="/pages/editor/">한국어 문서 편집실</a> · <a href="/pages/about/">서비스 소개</a> · <a href="/pages/help/">문서 편집 이용 안내</a></nav><p>문서 편집과 계정 기능을 사용하려면 자바스크립트를 켜 주세요.</p></noscript>
-<div id="editor-view" hidden>
-<section class="intro editorial-heading" aria-labelledby="page-title">
-<div><p class="eyebrow">WORKSPACE　/　01</p><h1 id="page-title">문서 편집실</h1><p class="intro-copy">파일을 첨부하거나 텍스트를 입력해 주세요. 이 기기에서 필요한 수정만 선택할 수 있습니다.</p></div>
-<ol class="steps" aria-label="편집 순서"><li class="current" id="step-input"><span>01</span> 문서 입력</li><li id="step-review"><span>02</span> 제안 검토</li><li id="step-apply"><span>03</span> 선택 적용</li></ol>
-</section>
-<nav class="editor-shortcuts" aria-label="편집실 바로가기"><a href="#source">원문 입력</a><a href="#result">편집 결과</a><button type="button" id="jump-suggestions">교정 제안</button></nav>
-<section class="editor" aria-label="문서 편집 도구">
-<div class="import-bar"><span class="workspace-label">문서 가져오기</span><button class="secondary" id="pick">파일 열기</button><input hidden type="file" id="upload" accept=".txt,.docx,.pdf"><span id="file-note" role="status">TXT · DOCX · PDF　파일에서 글자만 가져옵니다.</span></div>
-<aside id="file-privacy" class="document-privacy" aria-label="문서 보호 안내"><strong><span aria-hidden="true">✓</span> 당신의 문서는 당신의 것입니다.</strong><p>기본 교정은 로그인 후 전송에 동의할 때만 실행됩니다. FactAIwrite 서버는 원문을 교정에만 사용하며 저장하거나 학습에 사용하지 않습니다.</p><a href="/privacy-policy.html#article-2" target="_blank" rel="noopener noreferrer" aria-label="개인정보 처리방침 자세히 보기 (새 탭)">개인정보 처리방침 자세히 보기</a></aside>
-<p id="allowance" role="status" hidden></p><div class="controls">
-<label class="genre-label" for="genre">문서 유형<select id="genre"><option value="general">일반 문서</option><option value="resume">자기소개서</option><option value="cv">이력서</option><option value="business">업무 문서</option><option value="report">보고서</option><option value="academic">학술 문서</option></select></label>
-
-<button id="example" class="text-button"><span aria-hidden="true">＋</span> 예문으로 시작</button>
+<noscript id="page-intro"><h1>AI가 쓴 글도, 내가 쓴 것처럼</h1><p>논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.</p><nav aria-label="공개 화면"><a href="/">AI가 쓴 글도, 내가 쓴 것처럼</a> · <a href="/pages/editor/">한국어 문서 편집실</a> · <a href="/pages/about/">서비스 소개</a> · <a href="/pages/help/">문서 편집 이용 안내</a></nav><p>문서 편집과 계정 기능을 사용하려면 자바스크립트를 켜 주세요.</p></noscript>
+<div id="fact-home" hidden>
+  <header class="fa-head fa-width">
+    <a class="fa-logo" href="#home" aria-label="FactAI 홈"><i aria-hidden="true"></i><span>FactAI</span></a>
+    <a class="fa-open" href="#editor">문서 편집 시작하기 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+  </header>
+  <section class="fa-hero" aria-labelledby="fa-title">
+    <div class="fa-copy">
+      <h1 id="fa-title" tabindex="-1"><span>AI가 쓴 글도,</span><span><em>내가 쓴 것처럼<svg class="fa-stroke" aria-hidden="true" viewBox="0 0 480 23" preserveAspectRatio="none">
+        <path d="M5 17Q136 -3 321 7T463 17M25 19Q220 0 477 17" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+      </svg></em>.</span></h1>
+      <p><span>논문부터 자기소개서, 네이버 블로그, PPT 원고까지.</span> <span><b>FactAI 자체 엔진</b>이 문체와 띄어쓰기를 다듬어 드려요.</span></p>
+      <a class="fa-go" href="#editor">문서 편집 시작하기 <svg viewBox="0 0 32 26" aria-hidden="true"><path d="M2 13h27m-11-11 11 11-11 11"/></svg></a>
+    </div>
+    <div class="fa-art">
+      <picture>
+        <source media="(max-width: 680px)" srcset="/home/mascots-mobile.webp" width="900" height="1350">
+        <img src="/home/mascots.webp" width="2021" height="778" alt="" fetchpriority="high">
+      </picture>
+      <svg aria-hidden="true" class="fa-flight" viewBox="0 0 2021 778" fill="none">
+        <path class="fa-trail" stroke="currentColor" stroke-dasharray="7 13" stroke-linecap="round" stroke-width="3" d="M1400 331c92-2 207-31 202-102-5-66-85-25-55 18 38 56 149-35 192-100"/>
+      </svg>
+      <div class="fa-actor fa-left">
+        <i class="fa-shadow" aria-hidden="true"></i>
+        <button type="button" class="fa-friend fa-style" aria-label="문체 교정 예시" aria-expanded="false" aria-controls="fa-voice" aria-describedby="fa-voice">
+          <i class="fa-plush" aria-hidden="true"></i>
+          <span id="fa-voice">‘활용하여’를 <b>‘활용해’</b>로!</span>
+        </button>
+      </div>
+      <div class="fa-actor fa-right">
+        <i class="fa-shadow" aria-hidden="true"></i>
+        <button type="button" class="fa-friend fa-check" aria-label="띄어쓰기 예시" aria-expanded="false" aria-controls="fa-space" aria-describedby="fa-space">
+          <i class="fa-plush" aria-hidden="true"></i>
+          <span id="fa-space">‘할수 있다’를 <b>‘할 수 있다’</b>로!</span>
+        </button>
+      </div>
+      <div class="fa-actor fa-runner" aria-hidden="true">
+        <i class="fa-shadow"></i><i class="fa-plush"></i>
+      </div>
+    </div>
+    <button class="fa-motion" type="button" aria-label="캐릭터 움직임 멈추기" hidden>
+      <svg aria-hidden="true" viewBox="0 0 20 20">
+        <path class="fa-pause" d="M7 5v10M13 5v10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+        <path class="fa-play" d="M6 4l10 6-10 6Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </section>
+  <section class="fa-demo fa-width" id="fa-examples" aria-labelledby="fa-demo-heading">
+    <div class="fa-demo-bar">
+      <h2 id="fa-demo-heading" tabindex="-1">이렇게 달라져요<svg viewBox="0 0 34 32" aria-hidden="true"><path d="M4 15 8 3m4 16L24 6m-6 20 13-4"/></svg></h2>
+      <div class="fa-choices" role="group" aria-label="교정 예시 선택">
+        <button type="button" aria-pressed="true" data-example="resume"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><circle cx="12" cy="9" r="2.6"/><path d="M8 17c.5-4.5 7.5-4.5 8 0"/></svg>자기소개서</button>
+        <button type="button" aria-pressed="false" data-example="blog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6l3.5 3v-3H19a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3ZM7 8h10M7 13h6"/></svg>네이버 블로그</button>
+        <button type="button" aria-pressed="false" data-example="slides"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20M4 4v12h16V4M12 16v3l-4 3m4-3 4 3M8 12l3-3 2 2 3-3"/></svg>PPT</button>
+        <button type="button" aria-pressed="false" data-example="paper"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5q4-2 9 1v15q-4-3-9-1V5Zm18 0q-4-2-9 1v15q4-3 9-1V5Z"/></svg>논문</button>
+      </div>
+    </div>
+    <div class="fa-pair" aria-live="polite" aria-atomic="true">
+      <div class="fa-original">
+        <h3>AI 초안</h3><p>실무 경험을 <span>축적했습니다</span>.</p>
+      </div>
+      <svg class="fa-arrow" aria-hidden="true" viewBox="0 0 92 42">
+        <path d="M4 27C26 8 52 6 86 22M64 4C75 13 82 17 87 23L62 36"/>
+      </svg>
+      <div class="fa-result">
+        <h3>FactAI 교정</h3><p>실무 경험을 <span>쌓았습니다</span>.</p>
+      </div>
+    </div>
+  </section>
+  <section id="fa-how" class="fa-how fa-width" aria-labelledby="fa-how-heading">
+    <h2 id="fa-how-heading" tabindex="-1">내 글을 다듬는 세 단계</h2>
+    <ol>
+      <li><span>01</span><h3>초안을 넣고</h3><p>로그인한 뒤 글을 붙여넣거나 TXT, DOCX, PDF 파일을 열어 주세요. PPT는 슬라이드의 글을 복사해 넣으면 돼요.</p></li>
+      <li><span>02</span><h3>교정 전후를 비교하고</h3><p>‘기본 교정’을 누르고 전송에 동의하세요. 바뀐 문장을 미리 볼 수 있어요.</p></li>
+      <li><span>03</span><h3>내 말투에 맞게 선택해요</h3><p>바꾸고 싶은 표현을 골라 적용하세요. 원래 표현을 유지할 수도 있어요.</p></li>
+    </ol>
+  </section>
+  <section class="fa-faq fa-width" id="fa-faq" aria-labelledby="fa-faq-heading">
+    <div><h2 id="fa-faq-heading" tabindex="-1">자주 묻는 질문</h2><a href="#help">이용 안내 보기 <span aria-hidden="true">↗</span></a></div>
+    <div>
+      <details><summary>어떤 부분을 교정하나요?</summary><p>FactAI가 자체 개발한 한국어 교정 엔진으로 장황한 표현과 어색한 문체, 띄어쓰기를 살펴봅니다. 교정한 문장이 원래 전하려던 뜻과 맞는지 확인한 뒤 사용해 주세요.</p></details>
+      <details><summary>원래 표현을 그대로 둘 수도 있나요?</summary><p>네. 교정 제안에서 ‘원본 유지’를 누르면 그 부분은 원래 표현으로 돌아가요. 미리보기에서 확인하고 원하는 변경만 적용하세요.</p></details>
+      <details><summary>문서는 어떻게 처리되나요?</summary><p>로그인 후 기본 교정을 누르고 매번 전송에 동의하면 원문, 문서 유형, 보호할 표현을 FactAI 서버에서 일시적으로 처리합니다. 문서는 저장하거나 모델 학습에 사용하지 않으며 외부 AI 서비스로 보내지 않습니다. <a href="/privacy-policy.html#article-2">개인정보 처리방침</a></p></details>
+    </div>
+  </section>
+  <div class="fa-end fa-width">
+    <a class="fa-go" href="#editor">문서 편집 시작하기 <svg viewBox="0 0 32 26" aria-hidden="true"><path d="M2 13h27m-11-11 11 11-11 11"/></svg></a>
+  </div>
 </div>
-<details class="protection"><summary>바꾸지 않을 표현 <span>선택 사항</span></summary><div class="protection-body"><label for="required">이름·제품명 등 그대로 유지할 표현</label><textarea id="required" rows="2" placeholder="표현을 한 줄에 하나씩 입력하세요." aria-describedby="required-help" spellcheck="false"></textarea><p id="required-help">원문에 있는 표현만, 최대 100개까지 입력할 수 있습니다. 변경하면 다시 분석해야 합니다.</p></div></details>
-<p id="pref-note"></p><div class="workspace">
-<article class="source-panel" aria-labelledby="source-heading"><div class="panelhead"><h2 id="source-heading"><span class="panel-dot" aria-hidden="true"></span> 원본 문서</h2><span id="count">0 / 20,000자</span></div><label class="sr" for="source">원본 문서 입력</label><textarea id="source" placeholder="여기에 문서를 붙여넣으세요.&#10;&#10;조금 더 자연스러운 표현부터&#10;간결한 문장까지, 함께 살펴볼게요." autocomplete="off" autocorrect="off" translate="no" aria-describedby="text-privacy input-hint input-error" spellcheck="false"></textarea><aside id="text-privacy" class="document-privacy" aria-label="문서 보호 안내"><strong><span aria-hidden="true">✓</span> 당신의 문서는 당신의 것입니다.</strong><p>기본 교정은 로그인 후 전송에 동의할 때만 실행됩니다. FactAIwrite 서버는 원문을 교정에만 사용하며 저장하거나 학습에 사용하지 않습니다.</p><a href="/privacy-policy.html#article-2" target="_blank" rel="noopener noreferrer" aria-label="개인정보 처리방침 자세히 보기 (새 탭)">개인정보 처리방침 자세히 보기</a></aside><p id="input-error" class="input-error" role="alert"></p><div class="panelbottom"><button id="clear" class="text-button">지우기</button><button id="review">기본 교정 <span aria-hidden="true">→</span></button></div></article>
-<article class="result-panel" aria-labelledby="preview-heading"><div class="panelhead"><h2 id="preview-heading">교정 미리보기</h2><span id="badge" class="badge">분석 전</span></div><section id="execution" class="execution" aria-label="이번 교정의 엔진 실행 정보" hidden></section><div id="preview" class="preview empty" tabindex="0" aria-label="편집 결과 미리보기"></div><div class="panelbottom"><div class="result-tools"><button id="restore-original" class="text-button" disabled>원문 복원</button><button id="copy" class="secondary" disabled>결과 복사</button></div><button id="accept" disabled>선택 결과 적용</button></div></article>
-</div>
-<div class="editor-caption"><p id="input-hint">문체와 띄어쓰기 제안을 미리보기에 반영합니다. 원문은 그대로 유지됩니다.</p><span><span class="underline-key">밑줄</span> 선택한 변경</span></div>
-</section>
-<div class="history-save-row"><p>확정한 결과를 이 탭의 문서 이력에 보관할 수 있습니다. 새로고침하면 사라집니다.</p><button id="save-history" class="secondary" disabled>문서 이력에 보관</button></div>
-<div class="status-line"><span class="status-dot" aria-hidden="true"></span><p id="status" role="status" aria-live="polite" aria-atomic="true">편집할 문서를 입력하세요.</p></div>
-<a id="view-result" class="result-jump" href="#result" hidden>확정된 결과 보기 →</a>
-<section id="writing-notes" aria-label="문서 점검" hidden></section>
-<section class="edits" aria-labelledby="suggestions-heading"><div class="suggestions-head"><div><p class="eyebrow">YOUR EDITORIAL CHOICES</p><h2 id="suggestions-heading" tabindex="-1">교정 제안 <span id="total">0</span></h2></div><div class="selection-actions"><span id="selection-count">선택 대기</span><button id="all" class="text-button" disabled>제안 전체 선택</button><button id="none" class="text-button" disabled>모두 원본 유지</button></div></div><div id="review-filters" aria-label="교정 제안 분류" role="group" hidden></div><div id="list" class="list"></div>
-<div id="decision-bar" hidden><span id="decision-count"></span><button id="apply-bottom" type="button">선택 결과 적용</button></div></section>
-<section id="guide" class="guide" aria-labelledby="guide-heading"><div><p class="eyebrow">HWT ENGINE</p><h2 id="guide-heading">교정 결과 확인하기</h2><p>문체와 띄어쓰기 제안에서 ‘변경하기’ 또는 ‘원본 유지’를 선택하세요. 선택에 따라 미리보기가 바로 바뀝니다.</p></div><div><p>결과를 적용한 뒤 복사하거나 이 탭에 잠시 보관할 수 있습니다. 새로고침하기 전에 필요한 결과를 복사해 주세요.</p><a href="#privacy">개인정보 및 동의 안내</a></div></section>
+<div id="editor-view" data-stage="input" data-pane="preview" hidden>
+  <section class="desk-heading" aria-labelledby="page-title">
+    <button id="sample-back" type="button" aria-label="뒤로가기" title="뒤로가기" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg>
+    </button>
+    <h1 id="page-title" tabindex="-1">
+      <span class="desk-ask">AI로 만든 문장을 FactAI가 <span><em>내가 쓴 것처럼<svg aria-hidden="true" viewBox="0 0 180 15" preserveAspectRatio="none"><path d="M3 11Q70 0 171 7M19 13Q100 2 178 9"/></svg></em> 다듬어 드려요.</span></span>
+      <span class="desk-review-title">교정 제안을 확인해 보세요</span>
+      <span class="desk-no-edits">문체와 띄어쓰기를 확인했어요</span>
+      <span class="sample-done-title">샘플 교정을 마쳤어요</span>
+      <span class="desk-done-title">선택한 수정을 적용했어요</span>
+    </h1>
+    <ol class="steps sr" aria-label="편집 순서">
+      <li class="current" id="step-input">문서 입력</li><li id="step-review">제안 검토</li><li id="step-apply">선택 적용</li>
+    </ol>
+  </section>
+  <div class="sample-tip" id="sample-back-hint" hidden>
+    <span class="tip-step" aria-hidden="true">3</span>
+    <span id="back-instruction" role="status">‘뒤로가기’를 눌러 보세요.</span>
+    <button type="button" class="tip-close" aria-label="뒤로가기 안내 닫기">×</button>
+  </div>
+  <p id="allowance" role="status" hidden></p>
+  <section class="editor" aria-label="문서 편집 도구">
+    <div class="desk-mate" aria-hidden="true"></div>
+    <div class="desk-fields">
+      <div class="desk-tools">
+        <div class="desk-toolbar">
+          <span class="sample-length" id="sample-length"></span>
+          <label class="desk-genre" for="genre">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zm0 0v6h6M8 13h8m-8 4h5"/></svg>
+            <span class="sr">문서 유형</span><select id="genre"><option value="general">일반 문서</option><option value="resume">자기소개서</option><option value="cv">이력서</option><option value="business">업무 문서</option><option value="report">보고서</option><option value="academic">학술 문서</option></select>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </label>
+          <div class="sample-launch">
+            <label id="sample-cloud" for="example">샘플 보기로 확인해 보세요.</label>
+            <button id="example" aria-label="샘플 보기" aria-describedby="sample-cloud" class="text-button" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z" fill="currentColor" stroke-width="1.1"/></svg>샘플 보기
+            </button>
+          </div>
+        </div>
+      </div>
+      <nav class="desk-tabs" aria-label="교정 비교">
+        <button type="button" data-view="source" aria-pressed="false" aria-controls="source">원문</button>
+        <button type="button" data-view="preview" aria-pressed="true" aria-controls="preview">미리보기</button>
+        <button type="button" id="jump-suggestions">교정 제안 ↓</button>
+      </nav>
+      <div class="workspace">
+        <article class="source-panel" aria-labelledby="source-heading">
+          <div class="panelhead">
+            <h2 id="source-heading">원본 문서</h2>
+            <span id="count">0 / 20,000자</span>
+          </div>
+          <label class="sr" for="source">원본 문서 입력</label>
+          <textarea id="source" readonly placeholder="이곳에 글을 쓰거나 붙여넣으세요." autocomplete="off" autocorrect="off" translate="no" aria-describedby="text-privacy input-error" spellcheck="false"></textarea>
+          <p id="input-error" class="input-error" role="alert"></p>
+          <div class="panelbottom">
+            <div class="import-bar">
+              <button type="button" id="pick" class="secondary" aria-label="파일 열기">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8 8a6 6 0 0 1-8.5-8.5L12 2a4.3 4.3 0 1 1 6.1 6L9 17a2.4 2.4 0 0 1-3.4-3.4L14 5.3"/></svg>파일 열기
+              </button>
+              <input hidden disabled type="file" id="upload" accept=".txt,.docx,.pdf">
+              <label id="file-note" for="pick" aria-live="polite">TXT · DOCX · PDF</label>
+            </div>
+            <button id="clear" class="text-button" type="button">지우기</button>
+            <div class="desk-action">
+              <div class="sample-tip" id="sample-hint" hidden>
+                <span class="tip-step" aria-hidden="true">1</span>
+                <div id="sample-instruction" role="status"><strong>‘기본 교정’을 눌러 보세요</strong>로그인 없이 교정 제안을 볼 수 있어요.</div>
+                <button type="button" id="sample-cancel" class="tip-close" aria-label="원래 문서로 돌아가기">×</button>
+              </div>
+              <button id="review" type="button" aria-label="기본 교정">기본 교정 →</button>
+            </div>
+            <button id="restore-original" type="button" disabled>원문으로 돌아가기</button>
+          </div>
+        </article>
+        <article class="result-panel" aria-labelledby="preview-heading">
+          <div class="panelhead">
+            <h2 id="preview-heading">교정 미리보기</h2><span id="badge" class="badge">분석 전</span>
+          </div>
+          <div id="preview" class="preview empty" tabindex="0" aria-label="편집 결과 미리보기"></div>
+          <div class="panelbottom">
+            <span id="input-hint"><span class="underline-key">밑줄</span> 변경한 표현</span>
+            <button id="copy" class="secondary" type="button" disabled>결과 복사</button>
+            <div id="sample-apply-hint" class="sample-tip" hidden>
+              <span class="tip-step" aria-hidden="true">2</span>
+              <span id="apply-instruction" role="status">‘교정하기’를 눌러 보세요.</span>
+            </div>
+            <button id="accept" type="button" disabled>선택 결과 적용</button>
+          </div>
+        </article>
+      </div>
+    </div>
+    <div id="desk-wait" role="status" aria-live="polite" hidden>
+      <div class="desk-lane" aria-hidden="true"><i></i></div>
+      <strong id="wait-heading">문장을 다듬고 있어요</strong>
+      <p id="wait-message">문체와 띄어쓰기를 확인하고 있어요.</p>
+    </div>
+  </section>
+  <div class="status-line"><p id="status" role="status" aria-live="polite" aria-atomic="true">편집할 문서를 입력하세요.</p></div>
+  <aside id="text-privacy" class="desk-privacy" aria-label="문서 보호 안내">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+    <span id="file-privacy"><span id="before-login">로그인 후 </span>매번 동의할 때만 원문을 전송하며, 서버에 저장하거나 학습에 사용하지 않아요.</span>
+    <a href="/privacy-policy.html#article-2" target="_blank" rel="noopener noreferrer" aria-label="개인정보 처리방침 자세히 보기 (새 탭)">자세히 보기</a>
+  </aside>
+  <div class="history-save-row">
+    <p>이 탭에 보관한 글은 새로고침하면 사라져요.</p><button id="save-history" class="secondary" type="button" disabled>문서 이력에 보관</button>
+  </div>
+  <a id="view-result" class="result-jump" href="#result" hidden>확정된 결과 보기 →</a>
+  <section class="edits" aria-labelledby="suggestions-heading">
+    <div class="suggestions-head">
+      <h2 id="suggestions-heading" tabindex="-1">교정 제안 <span id="total">0</span></h2>
+      <div class="selection-actions"><span id="selection-count">선택 대기</span><button id="all" class="text-button">제안 전체 선택</button><button id="none" class="text-button">모두 원본 유지</button></div>
+    </div>
+    <div id="review-filters" aria-label="교정 제안 분류" role="group" hidden></div>
+    <div id="list" class="list"></div>
+    <div id="decision-bar" hidden><span id="decision-count"></span><button id="apply-bottom" type="button">선택 결과 적용</button></div>
+  </section>
+  <section id="writing-notes" aria-label="문서 점검" hidden></section>
+  <section id="execution" class="execution" aria-label="이번 교정의 엔진 실행 정보" hidden></section>
+  <section id="guide" aria-labelledby="guide-heading">
+    <h2 id="guide-heading">교정 결과 확인하기</h2>
+    <p>각 제안에서 ‘변경하기’ 또는 ‘원본 유지’를 선택하면 미리보기에 바로 반영돼요. 선택한 결과를 적용한 뒤 복사할 수 있어요.</p>
+    <a href="/privacy-policy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
+  </section>
 </div>
 <section id="portal-view" hidden aria-label="워크스페이스 화면"></section>
 </main>
-<footer><label hidden id="traffic-consent"><input type="checkbox" aria-describedby="traffic-detail"> 이 탭의 이용 통계 제공 (선택)<small id="traffic-detail">유입 경로·화면 조회·버튼 클릭을 로그인 여부별로 집계합니다. 입력 내용은 보내지 않으며 체크를 해제하면 수집이 중단됩니다.</small></label><a href="#privacy">개인정보 및 동의</a><a href="/terms.html" target="_blank" rel="noopener noreferrer">서비스 이용약관</a><span>FactAIwrite <span class="footer-divider">/</span> <a href="#about">서비스 소개</a></span><span id="engine-status">HWT 문서 교정</span>
+<dialog id="login-dialog" class="fact-modal" aria-label="로그인">
+  <button id="login-close" type="button" class="modal-close" aria-label="로그인 창 닫기" autofocus>×</button>
+  <div class="modal-brand"><span aria-hidden="true"></span>FactAI</div>
+  <div id="login-content"></div>
+</dialog>
+<footer>
+<label hidden id="traffic-consent"><input type="checkbox" aria-describedby="traffic-detail"> 이 탭의 이용 통계 제공 (선택)<small id="traffic-detail">유입 경로·화면 조회·버튼 클릭을 로그인 여부별로 집계합니다. 입력 내용은 보내지 않으며 체크를 해제하면 수집이 중단됩니다.</small></label>
+<nav class="legal-links" aria-label="약관 및 정책">
+  <a href="/privacy-policy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>
+  <a href="/terms.html" target="_blank" rel="noopener noreferrer">서비스 이용약관</a>
+</nav>
 <div class="business-details" aria-label="사업자 정보">
   <p><strong>해답(HaeDab)</strong> <span aria-hidden="true">|</span> 대표이사 권혁준 <span aria-hidden="true">|</span> 사업자등록번호 539-09-02396</p>
   <address>

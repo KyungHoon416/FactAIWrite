@@ -2,9 +2,8 @@
 (() => {
   'use strict';
   const origin = 'https://factaiwrite.web.app';
-  const brand = 'FactAIwrite';
   const pages = {
-    home: ['한국어 문서 첨삭과 문장 교정', '자기소개서, 업무 문서, 학술 문서의 원문과 수정 제안을 나란히 비교하고 내 문장에 필요한 변경만 선택하세요.'],
+    home: ['AI가 쓴 글도, 내가 쓴 것처럼', '논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.'],
     editor: ['한국어 문서 편집실', '원문을 입력하거나 파일에서 불러와 띄어쓰기와 표현을 검토하고 원하는 수정만 적용하세요.'],
     about: ['서비스 소개', 'FactAIwrite가 한국어 문장의 수정 이유를 보여주는 방식과 작성자가 직접 확인해야 할 점을 안내합니다.'],
     help: ['문서 편집 이용 안내', 'TXT·DOCX·PDF 가져오기부터 수정 제안 비교, 결과 복사와 보관까지 편집 순서를 확인하세요.'],
@@ -30,6 +29,7 @@
     return Object.hasOwn(pages, route) ? route : 'error';
   }
   function metadata(id) {
+    const brand = id === 'home' ? 'FactAI' : 'FactAIwrite';
     const [label, description] = pages[id], title = label + ' · ' + brand, url = origin + path(id);
     const image = origin + '/share-card.png', alt = 'FactAIwrite 한국어 문서 편집실';
     return {title, url, description, names: {description, robots: publicPages.includes(id) ? 'index,follow' : 'noindex,nofollow',

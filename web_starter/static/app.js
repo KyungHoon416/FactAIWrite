@@ -124,17 +124,20 @@
     if(limited)execution.prepend(elem('p','일부 신경망 모델을 불러오지 못했습니다. 실행된 결과만 표시합니다.','execution-warning'));
     execution.hidden=false;
   }
-  let original=null, edits=[], applied=false, output='', defaults=[], modified=false;
+  let original=null, edits=[], applied=false, output='', defaults=[], modified=false, sampleDraft=null;
   function elem(tag, text, cls) {
     const n=document.createElement(tag); n.textContent=text; if(cls)n.className=cls; return n;
   }
   function status(text){$('status').textContent=text;}
-  function terms(){return [...new Set([...defaults.filter(t=>src.value.includes(t)),...$('required').value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean)])];}
+  // Keep document-specific terms for restored work, without a separate editor field.
+  let restoredTerms=[];
+  function terms(){
+    return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
+  }
   function validation(){
     if(Array.from(src.value).length>20000)return '한 번에 20,000자까지 교정할 수 있습니다.';
     const p=terms();
     if(p.length>100)return '보호할 표현은 최대 100개까지 입력해 주세요.';
-    if(p.some(t=>!src.value.includes(t)))return '보호할 표현이 원문에 없습니다.';
     return '';
   }
   function buttons(){
@@ -143,24 +146,30 @@
     $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+' / 20,000자';
     const invalid=!src.value.trim()||!!error;
     execution.setAttribute('aria-busy',String(!!pending));
-    $('review').disabled=!!pending||(!!window.HWTPortal?.canReview()&&invalid);
+    const member=!!window.HWTPortal?.canReview();
+    const locked=!member||!!sampleDraft;
+    if(src.readOnly!==locked)src.readOnly=locked;
+    if($('upload').disabled!==locked)$('upload').disabled=locked;
+    $('review').disabled=!!pending||(member&&invalid);
     $('review').textContent=pending?'분석 중…':'기본 교정 →';
-    $('accept').disabled=$('all').disabled=original===null||applied||!edits.length;
-    $('none').disabled=applied||!selected;
+    $('accept').textContent=sampleDraft?'교정하기':'선택 결과 적용';
+    $('accept').disabled=original===null||applied||!edits.length;
+    $('all').disabled=!!sampleDraft||$('accept').disabled;
+    $('none').disabled=!!sampleDraft||applied||!selected;
     if(resultSummary)resultSummary.textContent=applied
       ?'교정 제안 '+edits.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(edits.length-selected)+'개'
       :['교정 제안 '+edits.length+'개',...categoryCounts().filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
     $('preview-heading').textContent=applied?'교정 결과':'교정 미리보기';
     $('restore-original').disabled=original===null;
-    $('copy').disabled=$('save-history').disabled=!applied;
-    $('view-result').hidden=!applied;
+    $('copy').disabled=$('save-history').disabled=!applied||!!sampleDraft;
+    $('view-result').hidden=!applied||!!sampleDraft;
     $('total').textContent=String(edits.length);
     $('selection-count').textContent=original===null?'선택 대기':selected+(applied?'개 변경':'개 선택')+' · '+(edits.length-selected)+'개 원본 유지';
     if($('decision-bar')){
-      $('decision-bar').hidden=applied||!edits.length;
+      $('decision-bar').hidden=!!sampleDraft||applied||!edits.length;
       $('decision-count').textContent=selected+'개 변경 · '+(edits.length-selected)+'개 원본 유지';
     }
-    $('badge').textContent=pending?'분석 중':original===null?'교정 전':applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
+    $('badge').textContent=pending?'분석 중':original===null?'교정 전':sampleDraft?(applied?edits.length+'건 반영':'교정 제안 '+edits.length+'건'):applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
     for(const name of ['input','review','apply']){
       const current=name===(original===null?'input':applied?'apply':'review'), el=$('step-'+name);
       el.classList.toggle('current',current);
@@ -214,14 +223,21 @@
       const num=i+1;
       row.setAttribute('aria-label',num+'번째 교정 제안');
       meta.append(elem('span',String(num).padStart(2,'0'),'choice-index'),elem('span',e.category,'choice-type'));
-      const locate=elem('button','원문 위치','edit-location text-button');locate.type='button';
-      locate.setAttribute('aria-label',num+'번째 제안 원문 위치');
-      locate.onclick=()=>{src.focus();src.setSelectionRange(e.start,e.end);};
-      meta.append(locate);
       const diff=elem('div','','choice-diff');
       const before=elem('span',e.from,'choice-before'), after=elem('strong',e.to||'삭제','choice-after');
       diff.append(before,elem('span','→','choice-arrow'),after);
       const note=elem('p',e.kind,'choice-note');
+      const body=elem('div','','choice-text');
+      body.append(diff,note);
+      if(sampleDraft){
+        row.setAttribute('data-decision','change');
+        row.append(meta,body);box.append(row);
+        continue;
+      }
+      const locate=elem('button','원문 위치','edit-location text-button');locate.type='button';
+      locate.setAttribute('aria-label',num+'번째 제안 원문 위치');
+      locate.onclick=()=>{src.focus();src.setSelectionRange(e.start,e.end);};
+      meta.append(locate);
       const actions=elem('div','','choice-actions');
       const change=elem('button','변경하기'), keep=elem('button','원본 유지');
       const decision=elem('span','','choice-state');
@@ -240,14 +256,49 @@
       }
       if(!applied)actions.append(change,keep);
       actions.append(decision);
-      const body=elem('div','','choice-text');
-      body.append(diff,note);
       if(e.sources.length)body.append(elem('p',e.sources.join(' · '),'choice-source'));
       row.append(meta,body,actions);sync();box.append(row);
     }
   }
+  // Only an explicit walkthrough uses these fixed examples. A pasted copy is a normal document.
+  const sample='저는 보고서를 작성할때 관련 자료 를 면밀히 검토하며 실무 경험을 축적했습니다.';
+  const sampleEdits=[
+    ['실무 경험을 축적했습니다','실무 경험을 쌓았습니다','style','경험에 자연스럽게 어울리는 동사로 바꿨어요.'],
+    ['작성할때','작성할 때','spacing','시간을 나타내는 ‘때’는 앞말과 띄어 써요.'],
+    ['자료 를','자료를','spacing','조사 ‘를’은 앞의 명사에 붙여 써요.'],
+    ['면밀히 검토하며','꼼꼼히 살펴보며','style','딱딱한 표현을 일상에서 쓰는 말로 바꿨어요.']
+  ].map(([from,replacement,edit_type,reason])=>{
+    const start=sample.indexOf(from);
+    return {start,end:start+from.length,original:from,replacement,edit_type,reason,proposal_sources:['샘플']};
+  });
+  function finishSample(){
+    if(!sampleDraft)return;
+    src.value=sampleDraft.text;
+    $('genre').value=sampleDraft.genre;
+    sampleDraft=null;
+    $('editor-view').classList.remove('is-sample');
+    reset();
+  }
+  function reviewSample(){
+    if(src.value!==sample){finishSample();return;}
+    const controller=new AbortController();
+    pending=controller;
+    buttons();
+    const timer=setTimeout(()=>{
+      if(pending!==controller)return;
+      pending=null;
+      if(src.value!==sample){finishSample();return;}
+      original=sample;
+      edits=reviewEdits({original,edits:sampleEdits},original);
+      list();paint();
+      status(categoryCounts().map(([name,n])=>name+' '+n+'건').join(' · '));
+    },1500);
+    controller.signal.addEventListener('abort',()=>clearTimeout(timer));
+  }
   $('review').addEventListener('click',()=>{
-    if(pending||!window.HWTPortal?.requireReviewLogin()||!src.value.trim()||validation())return;
+    if(pending)return;
+    if(sampleDraft){reviewSample();return;}
+    if(!window.HWTPortal?.requireReviewLogin()||!src.value.trim()||validation())return;
     const text=src.value, genre=$('genre').value, required=terms(), user=window.HWTAuth?.user;
     window.HWTPortal.confirmReview(()=>{
       if(pending||!window.HWTPortal.canReview()||user!==window.HWTAuth?.user||src.value!==text||
@@ -346,14 +397,23 @@
   }
   $('accept').addEventListener('click',()=>{
     if(original===null||src.value!==original||applied||!edits.length)return;
-    categoryFilter='전체';filters();
+    categoryFilter='전체';
+    if(!sampleDraft)filters();
     let pos=0;const parts=[];
     for(const e of edits.filter(e=>e.on)){parts.push(original.slice(pos,e.start),e.to);pos=e.end;}
-    output=parts.join('')+original.slice(pos);applied=true;list();paint();
+    output=parts.join('')+original.slice(pos);
+    applied=true;
+    if(sampleDraft){
+      preview.textContent=output;
+      buttons();
+      status('문체와 띄어쓰기 제안 '+edits.length+'건을 모두 반영했어요.');
+      return;
+    }
+    list();paint();
     status('변경 '+edits.filter(e=>e.on).length+'개 · 원본 유지 '+edits.filter(e=>!e.on).length+'개 · 이 브라우저에서 적용했습니다.');insight('confirmed');
   });
   for(const [key,on] of [['all',true],['none',false]])$(key).addEventListener('click',()=>{
-    if(applied||original===null)return;edits.forEach(e=>{e.on=on;});list();paint();
+    if(sampleDraft||applied||original===null)return;edits.forEach(e=>{e.on=on;});list();paint();
   });
   $('apply-bottom')?.addEventListener('click',()=>{
     $('accept').click();preview.focus();preview.scrollIntoView?.({block:'center'});
@@ -361,19 +421,66 @@
   $('copy').addEventListener('click',async()=>{if(applied){try{await navigator.clipboard.writeText(output);status('결과를 복사했습니다.');}catch{status('복사 권한이 없습니다. 미리보기의 문장을 선택해 복사해 주세요.');}}});
   $('save-history').addEventListener('click',()=>{if(applied)window.HWTPortal?.saveDocument({original,output,genre:$('genre').value,required:terms()});});
   $('restore-original').addEventListener('click',()=>{
+    if(sampleDraft){finishSample();return;}
     reset('교정을 취소했습니다. 입력한 원문은 그대로입니다.');preview.className='preview';preview.textContent=src.value;
   });
-  $('clear').addEventListener('click',()=>{src.value='';$('required').value='';reset();src.focus();});
-  $('example').addEventListener('click',()=>{src.value='저는 실무 경험을 축적했습니다. 보고서를 작성할때 자료 를 꼼꼼히 확인했습니다.';$('required').value='';reset('예문을 불러왔습니다. 기본 교정을 실행해 보세요.');src.focus();});
+  $('clear').addEventListener('click',()=>{finishSample();src.value='';restoredTerms=[];reset();src.focus();});
+  $('example').addEventListener('click',()=>{
+    if(pending||$('pick').disabled||window.HWTPortal?.canReview())return;
+    sampleDraft??={text:src.value,genre:$('genre').value};
+    $('editor-view').classList.add('is-sample');
+    src.value=sample;
+    $('sample-length').textContent='샘플 문장 · '+Array.from(sample).length+'자';
+    $('genre').value='general';
+    reset('샘플을 불러왔습니다. 기본 교정을 실행해 보세요.');
+  });
+  function returnToDraft(){
+    finishSample();
+    requestAnimationFrame(()=>{
+      if($('editor-view').hidden||sampleDraft)return;
+      src.focus({preventScroll:true});
+      src.scrollIntoView?.({block:'nearest'});
+    });
+  }
+  $('sample-cancel').addEventListener('click',returnToDraft);
+  $('sample-back').addEventListener('click',()=>{
+    if(!sampleDraft||original!==sample)return;
+    if(window.HWTPortal?.canReview()){returnToDraft();return;}
+    finishSample();
+    $('account-link').focus({preventScroll:true});
+    location.hash='login';
+  });
   $('jump-suggestions').addEventListener('click',()=>$('suggestions-heading').focus());
-  function changed(){modified=true;reset('입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.');}
-  src.addEventListener('input',changed);$('required').addEventListener('input',changed);$('genre').addEventListener('change',changed);
+  function changed(){if(sampleDraft){finishSample();return;}modified=true;reset('입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.');}
+  // A dialog restores focus to the editor on close. Only user actions should reopen it.
+  function requestInput(event){
+    if(sampleDraft||window.HWTPortal?.canReview())return;
+    event.preventDefault();
+    window.HWTPortal?.requireReviewLogin();
+  }
+  for(const name of ['click','beforeinput','paste','drop','compositionstart']){
+    src.addEventListener(name,requestInput);
+  }
+  src.addEventListener('keydown',event=>{
+    const key=event.key;
+    const typing=key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey;
+    const paste=((event.ctrlKey||event.metaKey)&&key.toLowerCase()==='v')||(event.shiftKey&&key==='Insert');
+    if(typing||paste||key==='Enter'||key==='Process')requestInput(event);
+  });
+  src.addEventListener('input',changed);$('genre').addEventListener('change',changed);
   window.HWTEditor=Object.freeze({
     modelCoverage(){return coverageDetails?.cloneNode(true);},
-    refreshAccess(){if(pending)reset('로그인 상태가 바뀌어 교정을 취소했습니다.');else{cancelReview();buttons();}},
-    preferences(p,apply){if(!apply&&(modified||src.value))return;defaults=p.protected_terms||[];$('genre').value=p.default_genre;reset();},
-    load(doc){modified=true;src.value=doc.original;$('genre').value=doc.genre||'general';$('required').value=(doc.required||[]).join('\n');reset();location.hash='editor';src.focus();},
-    clear(){modified=false;defaults=[];src.value='';$('required').value='';$('genre').value='general';reset();}
+    refreshAccess(){
+      if(sampleDraft){
+        if(window.HWTPortal?.canReview())finishSample();
+        return;
+      }
+      if(pending)reset('로그인 상태가 바뀌어 교정을 취소했습니다.');
+      else{cancelReview();buttons();}
+    },
+    preferences(p,apply){if(!apply&&(modified||src.value))return;finishSample();defaults=p.protected_terms||[];$('genre').value=p.default_genre;reset();},
+    load(doc){finishSample();modified=true;src.value=doc.original;$('genre').value=doc.genre||'general';restoredTerms=doc.required||[];reset();location.hash='editor';src.focus();},
+    clear(){finishSample();modified=false;defaults=[];src.value='';restoredTerms=[];$('genre').value='general';reset();}
   });
   reset();
   // This bodyless health request also initializes sign-in and optional non-document analytics.

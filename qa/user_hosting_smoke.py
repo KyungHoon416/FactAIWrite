@@ -38,35 +38,38 @@ def main():
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(SITE, wait_until="domcontentloaded")
-        expect(page.locator("#portal-view h1")).to_be_visible()
-        assert page.title().endswith("FactAIwrite")
+        expect(page.locator("#fact-home h1")).to_be_visible()
+        assert page.title().endswith("FactAI")
+        expect(page.locator("#account-link")).to_be_hidden()
+        expect(page.locator("#workspace-nav")).to_be_hidden()
         assert page.locator('#workspace-nav a[href="#admin"]').count() == 0
-        page.locator("#account-link").click()
-        expect(page.locator("#auth-id")).to_be_visible(timeout=40000)
+        page.get_by_role("button", name="네이버 블로그", exact=True).click()
+        expect(page.locator(".fa-result p")).to_have_text("입장권은 미리 구매했어요.")
+        page.locator(".fa-copy .fa-go").click()
+        expect(page.locator("#editor-view")).to_be_visible()
+        page.wait_for_function("HWTAuth.ready")
         assert page.evaluate("HWTAuth.available && !HWTAuth.localDemo && !HWTAuth.user")
-        page.locator('#workspace-nav a[href="#editor"]').click()
-        # Only synthetic input, with document APIs blocked even on a regressed release.
+        # Guest entry points must not read a file or submit a document.
         forbidden = []
         def block_document(route):
             forbidden.append(route.request.url)
             route.abort()
-        for endpoint in ('review','accept','documents','documents/**'):
+        for endpoint in ('ai-review','review','accept','documents','documents/**'):
             page.route('**/api/'+endpoint,block_document)
-        sample = "문서를 작성할때 확인했습니다."
-        page.locator("#source").fill(sample)
-        page.locator("#review").click()
-        expect(page.locator(".edit-location").first).to_be_visible()
-        page.locator("#accept").click()
-        expect(page.locator("#preview")).to_have_text("문서를 작성할 때 확인했습니다.")
-        expect(page.locator("#copy")).to_be_enabled()
+        expect(page.locator("#source")).not_to_be_editable()
+        expect(page.locator("#upload")).to_be_disabled()
+        for control in ("#source", "#pick", "#review"):
+            page.locator(control).click()
+            expect(page.locator("#login-dialog")).to_be_visible()
+            expect(page.locator("#auth-id")).to_be_visible(timeout=40000)
+            page.locator("#login-close").click()
+            expect(page.locator("#login-dialog")).to_be_hidden()
+            expect(page.locator("#source")).to_have_value("")
         assert not forbidden, forbidden
-        page.locator("#view-result").click()
-        expect(page.locator("#preview")).to_be_focused()
-        page.locator('#workspace-nav a[href="#models"]').click()
-        expect(page.locator("#portal-view")).to_contain_text("브라우저 기본 교정")
+        page.evaluate("location.hash='models'")
+        expect(page.locator("#portal-view")).to_contain_text("신경망 실행 정보")
         page.locator('#workspace-nav a[href="#editor"]').click()
-        page.locator("#restore-original").click()
-        expect(page.locator("#preview")).to_have_text(sample)
+        expect(page.locator("#source")).to_have_value(sample)
         expect(page.locator("#copy")).to_be_disabled()
         page.evaluate("location.hash='admin'")
         expect(page.locator("#editor-view")).to_be_visible()
@@ -78,18 +81,18 @@ def main():
         recovery = ctx.new_page()
         recovery.route("**/api/health", lambda route: route.fulfill(status=503, json={"detail": "test"}))
         recovery.goto(SITE + "/#editor", wait_until="domcontentloaded")
-        recovery.locator("#source").fill("연결 복구 예문")
-        recovery.locator("#account-link").click()
+        recovery.locator("#source").click()
         expect(recovery.get_by_role("button", name="연결 다시 확인")).to_be_visible()
         assert not recovery.locator("#start-demo").count() and not recovery.locator("#demo-password").count()
         recovery.unroute("**/api/health")
         recovery.get_by_role("button", name="연결 다시 확인").click()
         expect(recovery.locator("#auth-id")).to_be_visible(timeout=40000)
-        recovery.locator('#workspace-nav a[href="#editor"]').click()
-        expect(recovery.locator("#source")).to_have_value("연결 복구 예문")
+        recovery.locator('#login-close').click()
+        expect(recovery.locator('#login-dialog')).to_be_hidden()
+        expect(recovery.locator("#source")).not_to_be_editable()
         print(json.dumps({"site": SITE, "commit": rev, "matched_assets": len(paths),
-                          "firebase_auth_form": True, "guest_review": "browser_rules",
-                          "guest_accept": "browser_applied", "restored": True, "admin_ui": False, "auth_fault_recovery": True,
+                          "firebase_auth_form": True, "guest_review": "login_required",
+                          "guest_draft_preserved": True, "admin_ui": False, "auth_fault_recovery": True,
                           "engine": health["engine_version"], "service": health["service_version"]}))
         ctx.close()
         browser.close()
