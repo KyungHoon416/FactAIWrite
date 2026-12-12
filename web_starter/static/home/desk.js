@@ -122,7 +122,7 @@
     pairs = [];
     desk.classList.remove('manual-comparison');
     if (sample && stage === 'review') linkSuggestions();
-    back.hidden = stage !== 'review' && stage !== 'done';
+    back.hidden = stage === 'input' || stage === 'loading';
     for (const [name, button, tip, description] of steps) {
       tip.hidden = !sample || name !== stage;
       button.classList.toggle('sample-next', !tip.hidden);
@@ -187,7 +187,8 @@
       if (waitMessage.textContent !== message) waitMessage.textContent = message;
     }
     const stage = busy ? 'loading' : id('step-apply').classList.contains('current') ? 'done' :
-      id('step-review').classList.contains('current') ? 'review' : 'input';
+      id('step-review').classList.contains('current') ? 'review' :
+      id('step-input').classList.contains('in-place') ? 'compose' : 'input';
     desk.classList.toggle('no-suggestions', stage === 'review' && id('total').textContent === '0');
     const changed = desk.dataset.stage !== stage;
     const sample = desk.classList.contains('is-sample');
@@ -197,6 +198,7 @@
       fields.inert = busy;
       wait.hidden = !busy;
       if (stage === 'review' || stage === 'done') pane('preview');
+      if (stage === 'compose') pane('source');
       if (!desk.hidden && busy) {
         // Keep the entire jump visible, even after scrolling down to the review button.
         const bounds = wait.getBoundingClientRect();

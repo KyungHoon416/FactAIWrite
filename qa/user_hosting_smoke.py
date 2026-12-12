@@ -70,7 +70,7 @@ def main():
         expect(page.locator("#portal-view")).to_contain_text("신경망 실행 정보")
         page.locator('.member-editor').click()
         expect(page.locator("#source")).to_have_value("")
-        expect(page.get_by_role("button", name="초기화", exact=True)).to_be_disabled()
+        expect(page.locator("#clear")).to_be_hidden()
         expect(page.locator(".result-panel")).to_be_hidden()
         expect(page.locator("#copy")).to_be_disabled()
         page.evaluate("location.hash='admin'")

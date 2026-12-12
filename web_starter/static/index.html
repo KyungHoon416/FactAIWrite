@@ -49,7 +49,6 @@
       <span>편집실<span>로 돌아가기</span></span>
     </a>
     <a id="account-link" href="#login" aria-haspopup="dialog" aria-controls="login-dialog">로그인</a>
-    <button id="logout-button" type="button" aria-haspopup="dialog" hidden>로그아웃</button>
     <button type="button" class="desk-only" id="desk-menu" aria-expanded="false" aria-controls="desk-nav" aria-label="편집실 메뉴 열기">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18M3 12h18M3 18.5h18"/></svg>
     </button>
@@ -58,6 +57,7 @@
 <nav id="desk-nav" aria-label="편집실 메뉴" hidden>
   <a href="#pricing">요금제</a>
   <a href="#support">문의</a>
+  <button id="logout-button" type="button" aria-haspopup="dialog" hidden>로그아웃</button>
 </nav>
 <nav id="workspace-nav" aria-label="워크스페이스">
   <a href="#editor">편집실</a><a href="#models">신경망 정보</a><a href="#history">문서 이력</a><a href="#usage">사용량</a><a href="#pricing">요금제</a><a href="#settings">문체 설정</a><a href="#support">문의</a>
@@ -159,6 +159,7 @@
     </button>
     <h1 id="page-title" tabindex="-1">
       <span class="desk-ask">AI로 만든 문장을 FactAI가 <span><em>내가 쓴 것처럼<svg aria-hidden="true" viewBox="0 0 180 15" preserveAspectRatio="none"><path d="M3 11Q70 0 171 7M19 13Q100 2 178 9"/></svg></em> 다듬어 드려요.</span></span>
+      <span class="desk-compose-title">문체와 띄어쓰기 교정</span>
       <span class="desk-review-title">교정 제안을 확인해 보세요</span>
       <span class="desk-no-edits">문체와 띄어쓰기를 확인했어요</span>
       <span class="sample-done-title">샘플 교정을 마쳤어요</span>

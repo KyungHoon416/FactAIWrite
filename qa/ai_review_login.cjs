@@ -49,7 +49,10 @@ async function authEntry(path,restricted=false){
  assert.equal(tab.location.pathname,path.startsWith('/pages/')?'/pages/editor/':'/');
  assert.ok(!get('editor-view').hidden && !get('login-dialog').open);
  assert.ok(!get('source').readOnly && !get('upload').disabled && get('example').hidden);
- assert.ok(get('account-link').hidden && !get('logout-button').hidden);
+ assert.equal(get('account-link').textContent,'마이페이지');
+ assert.equal(get('account-link').hash,'#account');
+ assert.ok(!get('account-link').hasAttribute('aria-haspopup'));
+ assert.ok(get('desk-nav').contains(get('logout-button')) && !get('logout-button').hidden);
  assert.equal(get('logout-button').textContent,'로그아웃');
  assert.equal(get('confirm-review'),null);
  tab.close();

@@ -92,6 +92,13 @@ def run(browser, member, width):
         if width <= 760:
             p.locator('[data-view="source"]').click()
         p.locator('#clear').click()
+        expect(p.locator('#editor-view')).to_have_attribute('data-stage','compose')
+        expect(p.locator('#source')).to_have_value('')
+        expect(p.locator('#preview')).to_be_empty()
+        expect(p.locator('#clear')).to_be_disabled()
+        expect(p.locator('#accept')).to_be_enabled()
+        p.locator('#sample-back').click()
+        expect(p.locator('#clear')).to_be_hidden()
 
     expect(p.locator('#terms-toggle')).to_have_count(0)
     if not member:
