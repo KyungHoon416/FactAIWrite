@@ -31,7 +31,7 @@
   const titles = {home:'AI가 쓴 글도, 내가 쓴 것처럼',about:'서비스 소개',models:'신경망 정보',error:'페이지 안내',privacy:'개인정보 및 동의',help:'이용 안내',support:'고객 지원',settings:'문체 설정',editor: '문서 편집실', login: '로그인 화면 체험', signup: '회원가입 화면 체험',
     pricing: '플랜 둘러보기', billing: '플랜 관리', usage: '사용량', history: '문서 이력',
     account: '내 체험 계정'};
-  const realTitles = {login: '로그인', signup: '회원가입', account: '내 계정'};
+  const realTitles = {login: '로그인', signup: '회원가입', account: '마이페이지'};
   const state = {account:null, plan:'free', cycle:'monthly', cancelled:false, pricingCycle:'monthly',
     documents:[], requests:[], reviewCount:0, characters:0, suggestions:0, startedAt:Date.now(),
     query:'', genre:'all', sort:'recent'};
@@ -71,11 +71,7 @@
   function heading(eyebrow, title, description, action) {
     const copy = add(node('div'), node('p', eyebrow, 'eyebrow'),
       node('h1', title, 'portal-title', {id:'portal-heading', tabindex:'-1'}), node('p', description, 'portal-lead'));
-    const head = node('div', null, 'portal-page-head');
-    if (state.account && ['pricing','support','settings','usage','history','billing'].includes(routeName)) {
-      return add(head,copy,actions(link('계정 설정','account'),action));
-    }
-    return add(head,copy,action);
+    return add(node('div', null, 'portal-page-head'), copy, action);
   }
   function card(title, description) {
     const result = node('section', null, 'portal-card');
@@ -185,11 +181,19 @@
       if (member) control.removeAttribute('aria-haspopup');
       else control.setAttribute('aria-haspopup','dialog');
     }
-    account.hidden = !!state.account;
-    account.textContent = localDemo() ? '로그인 체험' : '로그인';
-    if (routeName==='login') account.setAttribute('aria-current','page');
+    const signedIn = !!state.account;
+    account.textContent = signedIn ? '마이페이지' : (localDemo() ? '로그인 체험' : '로그인');
+    account.href = signedIn ? '#account' : '#login';
+    if (signedIn) {
+      account.removeAttribute('aria-haspopup');
+      account.removeAttribute('aria-controls');
+    } else {
+      account.setAttribute('aria-haspopup','dialog');
+      account.setAttribute('aria-controls','login-dialog');
+    }
+    if (routeName===(signedIn?'account':'login')) account.setAttribute('aria-current','page');
     else account.removeAttribute('aria-current');
-    document.getElementById('logout-button').hidden = !state.account;
+    document.getElementById('logout-button').hidden = !signedIn;
     const matching = routeName === 'billing' ? 'pricing' : routeName;
     document.querySelectorAll('#workspace-nav a').forEach(anchor => {
       const current = anchor.getAttribute('href') === '#' + matching;
@@ -232,7 +236,11 @@
         catch (failure) { notify(failure.message, true); }
       }, true);
   }
-  document.getElementById('logout-button').addEventListener('click', requestLogout);
+  document.getElementById('logout-button').addEventListener('click', () => {
+    // The menu closes when the dialog opens. Restore focus to its visible trigger on cancel.
+    document.getElementById('desk-menu').focus({preventScroll:true});
+    requestLogout();
+  });
   function logout() {
     confirmAction('이 탭의 체험을 끝낼까요?',
       '체험 계정, 저장한 문서, 사용량, 플랜 선택과 현재 편집기 입력을 모두 지웁니다. 필요한 문서는 먼저 TXT로 내려받으세요.',
@@ -509,7 +517,7 @@
     support:'M8 17H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-5 4ZM8 9h8m-8 4h5'
   };
   function accountShortcuts() {
-    const nav = node('nav',null,'account-shortcuts',{'aria-label':'내 계정 바로가기'});
+    const nav = node('nav',null,'account-shortcuts',{'aria-label':'마이페이지 바로가기'});
     for (const [route,label] of [['settings','문체 설정'],['history','내 문서'],['usage','사용량'],['pricing','요금제'],['support','고객 지원']]) {
       const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
       icon.setAttribute('viewBox','0 0 24 24');
@@ -564,7 +572,7 @@
     const profile = realProfile();
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
     if (!profile) { navigate('login'); return; }
-    portal.append(add(node('h1','내 ','account-title',{id:'portal-heading',tabindex:'-1'}),node('em','계정')));
+    portal.append(add(node('h1','마이','account-title',{id:'portal-heading',tabindex:'-1'}),node('em','페이지')));
     if (profile.must_change_password) {
       portal.append(add(node('div', null, 'portal-notice', {id:'must-change-notice', role:'alert'}),
         node('span', '비밀번호 변경 필요', 'portal-pill'),
@@ -1012,7 +1020,7 @@
         const {start,end,next} = paymentPeriod(code);
         const rows = [['플랜',plan.name],['결제 금액',price],['예상 이용 기간',start+' ~ '+end]];
         if (recurring) rows.push(['첫 결제일',start],['다음 결제일',next],[code==='monthly'?'매월 결제 금액':'매년 결제 금액',price]);
-        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 내 계정 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 이용권이 만료됩니다.'),
+        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 마이페이지 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 이용권이 만료됩니다.'),
           node('p','자동 갱신 해지는 다음 결제를 중단합니다. 이미 결제한 회차의 청약철회·환불은 별도로 신청할 수 있습니다.'),
           actions(policyLink('이용약관','/terms.html'),policyLink('환불 규정','/payment-refund.html')));
         details.append(node('small','결제 고지 버전 '+paymentNoticeVersion));
@@ -1075,7 +1083,7 @@
       box.replaceChildren(node('h2',orderLabels[order.status] || '주문 상태 미확인'));
       if (order.reason) box.append(node('p',order.reason));
       if (!['paid','failed','cancelled','refunded'].includes(order.status)) box.append(retry);
-      else box.append(link('내 계정 보기','account'));
+      else box.append(link('마이페이지 보기','account'));
     } catch(error) {
       box.replaceChildren(node('p',error.detail || '주문 상태를 조회하지 못했습니다.'),retry);
     }
@@ -1152,7 +1160,7 @@
       card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 기본 교정을 누르고 전송에 동의하면 서버에서 원문을 분석합니다.'),
       card('내가 확정하는 결과','선택한 제안만 이 기기에서 적용합니다. 교정 결과가 의도한 뜻과 맞는지 직접 읽어 보세요.'));
     add(root,grid,add(node('div',null,'portal-two-columns'),
-      add(card('문서와 계정','로그인하면 원문 입력, 파일 열기와 기본 교정을 이용할 수 있습니다. 샘플은 로그인 없이 체험할 수 있습니다. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
+      add(card('문서와 계정','로그인하면 원문 입력, 파일 열기와 기본 교정을 이용할 수 있습니다. 샘플은 로그인 없이 체험할 수 있습니다. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('마이페이지','account'),link('개인정보 관리','privacy'))),
       add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help'),link('실행 정보 확인','models')))));
   }
 

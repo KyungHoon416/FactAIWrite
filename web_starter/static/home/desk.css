@@ -20,8 +20,8 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 .fa-desk .site-header nav{gap:var(--gap)}
 .fa-desk .site-header .desk-only{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .fa-desk .site-header nav a,.fa-desk #desk-nav a{font-size:15px;font-weight:610;letter-spacing:-.025em;color:#354965}
-.fa-desk :is(#account-link,#logout-button){min-height:42px;font:inherit;font-size:15px;font-weight:610;letter-spacing:-.025em;line-height:1.4;white-space:nowrap;padding:10px 20px;border:none;border-radius:50px;background:#ecf3ff;color:#174ddd}
-.fa-desk :is(.desk-only:hover,#desk-nav a:hover,:is(#account-link,#logout-button):hover){color:var(--blue)}
+.fa-desk #account-link{min-height:42px;font:inherit;font-size:15px;font-weight:610;letter-spacing:-.025em;line-height:1.4;white-space:nowrap;padding:10px 20px;border:none;border-radius:50px;background:#ecf3ff;color:#174ddd}
+.fa-desk :is(.desk-only:hover,#desk-nav a:hover,#account-link:hover){color:var(--blue)}
 .fa-desk #desk-menu{padding:0;width:42px;min-height:42px;margin-inline:-12px -7px;border:none;border-radius:50%;background:transparent;color:var(--ink)}
 .fa-desk #desk-menu:hover,.fa-desk #desk-menu[aria-expanded=true],.fa-desk #desk-nav a:hover{background:var(--soft)}
 .fa-desk #desk-nav:not([hidden]){
@@ -29,8 +29,14 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
   right:max(4.5%,(100% - 1510px)/2);width:158px;gap:2px;
   padding:8px;border:1px solid var(--line);box-shadow:0 12px 40px #19295a1c;border-radius:18px;background:white;
 }
-.fa-desk #desk-nav a{display:flex;align-items:center;padding:10px 16px;border-radius:11px}
-.fa-desk #desk-nav a:focus-visible{outline-offset:0}
+.fa-desk #desk-nav :is(a,button){display:flex;align-items:center;padding:10px 16px;border-radius:11px}
+.fa-desk #desk-nav :is(a,button):focus-visible{outline-offset:0}
+.fa-desk #desk-nav #logout-button{
+  width:100%;min-height:44px;justify-content:flex-start;
+  font:inherit;font-size:15px;font-weight:610;letter-spacing:-.025em;
+  background:transparent;color:#354965;border:0;
+}
+.fa-desk #desk-nav #logout-button:hover{background:var(--soft);color:var(--blue)}
 .fa-desk :is(.desk-only,.desk-privacy,.desk-toolbar,#pick) svg{
   width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round;flex:none;
@@ -523,7 +529,7 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   .fa-desk .site-header .brand{font-size:25px;gap:4px}
   .fa-desk .site-header nav{gap:10px}
   .fa-desk .site-header nav a{font-size:14px}
-  .fa-desk :is(#account-link,#logout-button){padding:9px 14px;min-height:38px}
+  .fa-desk #account-link{padding:9px 14px;min-height:38px}
   .fa-desk #desk-menu{margin-left:-4px}
   .fa-desk>main{width:calc(100% - 20px);padding:0 13px}
   .fa-desk>main:before{background-image:url("./mascots-mobile.webp");mask-image:linear-gradient(to top,#000,transparent 42%)}

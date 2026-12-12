@@ -62,6 +62,7 @@ async function run() {
   $('desk-menu').click();
   const menu = $($('desk-menu').getAttribute('aria-controls'));
   assert.ok(!menu.hidden);
+  assert.ok($('logout-button').hidden && menu.contains($('logout-button')));
   const links = root => Array.from(root.querySelectorAll('a'), a => [a.textContent.trim(), a.getAttribute('href')]);
   assert.deepEqual(links(menu), [['요금제','#pricing'],['문의','#support']]);
   assert.equal(d.querySelector('.site-header [href="#history"]'), null);
