@@ -11,6 +11,28 @@
   function count(value){
     return Number.isSafeInteger(value)&&value>=0 ? value.toLocaleString('ko-KR') : '정보 없음';
   }
+  function showCoverage(stats,details){
+    const c=stats.coverage;
+    const labels={
+      semantic_change:'의미 변경 위험',overlaps_rule_edit:'기존 제안과 겹침',conflicting_span:'다른 후보와 충돌',
+      word_boundary:'단어 경계 불확실',engine_unit_checks:'문장 검증 실패',document_checks:'문서 검증 실패',
+      span_split:'수정 위치 불확실',candidate_length:'길이 조건 미충족',model_error:'검증 모델 오류'
+    };
+    const reasons=new Map();
+    for(const [key,n] of Object.entries(stats.rejection_counts||{})){
+      if(!Number.isSafeInteger(n)||n<=0)continue;
+      const label=key.startsWith('verifier:')?'맞춤법·문법 규칙 미충족':Object.hasOwn(labels,key)?labels[key]:'기타 검증';
+      reasons.set(label,(reasons.get(label)||0)+n);
+    }
+    const totals='후보 '+count(c.candidates)+'개 · 중복 '+count(c.duplicates)+'개 · 검증 제외 '+count(c.rejected)+'개 · 제안 '+count(c.accepted)+'개';
+    details.append(elem('p','검사한 문장 '+count(c.units)+'개 · 분석 구간 '+count(c.segments)+'개 · 보호 구간 '+count(c.protected_spans)+'개'));
+    details.append(elem('p','추가 검사에서 두 교정 모델과 문맥 규칙이 낸 후보를 함께 검증합니다. 기존 엔진의 제안은 별도로 유지합니다.'));
+    if(reasons.size)details.append(elem('p','제외 사유 · '+Array.from(reasons,([k,v])=>k+' '+count(v)+'개').join(' · ')));
+    if(c.context_candidates)details.append(elem('p','문맥 규칙에서 낸 후보 '+count(c.context_candidates)+'개가 포함됩니다.'));
+    const skipped=(stats.models_not_invoked||[]).filter(m=>m.reason==='no_verified_candidates');
+    if(skipped.length)details.append(elem('p','다음 단계로 넘길 후보가 없어 '+skipped.map(m=>m.model_id).join(', ')+' 모델의 호출을 생략했습니다.'));
+    return elem('p','추가 검사 · '+totals,'execution-coverage');
+  }
   function showExecution(data){
     const stats=data.neural_execution;
     const models=Array.isArray(stats?.models_invoked)?stats.models_invoked:null;
@@ -20,11 +42,14 @@
       elem('span','파라미터 '+count(stats?.parameters_invoked)));
     const details=elem('details','');
     details.append(elem('summary','모델별 실행 내역'));
+    const coverage=stats?.coverage?showCoverage(stats,details):null;
     if(models?.length){
       const rows=elem('ul','');
       for(const model of models){
         const row=elem('li','');
-        row.append(elem('b',model.model_id),elem('span','호출 '+count(model.calls)+'회 · 파라미터 '+count(model.parameters)));
+        const proposals=coverage&&['correction_candidates','particle_candidates'].includes(model.role)
+          ?' · 후보 '+count(model.candidates)+'개':'';
+        row.append(elem('b',model.model_id),elem('span','호출 '+count(model.calls)+'회 · 파라미터 '+count(model.parameters)+proposals));
         rows.append(row);
       }
       details.append(rows);
@@ -32,7 +57,9 @@
       details.append(elem('p',models?'이번 교정에서 호출된 신경망 모델이 없습니다.':'실행 내역을 제공받지 못했습니다.'));
     }
     details.append(elem('p','파라미터는 이번 교정에 참여한 모델의 구성 파라미터 합계입니다. 같은 모델을 여러 번 호출해도 한 번만 계산합니다.'));
-    execution.replaceChildren(header,details);
+    execution.replaceChildren(header);
+    if(coverage)execution.append(coverage);
+    execution.append(details);
     if(limited)execution.prepend(elem('p','일부 신경망 모델을 불러오지 못했습니다. 실행된 결과만 표시합니다.','execution-warning'));
     execution.hidden=false;
   }

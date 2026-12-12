@@ -23,7 +23,7 @@ ADNOMINAL_FINALS = (4, 8)  # jong index of ㄴ, ㄹ (할, 한, 하는, 좋은 ..
 # 결과물, 성과급, 놀이터, 자가진단 would be split (found on a real document).
 SPLIT_AFTER = set("을를은는")
 SPELLING = {("되요", "돼요"), ("되서", "돼서"), ("되야", "돼야"), ("됬", "됐"), ("할께요", "할게요"),
-            ("몇일", "며칠"), ("몇 일", "며칠"), ("안았", "않았"), ("안습", "않습"), ("안고", "않고"),
+            ("몇일", "며칠"), ("몇 일", "며칠"),
             # r4: 습니다 ending typos and the old 읍니다 spelling.
             ("습니디", "습니다"), ("습나다", "습니다"), ("슴니다", "습니다"), ("니니다", "니다"),
             ("읍니다", "습니다")}
@@ -35,6 +35,37 @@ BOUNDARY = " ,.!?)"
 # Syllables that continue an ending after 은/는/을/를/에 (하는데, 할지, 하는걸, 에게 ...).
 CONTINUATION = set("게서는도의만나까부랑요야며고든다데지걸")
 CONTINUATION_PREFIXES = ("수록",)  # 먹을수록 is one word
+
+
+# Exact, context-bound nominations. They go through the same semantic and
+# document checks as model proposals. A role is distinct from an instrument,
+# and 금새 (price) can be a noun in its own right.
+_CONTEXT_RULES = (
+    (r"(?<!\w)꼼꼼이(?=\s|$|[,.!?])", "꼼꼼히", "spelling"),
+    (r"(?<!\w)틈틈히(?=\s|$|[,.!?])", "틈틈이", "spelling"),
+    (r"(?<!\w)금새(?= +(?:끝|마무리|해결|배우|배워|익히|익혀|적응|완료|지나|사라|되었|나아|잊|도착|파악|습득|회복|깨달))",
+     "금세", "spelling"),
+    (r"(?<!\w)((?:팀원|팀장|일원|구성원|직원|신입사원|인턴)으로|(?:담당자|책임자|지원자|개발자|관리자|리더|대표)로)"
+     r"써(?=\s|$|[,.!?])", r"\1서", "particle"),
+    (r"(?:의견|연락|정보|편지|이메일|자료|메시지|피드백|질문|답변|대화)[을를] +"
+     r"(?P<target>주고 (받[가-힣]*))(?=\s|$|[,.!?])", r"주고\2", "spacing"),
+    (r"(?<!\w)몇일(?= +(?:동안|전|후|뒤|만에|간격))", "며칠", "spelling"),
+    (r"(?<!\w)([가-힣]*할)수(?= +(?:있|없))", r"\1 수", "spacing"),
+    (r"(?<!\w)([가-힣]*할)(때(?:에|는|에도|마다|부터|까지|도|의|와|나|로|만|라면)?)(?=\s|$|[,.!?])",
+     r"\1 \2", "spacing"),
+    (r"(?<!\w)([가-힣]+지)(않[가-힣]*)(?=\s|$|[,.!?])", r"\1 \2", "spacing"),
+    (r"(?<=[하되있없받찾먹보잊]지 )안(고|았|습)", r"않\1", "spelling"),
+)
+_CONTEXT_RULES = tuple((re.compile(pattern), repl, kind) for pattern, repl, kind in _CONTEXT_RULES)
+
+
+def contextual_edits(src: str):
+    """Yield exact offsets relative to a single editable segment."""
+    for pattern, repl, kind in _CONTEXT_RULES:
+        for match in pattern.finditer(src):
+            a, b = match.span("target" if "target" in pattern.groupindex else 0)
+            if not _inside_quotes(src, a, b):
+                yield a, b, match.expand(repl), kind
 
 
 def jong(ch: str) -> int:
@@ -58,7 +89,7 @@ SAFE_SWAPS = {("을", "를"), ("를", "을"), ("은", "는"), ("이", "가"), ("
 # particle: 더 나은(낫다), 지은(짓다), 이은(잇다), 나을 수 ... One-syllable stems
 # are therefore never "corrected" (found on a real document: 더 나은 -> 나는).
 MIN_STEM = {("을", "를"): 2, ("이", "가"): 2, ("은", "는"): 2}  # 마을, 가을, 사이, 나이, 나은 ...
-NOUN_ENDINGS = ("마을", "가을", "노을", "고을", "가까이")
+NOUN_ENDINGS = ("마을", "가을", "노을", "고을", "가까이", "꼼꼼이", "틈틈이", "일일이", "나날이", "번번이", "곳곳이")
 # ㅅ/ㄷ/ㅂ-irregular adnominal forms that end like a particle (also inside longer
 # tokens written without a space, e.g. 더나은).
 ADNOMINAL_ENDINGS = tuple(stem + end for stem in ("나", "지", "이", "부", "그", "저", "자", "무", "누", "구")
@@ -168,6 +199,9 @@ def verify_correction(src: str, cand: str) -> dict:
         return {"ok": False, "types": [], "reason": "no_change"}
     if abs(len(cand) - len(src)) > max(4, len(src) // 10):
         return {"ok": False, "types": [], "reason": "length_change"}
+    for a, b, replacement, kind in contextual_edits(src):
+        if cand == src[:a] + replacement + src[b:]:
+            return {"ok": True, "types": [kind], "reason": None}
     types = []
     # Spelling-table fixes are applied as exact substring replacements first;
     # whatever difference remains must be licensed by the rules below.
