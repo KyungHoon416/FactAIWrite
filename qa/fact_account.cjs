@@ -89,6 +89,8 @@ async function run() {
   $('account-tab-security').click();
   $('account-tab-privacy').click();await tick();
   assert.deepEqual(calls,['/api/account/consents']);
+  await goto(d.querySelector('.account-shortcut[href="#settings"]'));
+  assert.deepEqual([...$('pref-genre').options].map(o=>o.textContent),['일반 문서','블로그','이력서','업무 문서']);
   await goto(d.querySelector('.member-editor'));
   assert.ok(!$('editor-view').hidden && $('portal-view').hidden);
   assert.equal($('source').value,'돌아와도 유지되는 글');

@@ -33,6 +33,8 @@ async function run() {
     assert.equal(url, '/api/ai-review');
     assert.equal(options.headers['X-AI-Consent'], 'review-once-v1');
     assert.equal(JSON.parse(options.body).text, source.value);
+    assert.equal(JSON.parse(options.body).genre, 'general');
+    assert.equal($('genre').value,'blog');
     requests++;
     return new Promise(resolve => {finish = resolve;});
   };
@@ -111,7 +113,11 @@ async function run() {
   assert.equal($('example').textContent.trim(), '샘플 보기');
   assert.ok($('sample-hint').hidden && $('sample-apply-hint').hidden);
   w.confirm = () => assert.fail('The walkthrough should not replace the draft');
-  $('genre').value = 'resume';
+  assert.equal($('genre').value,'general');
+  assert.deepEqual([...$('genre').options].map(o=>[o.value,o.textContent]),[
+    ['general','일반 문서'],['blog','블로그'],['cv','이력서'],['business','업무 문서']
+  ]);
+  $('genre').value = 'blog';
   $('example').click();
   const sample = source.value;
   assert.equal(Array.from(sample).length, 44);
@@ -134,7 +140,7 @@ async function run() {
   $('sample-cancel').click();
   await tick();
   assert.equal(source.value, '기존 문서');
-  assert.equal($('genre').value, 'resume');
+  assert.equal($('genre').value, 'blog');
   assert.ok(source.readOnly && $('sample-hint').hidden);
   // A session completing while the tour is open must discard the sample, not the draft.
   $('example').click();
@@ -153,7 +159,7 @@ async function run() {
   await tick();
   stage('input');
   assert.equal(source.value, '기존 문서');
-  assert.equal($('genre').value, 'resume');
+  assert.equal($('genre').value, 'blog');
   assert.ok(!$('login-dialog').open && $('sample-back').hidden);
   assert.ok(!source.readOnly && !$('upload').disabled && $('sample-cloud').hidden && $('example').hidden);
   $('example').click();
@@ -281,6 +287,10 @@ async function run() {
   assert.equal(source.value,'다음 문서');
   assert.ok(!visible($('clear')) && !visible(d.querySelector('.result-panel')));
   assert.equal(requests,4);
+  w.HWTEditor.load({original:'이전 글',genre:'academic'});
+  assert.equal($('genre').value,'general');
+  w.HWTEditor.load({original:'다시 연 글',genre:'blog'});
+  assert.equal($('genre').value,'blog');
   w.close();
   console.log('PASS FactAI editor, menu, sample tutorial, legal links, file and consent loaders, comparison, back, reset, zero results, error recovery');
 }

@@ -4,7 +4,9 @@
   const portal = document.getElementById('portal-view');
   const editor = document.getElementById('editor-view');
   if (!portal || !editor) return;
-  const genres = {general: '일반 문서', resume: '자기소개서', cv: '이력서', business: '업무 문서', report: '보고서', academic: '학술 문서'};
+  const editorGenres = {general:'일반 문서', blog:'블로그', cv:'이력서', business:'업무 문서'};
+  // Retain labels and filters for documents saved with earlier document types.
+  const genres = {...editorGenres, resume:'자기소개서', report:'보고서', academic:'학술 문서'};
   // Keep owner-supplied publication details empty until the operator provides them.
   const TRAFFIC_OPERATOR = {name: 'HaeDab', contact: 'HaeDab 정보보호팀 · dbwjdals99@gmail.com', effectiveDate: '2026년 12월 12일'};
   const TRAFFIC_NOTICE = [
@@ -1234,7 +1236,7 @@
 
   let localPrefs={default_genre:'general',protected_terms:[]};
   function settingsPage(root) {
-    const genre=selectField('기본 문서 유형','pref-genre',genres,localPrefs.default_genre);
+    const genre=selectField('기본 문서 유형','pref-genre',editorGenres,localPrefs.default_genre);
     const terms=node('textarea',localPrefs.protected_terms.join('\n'),'',{id:'pref-terms',rows:5,spellcheck:'false'});
     const save=button('이 탭에 적용',()=>{
       const list=[...new Set(terms.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean))];

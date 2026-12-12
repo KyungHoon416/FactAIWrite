@@ -335,6 +335,8 @@
     return rows.sort((a,b)=>a.start-b.start||a.end-b.end);
   }
   async function runReview(text,genre,required,user){
+    // Blog is an editor label. Use the existing general-purpose review profile on the wire.
+    const reviewGenre=genre==='blog'?'general':genre;
     reset('분석 중입니다. 입력을 변경하면 결과가 취소됩니다.',inPlace);
     preview.textContent='분석 중입니다. 잠시 기다려 주세요.';
     const controller=new AbortController();
@@ -350,7 +352,7 @@
       if(user)headers.Authorization='Bearer '+await user.getIdToken();
       if(pending!==controller||controller.signal.aborted||user!==window.HWTAuth?.user||src.value!==text)throw Error();
       const response=await fetch('/api/ai-review',{method:'POST',headers,credentials:'omit',redirect:'error',
-        cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,body:JSON.stringify({text,genre,required})});
+        cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,body:JSON.stringify({text,genre:reviewGenre,required})});
       if(!response.ok)throw Object.assign(Error(),{status:response.status});
       const data=await response.json();
       if(pending!==controller||controller.signal.aborted||src.value!==text||user!==window.HWTAuth?.user)throw Error();
@@ -468,6 +470,11 @@
     if(typing||paste||key==='Enter'||key==='Process')requestInput(event);
   });
   src.addEventListener('input',changed);$('genre').addEventListener('change',changed);
+  function selectGenre(value){
+    const field=$('genre');
+    field.value=value||'general';
+    if(!field.value)field.value='general';
+  }
   window.HWTEditor=Object.freeze({
     modelCoverage(){return coverageDetails?.cloneNode(true);},
     refreshAccess(){
@@ -478,8 +485,8 @@
       if(pending)reset('로그인 상태가 바뀌어 교정을 취소했습니다.');
       else{cancelReview();buttons();}
     },
-    preferences(p,apply){if(!apply&&(modified||src.value))return;finishSample();defaults=p.protected_terms||[];$('genre').value=p.default_genre;reset();},
-    load(doc){finishSample();modified=true;src.value=doc.original;$('genre').value=doc.genre||'general';restoredTerms=doc.required||[];reset();location.hash='editor';src.focus();},
+    preferences(p,apply){if(!apply&&(modified||src.value))return;finishSample();defaults=p.protected_terms||[];selectGenre(p.default_genre);reset();},
+    load(doc){finishSample();modified=true;src.value=doc.original;selectGenre(doc.genre);restoredTerms=doc.required||[];reset();location.hash='editor';src.focus();},
     clear(){
       finishSample();modified=false;defaults=[];src.value='';restoredTerms=[];$('genre').value='general';
       if(fileNote)fileNote.textContent=initialNote;
