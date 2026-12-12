@@ -28,7 +28,7 @@
     team: {name: 'Team', tagline: '함께 쓰는 작업 공간의 다음 모습', monthly: 29900, yearly: 286800, quota: 1200,
       features: ['월 1,200회 한도 설계 예시', '팀 운영 기능은 별도 준비 중', '팀 초대·공유 기능은 미연결']}
   };
-  const titles = {home:'내 문장에 필요한 수정만',about:'서비스 소개',models:'신경망 정보',error:'페이지 안내',privacy:'개인정보 및 동의',help:'이용 안내',support:'고객 지원',settings:'문체 설정',editor: '문서 편집실', login: '로그인 화면 체험', signup: '회원가입 화면 체험',
+  const titles = {home:'AI가 쓴 글도, 내가 쓴 것처럼',about:'서비스 소개',models:'신경망 정보',error:'페이지 안내',privacy:'개인정보 및 동의',help:'이용 안내',support:'고객 지원',settings:'문체 설정',editor: '문서 편집실', login: '로그인 화면 체험', signup: '회원가입 화면 체험',
     pricing: '플랜 둘러보기', billing: '플랜 관리', usage: '사용량', history: '문서 이력',
     account: '내 체험 계정'};
   const realTitles = {login: '로그인', signup: '회원가입', account: '내 계정'};
@@ -151,7 +151,6 @@
       '원문 전체(파일에서 읽은 글 포함), 문서 유형, 보호할 표현을 FactAIwrite 서버에 보냅니다. 이번 교정에만 사용하며 저장하거나 학습에 쓰지 않습니다. 취소하면 전송되지 않습니다.',
       '동의하고 교정', 'confirm-review', run);
   }
-  let returnToEditor=false;
   function canReview(){
     if(localDemo())return !!state.account;
     const uid=realProfile()?.uid;
@@ -159,17 +158,11 @@
   }
   function requireReviewLogin(){
     if(canReview())return true;
-    if(!auth.ready){
-      notify('로그인 상태를 확인하고 있습니다. 잠시 후 다시 시도해 주세요.');
-      return false;
-    }
     if(realProfile()?.must_change_password){
       notify('비밀번호를 변경한 후 이용해 주세요.');
       navigate('account');
       return false;
     }
-    returnToEditor=true;
-    notify('로그인 해주세요!');
     navigate('login');
     return false;
   }
@@ -179,7 +172,23 @@
   }
   function updateHeader() {
     const account = document.getElementById('account-link');
+    const member = canReview();
+    for (const id of ['sample-cloud','example','before-login']) {
+      document.getElementById(id).hidden = member;
+    }
+    for (const id of ['source','pick','review']) {
+      const control = document.getElementById(id);
+      if (member) control.removeAttribute('aria-haspopup');
+      else control.setAttribute('aria-haspopup','dialog');
+    }
     if (account) {
+      if (state.account) {
+        account.removeAttribute('aria-haspopup');
+        account.removeAttribute('aria-controls');
+      } else {
+        account.setAttribute('aria-haspopup','dialog');
+        account.setAttribute('aria-controls','login-dialog');
+      }
       const real = !localDemo();
       account.textContent = state.account ? (real ? '내 계정' : '내 체험 계정') : (real ? '로그인' : '로그인 체험');
       account.href = state.account ? '#account' : '#login';
@@ -210,8 +219,7 @@
       if (switching) resetWorkspace();
       state.account = {email, name, startedAt:Date.now()};
       window.HWTEditor?.refreshAccess();
-      updateHeader(); navigate(returnToEditor?'editor':'account');
-      returnToEditor=false;
+      updateHeader(); navigate('editor');
       notify(switching ? '이전 체험의 문서와 사용량을 지우고 새 체험을 시작했습니다. 실제 인증은 진행하지 않았습니다.' :
         '체험 계정을 시작했습니다. 실제 인증은 진행하지 않았으며 기존 문서와 사용량은 유지됩니다.');
     };
@@ -277,7 +285,7 @@
       node('small', '현재는 로컬 화면 체험입니다. 실제 인증 서버·계정 생성·외부 전송은 연결되어 있지 않습니다.'));
     const panel = card();
     add(panel, node('span', '계정 화면 미리보기', 'portal-pill'),
-      node('h1', signup ? '나만의 작업 공간을\n살펴보세요.' : '다시 만나 반가워요.', 'portal-title',
+      signup && node('h1', '나만의 작업 공간을\n살펴보세요.', 'portal-title',
         {id:'portal-heading', tabindex:'-1'}),
       node('p', '실제 계정에 쓰는 비밀번호 대신 체험용 문자열을 입력하세요. 입력한 비밀번호는 저장하지 않습니다.', 'portal-muted'));
     const tabs = add(node('div', null, 'portal-auth-tabs'),
@@ -409,8 +417,8 @@
   function renderRealAuth(signup) {
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
     if (realProfile()) {
-      navigate(returnToEditor?'editor':'account');
-      returnToEditor=false;
+      // A social callback may start on a new page with no previous editor route.
+      location.replace(realProfile().must_change_password ? '#account' : '#editor');
       return;
     }
     if (window.HWTAuth.needsAcknowledgement) { finishSocialSignup(); return; }
@@ -426,7 +434,7 @@
       node('small', '아이디와 비밀번호는 Firebase Authentication이 처리합니다. 새로 편집한 문서는 계정에 저장하지 않습니다.'));
     const panel = card();
     add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
-      node('h1', signup ? '나만의 작업 공간을\n만들어 보세요.' : '다시 만나 반가워요.', 'portal-title',
+      signup && node('h1', '나만의 작업 공간을\n만들어 보세요.', 'portal-title',
         {id:'portal-heading', tabindex:'-1'}));
     const tabs = add(node('div', null, 'portal-auth-tabs'), link('로그인','login'), link('회원가입','signup'));
     tabs.children[signup ? 1 : 0].setAttribute('aria-current','page'); panel.append(tabs);
@@ -547,9 +555,10 @@
         busyForm(form, true);
         try {
           await window.HWTAuth.changePassword(current.input.value, next.input.value);
+          if (profile.must_change_password && canReview()) navigate('editor');
           notify('비밀번호를 변경했습니다.');
         } catch (failure) {
-          busyForm(form, false); if (consent) consent.update(); fail(null, failure.message);
+          busyForm(form, false); fail(null, failure.message);
         } finally {
           current.input.value = ''; next.input.value = ''; again.input.value = '';
         }
@@ -871,7 +880,7 @@
     const root = node('div',null,'member-page');
     portal.append(root);
     if (requireMember && !realProfile()) {
-      root.append(empty('로그인 후 이용할 수 있어요.', '원문은 로그인 전에 입력할 수 있으며 교정은 로그인 후 이용할 수 있습니다.',link('로그인','login')));
+      root.append(empty('로그인 후 이용할 수 있어요.', '로그인하면 직접 글을 쓰거나 파일을 열어 교정할 수 있습니다.',link('로그인','login')));
       return;
     }
     const busy = node('p','불러오는 중…','portal-muted',{role:'status'});
@@ -1068,41 +1077,6 @@
     return paymentAccount(root);
   }
 
-  function homePage(root) {
-    root.classList.add('public-page','home-page');
-    const hero=node('section',null,'home-hero');
-    const copy=heading('FACTAIWRITE  /  YOUR WORDS, A LITTLE CLEARER','하고 싶은 말은 그대로.\n표현은 조금 더 명확하게.',
-      '내 문장을 읽고, 제안을 비교하고, 필요한 수정만 골라 보세요. 마지막 결정은 언제나 작성자의 몫입니다.');
-    add(copy,actions(link('문서 편집 시작 →','editor','portal-button-link'),link('사용 방법 살펴보기','help','portal-button-link secondary')),
-      node('p','회원가입 없이 시작 · 원문과 제안을 나란히 비교','home-caption'));
-    const sample=node('aside',null,'home-sample',{'aria-label':'편집 흐름을 설명하기 위한 예시'});
-    add(sample,add(node('div',null,'home-sample-head'),node('span','A SMALL EDIT, YOUR CHOICE','eyebrow'),node('span','설명용 예시','portal-pill')),
-      node('p','문장은 이렇게 살펴봅니다.','home-sample-title'),
-      add(node('div',null,'home-sample-source'),node('span','원문','home-sample-label'),node('p','문서를 작성할때 확인했습니다.')),
-      add(node('div',null,'home-sample-change'),node('span','띄어쓰기','home-sample-label'),node('p','문서를 작성할 때 확인했습니다.')),
-      add(node('div',null,'home-sample-reason'),node('span','01','home-small-number'),node('p','수정 이유를 읽고, 내 문맥에 맞는지 확인한 뒤 선택합니다.')),
-      node('p','이 카드는 편집 과정을 설명하는 고정 예시입니다. 현재 문서를 분석한 결과가 아닙니다.','home-sample-note'));
-    add(hero,copy,sample);root.append(hero);
-    const steps=node('section',null,'home-process',{'aria-labelledby':'home-process-title'});
-    add(steps,add(node('div',null,'public-section-head'),node('p','WRITE. REVIEW. DECIDE.','eyebrow'),node('h2','세 단계로, 내 문장에 맞게.', '',{id:'home-process-title'})),
-      add(node('ol',null,'home-step-grid'),...[
-        ['01','원문을 준비해요','직접 쓰거나 TXT·DOCX·PDF에서 글자를 가져오세요. 그대로 둘 표현도 지정할 수 있어요.'],
-        ['02','제안을 비교해요','원문과 수정안, 변경 이유를 함께 읽으세요. 필요한 교정만 선택합니다.'],
-        ['03','확인하고 사용해요','선택한 수정만 브라우저에서 적용합니다. 확정된 결과를 복사하거나 직접 보관하세요.']
-      ].map(([step,title,description])=>add(node('li'),node('span',step,'home-step-number'),node('h3',title),node('p',description)))));
-    root.append(steps);
-    const features=node('section',null,'home-features',{'aria-labelledby':'home-features-title'});
-    add(features,add(node('div',null,'public-section-head'),node('p','A WORKSPACE FOR YOUR WORDS','eyebrow'),node('h2','문서 작업에 필요한 흐름을 한곳에.', '',{id:'home-features-title'})),
-      add(node('div',null,'public-feature-grid'),
-        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 이력서, 업무 문서, 보고서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
-        add(card('직접 고르는 보관','회원과 비회원 모두 새 문서를 이 탭에만 보관할 수 있어요.'),link('문서 이력 보기','history')),
-        add(card('사용한 정보 확인','이번 교정에 사용된 엔진과 모델별 파라미터 수를 확인하세요.'),link('신경망 정보 보기','models'))));
-    root.append(features);
-    add(root,add(node('section',null,'home-trust'),
-      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','기본 교정은 전송에 동의하면 서버에서 실행합니다. 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
-      actions(link('개인정보와 동의','privacy','portal-button-link secondary'),link('서비스 소개','about'))));
-  }
-
   function aboutPage(root) {
     root.classList.add('public-page');
     add(root,heading('ABOUT FACTAIWRITE','다시 쓰기 전에,\n함께 읽는 편집실.',
@@ -1113,17 +1087,17 @@
       card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 기본 교정을 누르고 전송에 동의하면 서버에서 원문을 분석합니다.'),
       card('내가 확정하는 결과','선택한 제안만 이 기기에서 적용합니다. 교정 결과가 의도한 뜻과 맞는지 직접 읽어 보세요.'));
     add(root,grid,add(node('div',null,'portal-two-columns'),
-      add(card('문서와 계정','원문은 로그인 전에 입력할 수 있습니다. 기본 교정은 로그인 후 이용하세요. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
+      add(card('문서와 계정','로그인하면 원문 입력, 파일 열기와 기본 교정을 이용할 수 있습니다. 샘플은 로그인 없이 체험할 수 있습니다. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
       add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help'),link('실행 정보 확인','models')))));
   }
 
   function helpPage(root) {
     root.classList.add('public-page');
     root.append(heading('WRITING GUIDE','처음부터, 차근차근.',
-      '원문을 준비하는 순간부터 결과를 보관하기까지. 처음이라면 편집실의 예문으로 시작해 보세요.',link('편집실 열기','editor','portal-button-link')));
+      '처음이라면 ‘샘플 보기’를 눌러 보세요. 로그인 없이 문체와 띄어쓰기 제안을 확인할 수 있습니다.',link('문서 편집 시작하기','editor','portal-button-link')));
     const flow=node('div',null,'public-feature-grid');
-    add(flow,card('01　원문 준비','직접 입력하거나 TXT, DOCX, PDF에서 글자를 가져오세요. 이미지로만 구성된 PDF는 지원하지 않습니다.'),
-      card('02　제안 검토','문서 유형과 옵션을 고르고, 바꾸지 않을 표현을 한 줄씩 입력하세요. 교정 후 문체와 띄어쓰기 제안에서 원문·수정안·변경 이유를 비교하세요.'),
+    add(flow,card('01　원문 준비','로그인하고 글을 입력하거나 TXT, DOCX, PDF에서 글자를 가져오세요. 이미지로만 구성된 PDF는 지원하지 않습니다.'),
+      card('02　제안 검토','문서 유형을 고르고 ‘기본 교정’을 누르세요. 전송에 동의하면 내 글의 교정 제안을 볼 수 있어요. 각 제안에서 ‘변경하기’와 ‘원본 유지’를 선택해 보세요.'),
       card('03　결과 확정','필요한 제안만 선택하세요. 이 기기에서 적용한 결과를 복사하거나 이 탭의 문서 이력에 보관할 수 있어요.'));
     const faq=card('자주 묻는 질문');
     const questions=node('div',null,'public-faq');
@@ -1132,7 +1106,7 @@
       ['원문을 바꾸면 이전 결과를 사용할 수 있나요?','원문이나 문서 유형, 보호 표현 등 설정이 달라지면 다시 분석해야 합니다. 이전 선택과 확정 결과는 초기화됩니다. 화면 메뉴를 이동하는 것만으로 현재 편집 입력이 지워지지는 않습니다.'],
       ['어떤 모델이 사용됐나요?','미리보기에서 엔진 버전과 파라미터 수를 확인하고 모델별 실행 내역을 펼쳐 보세요. 문서에 따라 호출되는 모델은 달라집니다.'],
       ['제안이 없거나 일부 문장이 생략됐어요.','편집실에는 문체와 띄어쓰기 제안만 표시합니다. 보호할 표현과 겹치는 수정안은 제외됩니다.'],
-      ['문서는 어디에 저장되나요?','회원과 비회원 모두 문서 이력은 이 탭의 메모리에만 보관합니다. 새로고침하면 사라집니다.'],
+      ['문서는 어디에 저장되나요?','편집실의 문서 이력은 현재 탭의 메모리에만 보관합니다. 새로고침하면 사라집니다.'],
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
     ];
     for(const [question,answer] of entries)questions.append(add(node('details'),node('summary',question),node('p',answer)));
@@ -1567,7 +1541,7 @@
   }
 
   const renderers={
-    home:()=>showPage(homePage,false),about:()=>showPage(aboutPage,false),models:()=>showPage(modelsPage,false),error:()=>showPage(errorPage,false),
+    about:()=>showPage(aboutPage,false),models:()=>showPage(modelsPage,false),error:()=>showPage(errorPage,false),
     settings:()=>showPage(settingsPage,false),privacy:()=>showPage(privacyPage,false),
     support:()=>showPage(supportPage,false),help:()=>showPage(helpPage,false),
     login:()=>realAuth()?renderRealAuth(false):localDemo()?renderAuth(false):renderUnavailable('계정'),
@@ -1588,6 +1562,30 @@
     }
     return false;
   }
+  // Mount the existing account form in a native dialog. The editor stays in place.
+  const loginDialog = document.getElementById('login-dialog');
+  const loginContent = document.getElementById('login-content');
+  document.getElementById('login-close').addEventListener('click', () => loginDialog.close());
+  loginDialog.addEventListener('click', event => {
+    if (event.target === loginDialog) {
+      const rect = loginDialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) loginDialog.close();
+    }
+  });
+  loginDialog.addEventListener('close', () => {
+    if (!loginDialog.open && routeName === 'login') location.replace('#editor');
+  });
+  function showLogin() {
+    loginContent.replaceChildren(...portal.childNodes);
+    loginDialog.insertBefore(live, loginContent);
+    if (!loginDialog.open) loginDialog.showModal();
+  }
+  function hideLogin() {
+    if (loginDialog.open) loginDialog.close();
+    loginContent.replaceChildren();
+    document.body.append(live);
+  }
   function renderRoute(focus = true) {
     let hash=window.FactSEO?.entry() || location.hash.slice(1).split('?')[0];
     if(hash==='admin'){
@@ -1595,22 +1593,36 @@
       hash='editor';
     }
     const editorAliases=['source','guide','analysis','result'];
+    const previous = routeName;
     routeName=!hash?'home':editorAliases.includes(hash)?'editor':Object.hasOwn(titles,hash)?hash:'error';
-    if(!['login','signup'].includes(routeName))returnToEditor=false;
+    const login = routeName === 'login';
+    if (previous === 'login' && !login) hideLogin();
     if(activeDialog){const old=activeDialog;activeDialog=null;old.dataset.replacing="true";old.close();old.remove();}
-    editor.hidden=routeName!=='editor';portal.hidden=routeName==='editor';
+    const landing=routeName==='home';
+    document.body.classList.toggle('fa-landing',landing);
+    const showEditor = routeName === 'editor' || login;
+    document.body.classList.toggle('fa-desk',showEditor);
+    editor.hidden=!showEditor;
+    portal.hidden=landing || showEditor;
+    if(window.FactHome)window.FactHome.show(landing);
+    else document.getElementById('fact-home').hidden=!landing;
     portal.replaceChildren();updateHeader();
     if(window.FactSEO)window.FactSEO.update(hash);
     else document.title=(!localDemo()&&realTitles[routeName]||titles[routeName])+' · FactAIwrite';
-    if(routeName!=='editor') {
-      if (!auth.ready && !['home','about','models','error','help','privacy'].includes(routeName)) portal.append(node('p','계정을 확인하고 있습니다…','portal-muted'));
+    if(!landing && routeName!=='editor') {
+      if (!auth.ready && !['about','models','error','help','privacy'].includes(routeName)) portal.append(node('p','계정을 확인하고 있습니다…','portal-muted'));
       else renderers[routeName]();
+      if (login) {
+        if (portal.childNodes.length) showLogin();
+        return;
+      }
     }
-    if(!focus)return;
+    if(!focus || (previous === 'login' && routeName === 'editor'))return;
     requestAnimationFrame(()=>{
       if((window.FactSEO?.entry() || location.hash.slice(1).split('?')[0])!==hash)return;
       if(focusEditorAnchor(hash))return;
-      const title=routeName==='editor'?document.getElementById('page-title'):portal.querySelector('h1');
+      const title=landing?document.getElementById('fa-title'):
+        routeName==='editor'?document.getElementById('page-title'):portal.querySelector('h1');
       if(title){title.tabIndex=-1;title.focus();}
       window.scrollTo({top:0,behavior:'instant'});
     });
@@ -1631,11 +1643,10 @@
   function sessionChanged() {
     adoptRealProfile();updateHeader();
     const profile=realProfile();
-    const key=profile?.uid || (realAuth()?'guest':'local');
+    const key=profile?.uid ? profile.uid + '/' + canReview() : (realAuth()?'guest':'local');
     const switched=key!==accountKey;
     accountKey=key;
     if(switched)window.HWTEditor?.refreshAccess();
-    if(profile?.must_change_password&&['login','signup'].includes(routeName)){navigate('account');return;}
     if(switched || ['login','signup','account'].includes(routeName))renderRoute(false);
   }
   // Refresh on return from another tab and at the start of a new quota period.

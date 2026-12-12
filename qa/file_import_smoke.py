@@ -91,6 +91,11 @@ def main() -> int:
         page.on("dialog", dialog_handler)
         page.goto(base + "/#editor", wait_until="networkidle")
         expect(page.locator("#source")).to_be_visible()
+        expect(page.locator("#upload")).to_be_disabled()
+        page.locator("#pick").click()
+        page.locator("#start-demo").click()
+        expect(page.locator("#source")).to_be_editable()
+        expect(page.locator("#upload")).to_be_enabled()
 
         def upload(name, content, mime="application/octet-stream"):
             page.locator("#upload").set_input_files({"name": name, "mimeType": mime, "buffer": content})
