@@ -541,7 +541,9 @@
               "resume",
               "business",
               "academic",
-              "general"
+              "general",
+              "cv",
+              "report"
             ],
             "title": "Genre",
             "default": "general"
@@ -1158,7 +1160,9 @@
               "resume",
               "business",
               "academic",
-              "general"
+              "general",
+              "cv",
+              "report"
             ],
             "title": "Genre",
             "default": "general"
@@ -1210,6 +1214,58 @@
         ],
         "title": "Review"
       },
+      "ReviewCandidate": {
+        "properties": {
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "replacement": {
+            "type": "string",
+            "title": "Replacement"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "selectable": {
+            "type": "boolean",
+            "title": "Selectable"
+          },
+          "safety": {
+            "type": "string",
+            "title": "Safety"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "original",
+          "replacement",
+          "sources",
+          "reason",
+          "selectable",
+          "safety"
+        ],
+        "title": "ReviewCandidate",
+        "description": "Extra proposals are visible to this request only, never accept IDs."
+      },
       "ReviewResponse": {
         "properties": {
           "version": {
@@ -1252,6 +1308,14 @@
             "type": "array",
             "title": "Edits"
           },
+          "review_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewCandidate"
+            },
+            "type": "array",
+            "title": "Review Candidates",
+            "description": "기본 선택과 분리된 교정 제안"
+          },
           "units": {
             "items": {
               "additionalProperties": true,
@@ -1264,6 +1328,29 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Context"
+          },
+          "writing_notes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writing Notes"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
           },
           "source_sha256": {
             "type": "string",

@@ -4,16 +4,16 @@
   const portal = document.getElementById('portal-view');
   const editor = document.getElementById('editor-view');
   if (!portal || !editor) return;
-  const genres = {general: '일반 문서', resume: '자기소개서', business: '업무 문서', academic: '학술 문서'};
+  const genres = {general: '일반 문서', resume: '자기소개서', cv: '이력서', business: '업무 문서', report: '보고서', academic: '학술 문서'};
   // Keep owner-supplied publication details empty until the operator provides them.
   const TRAFFIC_OPERATOR = {name: 'HaeDab', contact: 'HaeDab 정보보호팀 · dbwjdals99@gmail.com', effectiveDate: '2026년 12월 12일'};
   const TRAFFIC_NOTICE = [
     ['동의하거나 철회하는 방법', [
       '수집이 활성화된 환경에서 화면 하단의 “이 탭의 이용 통계 제공 (선택)”을 체크하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
-      '동의는 현재 탭에 적용됩니다. 같은 체크를 해제하면 이후 전송이 중단되고 이 탭에 저장한 세션 번호가 지워집니다. 문서 보관이나 편집 제안에 대한 피드백 동의는 바뀌지 않습니다.',
+      '동의는 현재 탭에 적용됩니다. 같은 체크를 해제하면 이후 전송이 중단되고 이 탭에 저장한 세션 번호가 지워집니다. 문서 보관이나 교정 제안에 대한 피드백 동의는 바뀌지 않습니다.',
       '브라우저의 추적 안 함(Do Not Track) 또는 Global Privacy Control이 켜져 있거나 인증 상태를 확인할 수 없으면 수집하지 않습니다. 관리자 계정의 활동도 집계에서 제외합니다.']],
     ['무엇을 집계하나요?', [
-      '화면과 기능을 개선하기 위해 방문 경로(검색·SNS·광고 등), 화면 조회, 버튼·링크 클릭, 편집 제안 검토·선택 적용 단계를 집계합니다. 방문 경로는 정해진 분류만 보내며 출처를 알 수 없는 방문은 직접 방문과 함께 표시합니다.',
+      '화면과 기능을 개선하기 위해 방문 경로(검색·SNS·광고 등), 화면 조회, 버튼·링크 클릭, 교정 제안 검토·선택 적용 단계를 집계합니다. 방문 경로는 정해진 분류만 보내며 출처를 알 수 없는 방문은 직접 방문과 함께 표시합니다.',
       '방문 경로는 세션이 시작될 때, 조회와 클릭은 각 활동이 발생할 때의 로그인 상태를 기준으로 회원·비회원으로 나눕니다. 서버가 로그인 여부를 확인하며, 클릭 자체를 분석 성공으로 세지 않습니다.']],
     ['어떤 정보가 남나요?', [
       '이용 통계 저장소에 문서 원문·제목·입력값, 회원 아이디, 이메일, IP 주소, 전체 URL이나 검색어를 저장하지 않습니다. 서비스 운영을 위한 접속 로그는 이 통계와 별도로 남을 수 있습니다.',
@@ -671,7 +671,7 @@
     const stats=node('div',null,'portal-stats');
     add(stats,stat('성공한 문서 분석',number(count)+'회','선택 적용 요청은 중복 집계하지 않음','usage-count'),
       stat('분석한 글자 수',number(state.characters)+'자','Unicode code point 기준','usage-characters'),
-      stat('받아본 편집 제안',number(state.suggestions)+'개','수락률이나 품질 점수가 아님','usage-suggestions'));
+      stat('받아본 교정 제안',number(state.suggestions)+'개','수락률이나 품질 점수가 아님','usage-suggestions'));
     portal.append(stats);
     const quota=card('플랜 한도 표시 미리보기');
     add(quota,add(node('div',null,'portal-row-between'),node('strong',plan.name,'',{id:'current-plan-name'}),
@@ -1094,7 +1094,7 @@
     const features=node('section',null,'home-features',{'aria-labelledby':'home-features-title'});
     add(features,add(node('div',null,'public-section-head'),node('p','A WORKSPACE FOR YOUR WORDS','eyebrow'),node('h2','문서 작업에 필요한 흐름을 한곳에.', '',{id:'home-features-title'})),
       add(node('div',null,'public-feature-grid'),
-        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 업무 문서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
+        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 이력서, 업무 문서, 보고서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
         add(card('직접 고르는 보관','회원과 비회원 모두 새 문서를 이 탭에만 보관할 수 있어요.'),link('문서 이력 보기','history')),
         add(card('사용한 정보 확인','이번 교정에 사용된 엔진과 모델별 파라미터 수를 확인하세요.'),link('신경망 정보 보기','models'))));
     root.append(features);

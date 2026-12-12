@@ -27,7 +27,7 @@ SERVICE_VERSION = "0.2.0"
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     text: StrictStr = Field(min_length=1, max_length=20000)
-    genre: Literal["resume", "business", "academic", "general"] = "general"
+    genre: Literal["resume", "business", "academic", "general", "cv", "report"] = "general"
     allow_structure: StrictBool = False
     generation_mode: Literal["off", "suggest"] = "off"
     # None = server default (HWT_NEURAL_MODE, "off" unless configured).
@@ -106,6 +106,18 @@ class GenerationSummary(BaseModel):
     human_review_required: Literal[True]
 
 
+class ReviewCandidate(BaseModel):
+    """Extra proposals are visible to this request only, never accept IDs."""
+    start: int
+    end: int
+    original: str
+    replacement: str
+    sources: list[str]
+    reason: str
+    selectable: bool
+    safety: str
+
+
 class ReviewResponse(BaseModel):
     model_config = ConfigDict(extra="allow")
     version: str
@@ -116,8 +128,11 @@ class ReviewResponse(BaseModel):
     output: str = Field(description="검토 요청에서는 항상 원문")
     preview: str = Field(description="미확정 제안 미리보기; 사용자가 적용하기 전 원문을 변경하지 않음")
     edits: list[EditResponse]
+    review_candidates: list[ReviewCandidate] = Field(default_factory=list, description="기본 선택과 분리된 교정 제안")
     units: list[dict[str, Any]]
     context: dict[str, Any]
+    writing_notes: dict[str, Any] | None = None
+    document_type: str | None = None
     source_sha256: str
     genre: str
     allow_structure: bool
@@ -289,7 +304,9 @@ def resolve_neural_mode(requested=None):
 def review(text, genre, allow_structure, required, use_router=False, use_generator=False, generation_mode="off",
            neural_mode=None):
     from web_starter.generation import augment
-    report = rule_review(text, genre, allow_structure, required, False, False)
+    from hwt_orchestrator.document_review import ENGINE_GENRE
+    report = rule_review(text, ENGINE_GENRE.get(genre, genre), allow_structure, required, False, False)
+    report["document_type"] = genre
     report = augment(report, generation_mode, SERVICE_VERSION)
     mode = resolve_neural_mode(neural_mode)
     if mode == "unavailable":
@@ -326,6 +343,8 @@ def accept(text, selected_ids, source_sha256, genre, allow_structure, required,
                 result["checks"]["neural_reverify"] = False
         return result
     from clre.unified_editorial import accept as engine_accept, review as engine_review
+    from hwt_orchestrator.document_review import ENGINE_GENRE
+    genre = ENGINE_GENRE.get(genre, genre)
     if not allow_structure and selected_ids:
         report = engine_review(text, genre, allow_structure, required, use_router, use_generator)
         blocked = {edit["id"] for edit in report["edits"] if edit.get("structure")}

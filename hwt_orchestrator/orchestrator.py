@@ -160,6 +160,10 @@ class Tracker:
         self.rejections: dict[str, int] = {}
         self.skips: dict[str, int] = {}
         self.failures: dict[str, int] = {}
+        # These rows belong only to the response. Never include in stats,
+        # execution summaries, logs, member events or a cross-request cache.
+        self.review_rows: list[dict] = []
+        self.pending_individual: list[dict] = []
         self.units = self.segments = self.protected = 0
         self.total = self.contextual = self.duplicates = self.kept = 0
 
@@ -180,8 +184,12 @@ class Tracker:
         finally:
             self.ms[name] += (time.perf_counter() - t) * 1000
 
-    def reject(self, reason):
+    def reject(self, reason, proposal):
         self.rejections[reason] = self.rejections.get(reason, 0) + 1
+        row = {k: proposal[k] for k in ("start", "end", "original", "replacement")}
+        row.update(sources=proposal["proposal_sources"], reason=reason, selectable=False, safety="locked")
+        self.review_rows.append(row)
+        return row
 
     def skip(self, reason):
         self.skips[reason] = self.skips.get(reason, 0) + 1
@@ -349,6 +357,21 @@ def _segments(text: str, units: list[dict], mask: bytearray):
             pos = stop
 
 
+def _seam_windows(text, windows, mask):
+    for (unit, left, first), (next_unit, right, second) in zip(windows, windows[1:]):
+        end = left + len(first)
+        if next_unit["id"] != unit["id"] or right - end > 24 or any(mask[end:right]):
+            continue
+        if any(ch in "\r\n" for ch in text[end:right]):
+            continue
+        a, b = max(left, end-68), min(right + len(second), right+68)
+        if a > left:
+            a = next((i+1 for i in range(a, end-16) if text[i].isspace()), a)
+        if b < right+len(second):
+            b = next((i for i in range(b, right+16, -1) if text[i].isspace()), b)
+        yield unit, a, text[a:b], right-a
+
+
 def _particle_candidate(editor, s):
     # Preserve the trained path decoder where it actually runs. Its copy-only
     # shortcut otherwise bypasses the network, so score the raw token actions
@@ -359,9 +382,10 @@ def _particle_candidate(editor, s):
     return out
 
 
-def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]:
+def _unit_candidates(s: str, models: dict, tracker: Tracker, pool, profile, seam=None) -> list[dict]:
     """Run both editors for every segment and consolidate identical local edits."""
     from hwt_orchestrator.validators import contextual_edits, verify_correction
+    from hwt_orchestrator.document_review import phrases
     jobs = {
         "gap_editor": pool.submit(tracker.run, "gap_editor", models["gap_editor"].generate, s),
         "attention_editor_v23": pool.submit(tracker.run, "attention_editor_v23", _particle_candidate,
@@ -375,7 +399,9 @@ def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]
 
     found = {}
 
-    def nominate(a, b, repl, source, particles_only=False):
+    def nominate(a, b, repl, source, particles_only=False, reason=None, license_info=None):
+        if seam is not None and not (a < seam + 12 and b > seam - 12):
+            return
         if s[a:b] == repl:
             return
         tracker.total += 1
@@ -389,6 +415,10 @@ def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]
         entry = found.setdefault(local, {"span": (a, b, repl), "sources": [], "router": probs,
                                          "particles_only": True})
         entry["sources"].append(source)
+        if license_info:
+            entry["license_info"] = license_info
+        if reason:
+            entry["reason"] = reason
         entry["particles_only"] &= particles_only
         if b - a < entry["span"][1] - entry["span"][0]:
             entry["span"] = (a, b, repl)
@@ -404,79 +434,104 @@ def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]
             continue
         spans = span_edits(s, cand)
         if not spans:
-            tracker.total += 1
-            tracker.candidates[name] += 1
-            tracker.reject("span_split")
+            nominate(0, len(s), cand, name, reason="span_split")
             continue
         for a, b, repl in spans:
             nominate(a, b, repl, name, out.get("particles_only", False))
     for a, b, repl, _ in contextual_edits(s):
         nominate(a, b, repl, "context_rule")
 
-    verified = []
+    for a, b, repl, kind, explanation in phrases(s, profile):
+        nominate(a, b, repl, "style_rule", license_info=(kind, explanation))
+
     for local, c in found.items():
+        c["candidate"] = local
+        if c.get("reason"):
+            continue
         if not local.strip() or len(local) > MAX_UNIT_CHARS:
-            tracker.reject("candidate_length")
+            c["reason"] = "candidate_length"
             continue
-        v = verify_correction(s, local)
-        if not v["ok"]:
-            tracker.reject("verifier:" + (v["reason"] or "unknown"))
+        if "license_info" in c:
+            c["types"] = [c["license_info"][0]]
             continue
-        if c["particles_only"] and v["types"] != ["particle"]:
-            tracker.reject("verifier:particle_only")
-            continue
-        verified.append({**c, "candidate": local, "types": v["types"]})
-    return verified
+        verdict = verify_correction(s, local)
+        if not verdict["ok"]:
+            c["reason"] = "verifier:" + (verdict["reason"] or "unknown")
+        elif c["particles_only"] and verdict["types"] != ["particle"]:
+            c["reason"] = "verifier:particle_only"
+        else:
+            c["types"] = verdict["types"]
+    return list(found.values())
 
 
-def _segment_edits(text, unit, offset, s, genre, cfg, models, tracker, pool, existing):
+def _segment_edits(text, unit, offset, s, genre, cfg, models, tracker, pool, existing, profile, seam=None):
     from clre.document_context import context_audit
     from clre.unified_editorial import pair_evidence
 
+    from hwt_orchestrator.validators import individual_license
+
     scored = []
-    for c in _unit_candidates(s, models, tracker, pool):
+    for c in _unit_candidates(s, models, tracker, pool, profile, seam):
         a, b, repl = c["span"]
         start, end = offset + a, offset + b
+        local = c["candidate"]
+        sources = [cfg["gap_id"] if name == "gap_editor" else name for name in c["sources"]]
+        proposal = {"start": start, "end": end, "original": text[start:end], "replacement": repl,
+                    "proposal_sources": sources}
+        reason = c.get("reason")
+        # Fail closed. Only a bounded orthographic or wording alternative proposed
+        # by the gap editor may go through a second independent verification.
+        if reason and not (reason in {"verifier:unlicensed_replace", "verifier:unlicensed_insert",
+                                     "verifier:unlicensed_delete"} and "gap_editor" in c["sources"]
+                           and individual_license(s, local)):
+            tracker.reject(reason, proposal)
+            continue
         if ((a == 0 and start and text[start - 1].isalnum() and s[0].isalnum()) or
                 (b == len(s) and end < len(text) and text[end].isalnum() and s[-1].isalnum())):
-            tracker.reject("word_boundary")
+            tracker.reject("word_boundary", proposal)
             continue
         if any(start < e["end"] and e["start"] < end for e in existing):
-            tracker.reject("overlaps_rule_edit")
+            tracker.reject("overlaps_rule_edit", proposal)
             continue
-        local = c["candidate"]
         try:
             sem = tracker.run("semantic_pair_v24", models["semantic_pair_v24"].scores, s, local)
+            changed = sem["changed"]
+            safe_meaning = not isinstance(changed, bool) and 0 <= changed < SEMANTIC_CHANGE_REJECT
         except Exception:
             tracker.fail("semantic_pair_v24")
-            tracker.reject("model_error")
+            tracker.reject("model_error", proposal)
             continue
-        if not sem.get("changed", 1) < SEMANTIC_CHANGE_REJECT:
-            tracker.reject("semantic_change")
+        if not safe_meaning:
+            tracker.reject("semantic_change", proposal)
             continue
         checks = pair_evidence(s, local, [{"start": a, "end": b, "original": s[a:b], "replacement": repl}])
         checks["document_context"] = context_audit(s, local)["passed"]
         if not all(checks.values()):
-            tracker.reject("engine_unit_checks")
+            tracker.reject("engine_unit_checks", proposal)
+            continue
+        if reason:
+            # Never expose these as preselected edits or as server accept IDs.
+            tracker.pending_individual.append(tracker.reject(reason, proposal))
             continue
         try:
             rank = tracker.run("editorial_rank_v50", models["editorial_rank_v50"].score, s, local, genre)
         except Exception:
             tracker.fail("editorial_rank_v50")
-            tracker.reject("model_error")
+            tracker.reject("model_error", proposal)
             continue
         names = [cfg["gap_id"] if m == "gap_editor" else m for m in c["sources"] if m in tracker.ROLES]
         edit_type = "+".join(c["types"])
-        label = {"spacing": "띄어쓰기", "spelling": "맞춤법", "particle": "조사", "duplicate": "중복 표현"}
+        label = {"spacing": "띄어쓰기", "spelling": "맞춤법", "particle": "조사", "duplicate": "중복 표현", "style": "문체"}
         scored.append({
-            "start": start, "end": end, "original": text[start:end], "replacement": repl,
-            "rule": "neural_correction" if names else "contextual_correction",
-            "reason": ("신경망 교정 제안 · " if names else "문맥 규칙 제안 · ") + "·".join(label[t] for t in c["types"]),
+            **proposal,
+            "rule": "phrase_correction" if "license_info" in c else "neural_correction" if names else "contextual_correction",
+            "reason": c["license_info"][1] if "license_info" in c else (
+                ("신경망 교정 제안 · " if names else "문맥 규칙 제안 · ") + "·".join(label[t] for t in c["types"])),
             "source": "neural" if names else "rule", "default_selected": False, "structure": False, "priority": 1,
             "preview_start": None, "preview_end": None,
             "unit": unit["id"], "paragraph": unit["paragraph"], "checks": checks,
             "edit_type": edit_type, "model_id": names[0] if names else None, "models": names,
-            "context_rule": "context_rule" in c["sources"], "rank_score": round(rank, 4),
+            "context_rule": "context_rule" in c["sources"] or "style_rule" in c["sources"], "rank_score": round(rank, 4),
             "router": {k: round(v, 4) for k, v in c["router"].items()},
             "semantic": {k: round(v, 4) for k, v in sem.items()},
             "requires_human_review": True, "semantic_equivalence_verified": False,
@@ -485,7 +540,7 @@ def _segment_edits(text, unit, offset, s, genre, cfg, models, tracker, pool, exi
     chosen = []
     for e in sorted(scored, key=lambda x: (-(len(x["models"]) + x["context_rule"]), -x["rank_score"], x["start"])):
         if any(e["start"] < prev["end"] and prev["start"] < e["end"] for prev in chosen):
-            tracker.reject("conflicting_span")
+            tracker.reject("conflicting_span", e)
         else:
             chosen.append(e)
     return sorted(chosen, key=lambda e: e["start"])
@@ -503,18 +558,42 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         return report, tracker
     text, genre, required = report["original"], report["genre"], report["required"]
     mask = _protected_mask(text, required)
+    from hwt_orchestrator.document_review import writing_notes
+    profile = report.get("document_type") or genre
+    report["writing_notes"] = writing_notes(report, mask, profile)
     tracker.protected = sum(1 for i, v in enumerate(mask) if v and (not i or not mask[i - 1]))
     existing = {}
     for e in report["edits"]:
         existing.setdefault(e["unit"], []).append(e)
     proposals = []
     seen = set()
+    windows = list(_segments(text, report["units"], mask))
     with ThreadPoolExecutor(max_workers=2, thread_name_prefix="proofread") as pool:
-        for unit, offset, s in _segments(text, report["units"], mask):
+        for unit, offset, s in windows:
             seen.add(unit["id"])
             tracker.segments += 1
             proposals.extend(_segment_edits(text, unit, offset, s, genre, cfg, loaded["models"], tracker,
-                                            pool, existing.get(unit["id"], ())))
+                                            pool, existing.get(unit["id"], ()), profile))
+        # Cross-check only real split boundaries. Never combine separate units
+        # or inspect through a quote, required expression or newline.
+        grouped = {}
+        for row in proposals:
+            grouped.setdefault(row["unit"], []).append(row)
+        for unit, offset, s, seam in _seam_windows(text, windows, mask):
+            tracker.segments += 1
+            extra = _segment_edits(text, unit, offset, s, genre, cfg, loaded["models"], tracker,
+                                   pool, existing.get(unit["id"], ()), profile, seam)
+            current = grouped.setdefault(unit["id"], [])
+            for e in extra:
+                if any(e["start"] == p["start"] and e["end"] == p["end"] and
+                       e["replacement"] == p["replacement"] for p in current):
+                    tracker.duplicates += 1
+                elif any(e["start"] < p["end"] and p["start"] < e["end"] for p in current):
+                    tracker.reject("conflicting_span", e)
+                else:
+                    current.append(e)
+                    proposals.append(e)
+    proposals.sort(key=lambda e: e["start"])
     tracker.units = len(seen)
     for unit in report["units"]:
         if unit["id"] not in seen:
@@ -540,13 +619,32 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         if passes(base + batch):
             return batch
         if len(batch) == 1:
-            tracker.reject("document_checks"); return []
+            tracker.reject("document_checks", batch[0]); return []
         mid = len(batch) // 2
         left = admit(batch[:mid], base)
         return left + admit(batch[mid:], base + left)
 
     kept = admit(proposals, defaults)
     tracker.kept = len(kept)
+    if tracker.pending_individual:
+        # Separate pool, checked against *all* ordinary edits (including
+        # unchecked ones). A competing or unsafe row stays view-only.
+        occupied = mask.copy()
+        for e in report["edits"] + kept:
+            occupied[e["start"]:e["end"]] = b"\1" * (e["end"] - e["start"])
+        allowed = []
+        for row in tracker.pending_individual:
+            a, b = row["start"], row["end"]
+            if any(occupied[a:b]):
+                row["safety"] = "conflicting_span"
+                continue
+            occupied[a:b] = b"\1" * (b - a)
+            allowed.append(row)
+        if allowed:
+            safe = passes(allowed) and passes(defaults + kept + allowed)
+            for row in allowed:
+                row.update(selectable=safe, safety="verified" if safe else "document_checks")
+    report["review_candidates"] = sorted(tracker.review_rows, key=lambda row: (row["start"], row["end"]))
     for p in kept:
         p["id"] = edit_id(report, p, cfg["release_id"], service_version)
         for m in p["models"]:
@@ -615,7 +713,7 @@ def reverify_selection(report: dict, selected_ids: list[str]) -> bool:
     from hwt_orchestrator.validators import verify_correction
     selected = set(selected_ids)
     chosen = [e for e in report["edits"] if e["id"] in selected and
-              (e.get("source") == "neural" or e["rule"] == "contextual_correction")]
+              (e.get("source") == "neural" or e["rule"] in ("contextual_correction", "phrase_correction"))]
     if not chosen:
         return True
     text = report["original"]
@@ -624,12 +722,21 @@ def reverify_selection(report: dict, selected_ids: list[str]) -> bool:
     by_unit = {}
     for edit in chosen:
         by_unit.setdefault(edit["unit"], []).append(edit)
-    for unit, offset, s in _segments(text, report["units"], mask):
+    from hwt_orchestrator.document_review import phrases
+    windows = list(_segments(text, report["units"], mask))
+    seams = [(unit, offset, s) for unit, offset, s, _ in _seam_windows(text, windows, mask)]
+    for unit, offset, s in windows + seams:
         for e in by_unit.get(unit["id"], ()):
             a, b = e["start"] - offset, e["end"] - offset
             if not 0 <= a < b <= len(s):
                 continue
-            if e["original"] != s[a:b] or not verify_correction(s, s[:a] + e["replacement"] + s[b:])["ok"]:
+            if e["original"] != s[a:b]:
                 return False
-            remaining.discard(e["id"])
+            local = s[:a] + e["replacement"] + s[b:]
+            licensed = verify_correction(s, local)["ok"]
+            if e["rule"] == "phrase_correction":
+                profile = report.get("document_type") or report["genre"]
+                licensed = any(s[:i] + repl + s[j:] == local for i, j, repl, _, _ in phrases(s, profile))
+            if licensed:
+                remaining.discard(e["id"])
     return not remaining
