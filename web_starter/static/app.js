@@ -32,6 +32,55 @@
     const skipped=(stats.models_not_invoked||[]).filter(m=>m.reason==='no_verified_candidates');
     if(skipped.length)details.append(elem('p','다음 단계로 넘길 후보가 없어 '+skipped.map(m=>m.model_id).join(', ')+' 모델의 호출을 생략했습니다.'));
     details.append(elem('p','추가 검사 · '+totals));
+    const unique=c.candidates-c.duplicates;
+    if(unique>0)details.append(elem('p','중복을 뺀 추가 검사 후보의 일반 선택 통과율 '+(100*c.accepted/unique).toFixed(1)+'%'));
+    if(c.rejected)for(const [k,n] of Object.entries(stats.rejection_counts||{})){
+      if(Number.isSafeInteger(n)&&n>0)details.append(elem('p',explain(k)+' '+count(n)+'개'));
+    }
+  }
+  function diagnostics(data){
+    const box=$('writing-notes'), info=data.writing_notes;
+    if(!box)return;
+    box.replaceChildren();box.hidden=!info;
+    if(!info)return;
+    const details=elem('details',''), label=elem('summary','');
+    const n=Object.values(info.counts||{}).reduce((sum,x)=>sum+(Number.isSafeInteger(x)?x:0),0);
+    label.append(elem('strong','문서 점검 · '+info.profile),
+      elem('span',count(info.paragraphs)+'문단 · '+count(info.units)+'개 구간 · 긴 문장 '+count(info.long_units)+'개'));
+    details.append(label,elem('p',info.focus+' · 아래 안내는 교정 제안 수에 포함되지 않습니다.'));
+    const offsets=[0];
+    for(const ch of original)offsets.push(offsets.at(-1)+ch.length);
+    const notes=Array.isArray(info.notes)?info.notes:[];
+    if(!notes.length)details.append(elem('p','별도로 확인할 문서 점검 항목이 없습니다.'));
+    for(const item of notes){
+      if(!Number.isInteger(item.start)||!Number.isInteger(item.end)||item.start<0||item.end>=offsets.length||item.end<=item.start)continue;
+      const line=elem('div','','writing-note');
+      const at=elem('button','원문 위치','text-button');at.type='button';
+      at.setAttribute('aria-label',item.kind+' 원문 위치');
+      at.onclick=()=>{src.focus();src.setSelectionRange(offsets[item.start],offsets[item.end]);};
+      line.append(elem('strong',item.kind),elem('span',item.message),at);
+      details.append(line);
+    }
+    if(n>notes.length)details.append(elem('p','점검 항목 '+count(n)+'건 중 유형별로 최대 4건씩 표시합니다.'));
+    box.append(details);
+  }
+  let categoryFilter='전체';
+  function filters(){
+    const box=$('review-filters');if(!box)return;
+    box.replaceChildren();box.hidden=!edits.length;
+    if(!edits.length)return;
+    const amounts=new Map([['전체',edits.length]]);
+    for(const e of edits)amounts.set(e.category,(amounts.get(e.category)||0)+1);
+    for(const [key,n] of amounts){
+      const b=elem('button',key+' '+n);b.type='button';
+      b.setAttribute('aria-pressed',String(categoryFilter===key));
+      b.addEventListener('click',()=>{
+        categoryFilter=key;
+        for(const button of box.children)button.setAttribute('aria-pressed',String(button===b));
+        list();
+      });
+      box.append(b);
+    }
   }
   function showExecution(data){
     const stats=data.neural_execution;
@@ -101,6 +150,10 @@
     $('view-result').hidden=!applied;
     $('total').textContent=String(edits.length);
     $('selection-count').textContent=original===null?'선택 대기':selected+(applied?'개 변경':'개 선택')+' · '+(edits.length-selected)+'개 원본 유지';
+    if($('decision-bar')){
+      $('decision-bar').hidden=applied||!edits.length;
+      $('decision-count').textContent=selected+'개 변경 · '+(edits.length-selected)+'개 원본 유지';
+    }
     $('badge').textContent=pending?'분석 중':original===null?'교정 전':applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
     for(const name of ['input','review','apply']){
       const current=name===(original===null?'input':applied?'apply':'review'), el=$('step-'+name);
@@ -110,6 +163,10 @@
   }
   function insight(state){window.dispatchEvent(new CustomEvent('hwt-insights',{detail:{state}}));}
   function reset(message){
+    categoryFilter='전체';
+    for(const id of ['writing-notes','review-filters']){
+      const box=$(id);if(box){box.hidden=true;box.replaceChildren();}
+    }
     cancelReview();
     limited=false;
     resultSummary=null;execution.hidden=true;execution.replaceChildren();
@@ -147,6 +204,7 @@
     const box=$('list');box.replaceChildren();
     if(!edits.length)box.append(elem('p','이번 교정에서 찾은 수정 제안이 없습니다.','empty-list'));
     for(const [i,e] of edits.entries()){
+      if(categoryFilter!=='전체'&&categoryFilter!==e.category)continue;
       const row=elem('article','','edit-card'), meta=elem('div','','choice-meta');
       const num=i+1;
       row.setAttribute('aria-label',num+'번째 교정 제안');
@@ -204,7 +262,7 @@
     const offsets=[0], occupied=new Uint8Array(text.length);
     for(const char of text)offsets.push(offsets.at(-1)+char.length);
     const rows=[], index=new Map();
-    const categories={spacing:'띄어쓰기',particle:'조사',spelling:'맞춤법',duplicate:'중복 표현',style:'문체'};
+    const categories={spacing:'띄어쓰기',particle:'문법·조사',spelling:'맞춤법',duplicate:'중복 표현',style:'문체'};
     const sourceLabel=s=>s==='context_rule'?'문맥 규칙':s==='style_rule'?'문체 규칙':s;
     const ingest=(e,extra)=>{
       if(!Number.isInteger(e.start)||!Number.isInteger(e.end)||e.start<0||
@@ -228,7 +286,8 @@
       const why=conflict&&e.selectable?'conflicting_span':e.safety==='document_checks'||e.safety==='conflicting_span'?e.safety:e.reason;
       const kind=!extra?(e.reason||'표현을 확인해 주세요.'):individual?
         '추가 안전 검사를 통과했습니다. 직접 선택한 경우에만 반영합니다.':explain(why);
-      const category=Object.hasOwn(categories,e.edit_type)?categories[e.edit_type]:extra?'표현 확인':'표현 개선';
+      const category=Object.hasOwn(categories,e.edit_type)?categories[e.edit_type]:extra?'표현 확인':
+        String(e.rule||'').startsWith('spacing_')?'띄어쓰기':String(e.rule||'').startsWith('spelling_')?'맞춤법':'문체';
       const row={start,end,from:e.original,to:e.replacement,kind,mode,category,sources:[...new Set(names)],on:!extra};
       rows.push(row);index.set(k,row);
     };
@@ -260,7 +319,7 @@
       edits=reviewEdits(data,text);
       original=text;
       limited=data.warnings?.some(w=>String(w).startsWith('neural_stage_unavailable'));
-      showExecution(data);
+      showExecution(data);diagnostics(data);filters();
       pending=null;
       list();paint();
       window.HWTPortal?.recordReview({characters:Array.from(text).length,genre,suggestions:edits.length});
@@ -277,6 +336,7 @@
   }
   $('accept').addEventListener('click',()=>{
     if(original===null||src.value!==original||applied||!edits.length)return;
+    categoryFilter='전체';filters();
     let pos=0;const parts=[];
     for(const e of edits.filter(e=>e.on)){parts.push(original.slice(pos,e.start),e.to);pos=e.end;}
     output=parts.join('')+original.slice(pos);applied=true;list();paint();
@@ -284,6 +344,9 @@
   });
   for(const [key,on] of [['all',true],['none',false]])$(key).addEventListener('click',()=>{
     if(applied||original===null)return;edits.forEach(e=>{if(!on||e.mode==='normal')e.on=on;});list();paint();
+  });
+  $('apply-bottom')?.addEventListener('click',()=>{
+    $('accept').click();preview.focus();preview.scrollIntoView?.({block:'center'});
   });
   $('copy').addEventListener('click',async()=>{if(applied){try{await navigator.clipboard.writeText(output);status('결과를 복사했습니다.');}catch{status('복사 권한이 없습니다. 미리보기의 문장을 선택해 복사해 주세요.');}}});
   $('save-history').addEventListener('click',()=>{if(applied)window.HWTPortal?.saveDocument({original,output,genre:$('genre').value,required:terms()});});

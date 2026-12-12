@@ -541,7 +541,9 @@
               "resume",
               "business",
               "academic",
-              "general"
+              "general",
+              "cv",
+              "report"
             ],
             "title": "Genre",
             "default": "general"
@@ -1158,7 +1160,9 @@
               "resume",
               "business",
               "academic",
-              "general"
+              "general",
+              "cv",
+              "report"
             ],
             "title": "Genre",
             "default": "general"
@@ -1324,6 +1328,29 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Context"
+          },
+          "writing_notes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writing Notes"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Type"
           },
           "source_sha256": {
             "type": "string",

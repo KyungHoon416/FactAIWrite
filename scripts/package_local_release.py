@@ -65,7 +65,7 @@ OPTIONAL_FILES = (
     # Neural correction stage (off unless HWT_NEURAL_MODE=standard). Runtime code
     # only: no training scripts, datasets or evaluation tools.
     "hwt_orchestrator/__init__.py", "hwt_orchestrator/orchestrator.py",
-    "hwt_orchestrator/validators.py", "hwt_orchestrator/releases.py",
+    "hwt_orchestrator/validators.py", "hwt_orchestrator/releases.py", "hwt_orchestrator/document_review.py",
     "model_store/registry.json",
 )
 # The neural stage's engine modules/checkpoints and the retrained gap editor are

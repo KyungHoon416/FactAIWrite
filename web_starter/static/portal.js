@@ -4,7 +4,7 @@
   const portal = document.getElementById('portal-view');
   const editor = document.getElementById('editor-view');
   if (!portal || !editor) return;
-  const genres = {general: '일반 문서', resume: '자기소개서', business: '업무 문서', academic: '학술 문서'};
+  const genres = {general: '일반 문서', resume: '자기소개서', cv: '이력서', business: '업무 문서', report: '보고서', academic: '학술 문서'};
   // Keep owner-supplied publication details empty until the operator provides them.
   const TRAFFIC_OPERATOR = {name: 'HaeDab', contact: 'HaeDab 정보보호팀 · dbwjdals99@gmail.com', effectiveDate: '2026년 12월 12일'};
   const TRAFFIC_NOTICE = [
@@ -1094,7 +1094,7 @@
     const features=node('section',null,'home-features',{'aria-labelledby':'home-features-title'});
     add(features,add(node('div',null,'public-section-head'),node('p','A WORKSPACE FOR YOUR WORDS','eyebrow'),node('h2','문서 작업에 필요한 흐름을 한곳에.', '',{id:'home-features-title'})),
       add(node('div',null,'public-feature-grid'),
-        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 업무 문서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
+        add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 이력서, 업무 문서, 보고서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
         add(card('직접 고르는 보관','회원과 비회원 모두 새 문서를 이 탭에만 보관할 수 있어요.'),link('문서 이력 보기','history')),
         add(card('사용한 정보 확인','이번 교정에 사용된 엔진과 모델별 파라미터 수를 확인하세요.'),link('신경망 정보 보기','models'))));
     root.append(features);

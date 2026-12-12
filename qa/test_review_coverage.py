@@ -180,3 +180,60 @@ class ReviewCoverage(unittest.TestCase):
         r, _, _ = self.review("역활을 담당했습니다.")
         self.assertFalse(r["review_candidates"][0]["selectable"])
         self.assertEqual(r["review_candidates"][0]["reason"], "model_error")
+
+    def test_same_profile_different_rules_and_no_fact_changes(self):
+        cfg = {"release_id": "test", "gap_id": "gap_editor:test"}
+        loaded = {"models": self.models, "parameters": {k: 1 for k in self.models}}
+        with patch.object(orch, "active_models", return_value=cfg), patch.object(orch, "load_models", return_value=loaded):
+            for profile, label, source, target in [
+                    ("resume", "자기소개서", "저는 개인적으로 배웠습니다.", "저는"),
+                    ("general", "일반 문서", "사전에 미리 검토했습니다.", "미리"),
+                    ("academic", "학술 문서", "분석을 실시하였다.", "분석하였다"),
+                    ("business", "업무 문서", "공유를 드리겠습니다.", "공유하겠습니다"),
+                    ("cv", "이력서", "담당 업무는 개발 업무입니다.", "담당 업무는 개발"),
+                    ("report", "보고서", "조사 결과에 의하면 32명입니다.", "조사 결과에 따르면")]:
+                r = service.review(source, profile, False, [], neural_mode="standard")
+                self.assertEqual(r["writing_notes"]["profile"], label)
+                self.assertEqual(r["edits"][0]["replacement"], target)
+                self.assertTrue(orch.reverify_selection(r, [r["edits"][0]["id"]]))
+                self.assertEqual(r["original"], source)
+                self.assertTrue(all(r["edits"][0]["checks"].values()))
+            r = service.review("저는 개인적으로 배웠습니다.", "academic", False, [], neural_mode="standard")
+            self.assertFalse(r["edits"])
+            self.assertFalse(r["review_candidates"])
+
+    def test_style_candidates_never_escape_semantic_or_protection_checks(self):
+        self.models["semantic_pair_v24"].scores = lambda a, b: {"changed": 0.99}
+        r, _, c = self.review("“사전에 미리” 검토하고 저의 강점을 살펴봤습니다. 사전에 미리 준비했습니다.", ["저의 강점"])
+        self.assertFalse(r["edits"])
+        self.assertEqual(len(r["review_candidates"]), 1)
+        self.assertEqual(c["rejected"], 1)
+        self.assertEqual(r["review_candidates"][0]["reason"], "semantic_change")
+        self.assertFalse(r["review_candidates"][0]["selectable"])
+
+    def test_split_boundary_edit_is_unique_and_reversible(self):
+        from clre.document_editor import compose
+        text = ("자료 확인 " * 30)[:172].rstrip() + " 사전에 미리 확인했습니다."
+        r, ex, c = self.review(text)
+        self.assertGreaterEqual(c["segments"], 3)
+        self.assertEqual(len(r["edits"]), 1)
+        self.assertEqual(compose(text, r["edits"])[0], text.replace("사전에 미리", "미리"))
+        self.assertTrue(orch.reverify_selection(r, [r["edits"][0]["id"]]))
+        protected, _, _ = self.review(text, ["전에 미"])
+        self.assertFalse(protected["edits"])
+
+    def test_paragraph_notes_are_advisory_only(self):
+        text = ("많은 경험을 통해 배웠습니다. 매우 정말 잘했습니다. 작업을 했습니다. 점검을 했습니다. "
+                "작업을 했습니다. 담당자는 발표하겠습니다. 이유는 준비했기 때문입니다.\n\n"
+                "따라서 문장을 검토했다. 그 결과 문제가 생겼다. “많은 경험” " + "중요한 과제를 통해 " * 14 + "마쳤다.")
+        r, _, c = self.review(text)
+        notes = r["writing_notes"]
+        self.assertEqual(notes["paragraphs"], 2)
+        self.assertGreater(notes["long_units"], 0)
+        for kind in ["긴 문장", "수식어", "구체성", "주어와 서술어", "문장 반복", "종결 표현",
+                     "반복 어휘", "문체 일관성", "시제", "연결어"]:
+            self.assertIn(kind, notes["counts"])
+        self.assertEqual(len(r["edits"]), 0)
+        self.assertEqual(c["candidates"], 0)
+        self.assertTrue(all(text[n["start"]:n["end"]] for n in notes["notes"]))
+        self.assertEqual(notes["counts"]["구체성"], 1)
