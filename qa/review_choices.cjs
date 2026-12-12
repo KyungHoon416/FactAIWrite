@@ -64,8 +64,10 @@ const review=async data=>{
  filters()[1].click();assert.equal(cards().length,2);
  assert(cards().every(c=>c.querySelector('.choice-type').textContent==='문체'));
  filters()[2].click();assert.equal(cards()[0].getAttribute('aria-checked'),'false');
- $('all').click();assert.equal($('preview').textContent,expected);
- $('none').click();assert.equal($('preview').textContent,t);
+ cards()[0].click();assert.equal($('preview').textContent,expected);
+ filters()[0].click();
+ for(const card of cards())card.click();
+ assert.equal($('preview').textContent,t);
  cards()[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:' '}));
  $('copy').click();await tick();
  assert.equal(copied,t.replace('작성할때','작성할 때'));
@@ -84,7 +86,7 @@ const review=async data=>{
  assert.equal(cards().length,0);assert.equal($('total').textContent,'0');assert.equal(stats.suggestions,0);
  assert.equal($('review-filters').hidden,true);assert.equal($('decision-bar'),null);
  assert.equal($('preview').textContent,t);assert.equal($('preview').querySelectorAll('u').length,0);
- for(const key of ['all','none','accept','save-history'])assert.equal($(key).disabled,true);
+ for(const key of ['accept','save-history'])assert.equal($(key).disabled,true);
  assert.ok(!$('copy').disabled);$('copy').click();await tick();assert.equal(copied,t);
  assert.match($('badge').textContent,/제안 없음/);assert.equal($('execution').textContent.includes('확인만'),false);
  $('clear').click();assert.equal(cards().length,0);assert.equal($('execution').textContent,'');

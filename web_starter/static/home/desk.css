@@ -75,7 +75,7 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 #editor-view:is([data-stage=input],[data-stage=loading]) :is(.result-panel,.edits,.desk-tabs,#clear){display:none}
 #editor-view[data-stage=compose] :is(.edits,#input-hint,#badge,#jump-suggestions){display:none}
 #editor-view[data-stage=compose] #preview:empty:before{content:none}
-#editor-view.no-suggestions :is(#input-hint,.selection-actions,#jump-suggestions),#editor-view[data-stage=done] .selection-actions button{display:none}
+#editor-view.no-suggestions :is(#input-hint,#jump-suggestions){display:none}
 #editor-view:not([data-stage=done]) .history-save-row,#editor-view.is-sample #copy{display:none}
 #editor-view .editor{
   position:relative;overflow:visible;border:1px solid #d5e2f6;background:white;
@@ -167,7 +167,7 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 }
 #editor-view #sample-back:hover{background:#daeaff}
 #sample-back svg{width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
-#editor-view.is-sample:is([data-stage=review],[data-stage=done]) :is(.source-panel .panelbottom,.selection-actions,#review-filters,.desk-tabs,#input-hint),
+#editor-view.is-sample:is([data-stage=review],[data-stage=done]) :is(.source-panel .panelbottom,#review-filters,.desk-tabs,#input-hint),
 #editor-view.is-sample[data-stage=done] .result-panel .panelbottom,
 #editor-view.is-sample[data-stage=done] .desk-done-title,.sample-done-title{display:none}
 #editor-view.is-sample[data-stage=done] .sample-done-title{display:block}
@@ -491,7 +491,6 @@ body:has(.fa-motion.paused) #editor-view :is(.sample-mate,.sample-next):after{an
 #editor-view .suggestions-head{align-items:center}
 #editor-view #suggestions-heading{font-size:25px;font-weight:730;letter-spacing:-.045em;margin:0}
 #editor-view #total{vertical-align:3px;min-width:30px;background:var(--soft);padding:1px 8px;border-radius:9px;font-size:18px;font-weight:710;letter-spacing:0;color:var(--blue)}
-#editor-view #selection-count{display:block;font-size:14px;color:#536583}
 #editor-view .list{border:1px solid var(--line);border-radius:21px;background:#fff;overflow:hidden}
 #editor-view .edit-card{grid-template-columns:minmax(0,1fr);padding:18px var(--pad);background:white;gap:6px 20px}
 #editor-view .edit-card[role=checkbox]{cursor:pointer}
@@ -584,8 +583,6 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   #editor-view .status-line{font-size:14px;text-align:center;text-wrap:balance}
   #editor-view .history-save-row{align-items:flex-start;flex-wrap:wrap}
   #editor-view .suggestions-head{align-items:flex-start;flex-direction:column;gap:5px}
-  #editor-view .selection-actions{width:100%;justify-content:space-between;flex-wrap:wrap}
-  #editor-view .selection-actions button,#editor-view #selection-count{padding:4px 0;font-size:13px}
   #editor-view .edit-card{display:block}
   #editor-view .choice-diff{font-size:17px}
   .fa-desk>footer{flex-direction:row;flex-wrap:wrap;font-size:13px;padding-top:24px;gap:8px 14px}

@@ -204,9 +204,11 @@ async function run() {
   panel('source').click();
   assert.equal(panel('source').getAttribute('aria-pressed'), 'true');
   panel('preview').click();
-  $('none').click();
+  assert.equal(d.querySelector('.selection-actions,#selection-count,#all,#none'),null);
+  const proposal=$('list').querySelector('[role="checkbox"]');
+  proposal.click();
   assert.equal($('preview').textContent, original);
-  $('all').click();
+  proposal.click();
   $('accept').click();
   await tick();
   stage('done');

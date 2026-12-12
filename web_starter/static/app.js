@@ -132,8 +132,6 @@
     $('review').setAttribute('aria-label',composing?'교정하기':'기본 교정');
     $('accept').disabled=composing ? $('review').disabled :
       original===null||applied||!edits.length||(inPlace&&selected===edits.length);
-    $('all').disabled=!!sampleDraft||applied||!edits.length;
-    $('none').disabled=!!sampleDraft||applied||!selected;
     if(resultSummary)resultSummary.textContent=applied
       ?'교정 제안 '+edits.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(edits.length-selected)+'개'
       :['교정 제안 '+edits.length+'개',...categoryCounts().filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
@@ -143,7 +141,6 @@
     $('save-history').disabled=!applied||!!sampleDraft;
     $('view-result').hidden=!applied||!!sampleDraft;
     $('total').textContent=String(edits.length);
-    $('selection-count').textContent=original===null?'선택 대기':selected+(applied?'개 변경':'개 선택')+' · '+(edits.length-selected)+'개 원본 유지';
     $('badge').textContent=pending?'분석 중':original===null?'교정 전':sampleDraft?(applied?edits.length+'건 반영':'교정 제안 '+edits.length+'건'):applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
     for(const name of ['input','review','apply']){
       const current=name===(original===null?'input':applied?'apply':'review'), el=$('step-'+name);
@@ -391,9 +388,6 @@
     }
     list();paint();
     status('변경 '+edits.filter(e=>e.on).length+'개 · 원본 유지 '+edits.filter(e=>!e.on).length+'개 · 이 브라우저에서 적용했습니다.');insight('confirmed');
-  });
-  for(const [key,on] of [['all',true],['none',false]])$(key).addEventListener('click',()=>{
-    if(sampleDraft||applied||original===null)return;edits.forEach(e=>{e.on=on;});list();paint();
   });
   $('copy').addEventListener('click',async()=>{
     if(original===null||pending||sampleDraft||src.value!==original)return;
