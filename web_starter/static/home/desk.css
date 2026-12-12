@@ -29,14 +29,8 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
   right:max(4.5%,(100% - 1510px)/2);width:158px;gap:2px;
   padding:8px;border:1px solid var(--line);box-shadow:0 12px 40px #19295a1c;border-radius:18px;background:white;
 }
-.fa-desk #desk-nav :is(a,button){display:flex;align-items:center;padding:10px 16px;border-radius:11px}
-.fa-desk #desk-nav :is(a,button):focus-visible{outline-offset:0}
-.fa-desk #desk-nav #logout-button{
-  width:100%;min-height:44px;justify-content:flex-start;
-  font:inherit;font-size:15px;font-weight:610;letter-spacing:-.025em;
-  background:transparent;color:#354965;border:0;
-}
-.fa-desk #desk-nav #logout-button:hover{background:var(--soft);color:var(--blue)}
+.fa-desk #desk-nav a{display:flex;align-items:center;padding:10px 16px;border-radius:11px}
+.fa-desk #desk-nav a:focus-visible{outline-offset:0}
 .fa-desk :is(.desk-only,.desk-privacy,.desk-toolbar,#pick) svg{
   width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round;flex:none;

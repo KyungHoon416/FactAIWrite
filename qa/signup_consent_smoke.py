@@ -75,9 +75,9 @@ def main():
             expect(page.locator('#source')).to_be_editable()
             expect(page.locator('#example')).to_be_hidden()
             expect(page.get_by_role('link', name='마이페이지', exact=True)).to_have_attribute('href', '#account')
-            expect(page.locator('#logout-button')).to_be_hidden()
             page.locator('#desk-menu').click()
-            expect(page.locator('#desk-nav #logout-button')).to_be_visible()
+            expect(page.locator('#desk-nav')).to_be_visible()
+            expect(page.locator('#desk-nav > *')).to_have_text(['요금제', '문의'])
             assert urlsplit(page.url).fragment == 'editor'
             assert writes == [{'notice_read':True,'version':'1.0','choices':{
                 'version':'1.0','marketing':social,'email':social,'sms':False,'kakao':False}}]

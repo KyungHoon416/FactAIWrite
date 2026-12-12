@@ -34,8 +34,8 @@
   }
   const incoming = attribution();
   const sources = new Set('google naver daum instagram facebook kakao youtube bing newsletter paid_campaign email other_campaign other_referral direct_or_unknown'.split(' '));
-  const ids = new Set('review accept clear example generation-example pick copy save-history share-stats all none restore-original jump-suggestions auth-submit change-password-submit confirm-save confirm-rename confirm-delete confirm-real-logout confirm-real-logout-all rename-document reopen-document download-document'.split(' '));
-  const named = new Map(Object.entries({'로그아웃':'sign_out','모든 기기에서 로그아웃':'sign_out_all','제목 수정':'rename_document','이름 변경':'rename_account',
+  const ids = new Set('review accept clear example generation-example pick copy save-history share-stats all none restore-original jump-suggestions auth-submit change-password-submit confirm-save confirm-rename confirm-delete confirm-real-logout rename-document reopen-document download-document'.split(' '));
+  const named = new Map(Object.entries({'로그아웃':'sign_out','제목 수정':'rename_document','이름 변경':'rename_account',
     '삭제':'delete','보기':'view','회원 탈퇴':'close_account','편집문 TXT 다운로드':'download_text','편집기에서 다시 열기':'reopen_editor',
     '검색 조건 초기화':'clear_search','취소':'cancel','새로고침':'refresh','연결 다시 확인':'reconnect','다시 시도':'retry','상세 보기 ↗':'open_document',
     '×':'close_dialog','저장':'save_name','영구 삭제 및 탈퇴':'confirm_close_account','통계 전송':'send_feedback','삭제하고 철회':'revoke_consent','동의하기':'give_consent','동의 철회':'manage_consent','동의 안내 보기':'manage_consent','문서 더 보기':'more_documents','저장하고 적용':'save_settings','문의 접수':'submit_ticket','삭제 요청 접수':'submit_deletion'}));
