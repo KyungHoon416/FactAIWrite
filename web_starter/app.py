@@ -7,7 +7,7 @@ import sys
 import threading
 from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -422,7 +422,18 @@ def create_app(limits=None, deployment=None, account_router=None):
     def models_status():
         return model_status()
 
-    # Retired: LocalGateway answers 410 before these handlers can run (security.py).
+    @application.post("/api/ai-review", summary="1회 동의한 문서만 AI 교정",
+                      responses={200: {"model": ReviewResponse}, 401: {"model": ErrorResponse, "description": "로그인 필요"}, **POST_ERRORS})
+    async def ai_review(req: Review, request: Request,
+                        x_ai_consent: Annotated[Literal["review-once-v1"], Header()]):
+        if deployment.hosted and (not quota or not request.headers.get("authorization")):
+            raise HTTPException(401, "로그인 해주세요!")
+        if req.generation_mode != "off" or req.allow_structure or req.neural_mode == "off":
+            raise HTTPException(422, "지원하지 않는 AI 교정 옵션입니다.")
+        req.neural_mode = "standard"
+        return await do_review(req, request)
+
+    # Old document endpoints always return 410 in LocalGateway.
     @application.post("/api/review", summary="(종료) 서버 문서 분석 — 항상 410", deprecated=True,
                       responses={200: {"model": ReviewResponse}, **POST_ERRORS, 410: RETIRED_RESPONSE})
     async def do_review(req: Review, request: Request):
@@ -437,7 +448,9 @@ def create_app(limits=None, deployment=None, account_router=None):
             raise
         if reservation:
             # A rolled-back review left the document unchanged: not a billable success.
-            await reservation.finish(result.get("status") != "rolled_back", result.get("status"))
+            incomplete = any(str(w).startswith("neural_stage_unavailable") for w in result.get("warnings", []))
+            await reservation.finish(not incomplete and result.get("status") != "rolled_back",
+                                     "engine_error" if incomplete else result.get("status"))
         return result
 
     @application.post("/api/accept", summary="(종료) 서버 제안 적용 — 항상 410", deprecated=True,
@@ -470,7 +483,7 @@ def create_app(limits=None, deployment=None, account_router=None):
     application.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="ui")
     application.openapi()["x-hwt-local-limits"] = asdict(limits)
     application.openapi()["x-hwt-policy"] = {
-        "loopback_only": not deployment.hosted, "document_storage": deployment.accounts,
+        "loopback_only": not deployment.hosted, "document_storage": False,
         "feedback_collection": deployment.accounts, "storage_requires_member_consent": True,
         "use_router": False, "use_generator": False,
         "generation_mode": ["off", "suggest"], "generation_default_selected": False,
