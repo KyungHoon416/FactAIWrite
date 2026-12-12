@@ -53,25 +53,28 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
   background:url("./mascots.webp") center bottom/100% auto no-repeat;
   mask-image:linear-gradient(to top,#000 0%,#000 25%,transparent 62%);
 }
-.fa-desk>main:has([data-stage="review"]),.fa-desk>main:has([data-stage="done"]){background:linear-gradient(#eaf5ff 0,#f7faff 550px,#fff 1000px)}
-.fa-desk>main:has([data-stage="review"],[data-stage="done"]):before{display:none}
+.fa-desk>main:has([data-stage="compose"],[data-stage="review"],[data-stage="done"]){background:linear-gradient(#eaf5ff 0,#f7faff 550px,#fff 1000px)}
+.fa-desk>main:has([data-stage="compose"],[data-stage="review"],[data-stage="done"]):before{display:none}
 #editor-view{
   width:min(100%,960px);margin:auto;padding:clamp(48px,7.3vh,96px) 0 clamp(74px,10vh,136px);
   min-height:clamp(610px,calc(100svh - 144px),975px);
 }
-#editor-view:is([data-stage=review],[data-stage=done]){width:min(100%,1240px);padding:36px 0 68px}
+#editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]){width:min(100%,1240px);padding:36px 0 68px}
 #editor-view [hidden]{display:none!important}
 .desk-heading{text-align:center;margin-bottom:clamp(42px,5.6vh,64px)}
 #editor-view #page-title{margin:0;color:#10213e;font-size:clamp(34px,3.4vw,50px);font-weight:785;line-height:1.32;letter-spacing:-.047em}
 .desk-ask>span{display:block}
 .desk-ask em{position:relative;color:var(--blue);font-style:normal}
 .desk-ask svg{position:absolute;left:0;width:100%;height:.3em;bottom:-.12em;fill:none;stroke:#6da6fe;stroke-width:4.5;stroke-linecap:round}
-.desk-review-title,.desk-done-title,.desk-no-edits,#editor-view:not(.show-guide) #guide{display:none}
+.desk-compose-title,.desk-review-title,.desk-done-title,.desk-no-edits,#editor-view:not(.show-guide) #guide{display:none}
+#editor-view[data-stage=compose] .desk-compose-title,
 #editor-view[data-stage=review]:not(.no-suggestions) .desk-review-title,#editor-view.no-suggestions .desk-no-edits,#editor-view[data-stage=done] .desk-done-title{display:block}
-#editor-view:is([data-stage=review],[data-stage=done]) .desk-heading{margin:0 0 23px;text-align:left;display:flex;align-items:center;gap:10px}
-#editor-view:is([data-stage=review],[data-stage=done]) #page-title{font-size:clamp(27px,2.4vw,36px)}
-#editor-view:is([data-stage=review],[data-stage=done]) :is(.desk-ask,.desk-tools,.desk-mate,.desk-privacy,.import-bar,.desk-action){display:none}
-#editor-view:is([data-stage=input],[data-stage=loading]) :is(.result-panel,.edits,.desk-tabs){display:none}
+#editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) .desk-heading{margin:0 0 23px;text-align:left;display:flex;align-items:center;gap:10px}
+#editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) #page-title{font-size:clamp(27px,2.4vw,36px)}
+#editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) :is(.desk-ask,.desk-tools,.desk-mate,.desk-privacy,.import-bar,.desk-action){display:none}
+#editor-view:is([data-stage=input],[data-stage=loading]) :is(.result-panel,.edits,.desk-tabs,#clear){display:none}
+#editor-view[data-stage=compose] :is(.edits,#input-hint,#badge,#jump-suggestions){display:none}
+#editor-view[data-stage=compose] #preview:empty:before{content:none}
 #editor-view.no-suggestions :is(#input-hint,.selection-actions,#jump-suggestions),#editor-view[data-stage=done] .selection-actions button{display:none}
 #editor-view:not([data-stage=done]) .history-save-row,#editor-view.is-sample #copy{display:none}
 #editor-view .editor{
@@ -199,7 +202,7 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
   #editor-view.is-sample .choice-note{margin:0}
 }
 @media(max-width:760px){
-  #editor-view:is([data-stage=review],[data-stage=done]) .desk-heading{gap:5px}
+  #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) .desk-heading{gap:5px}
   #editor-view.is-sample:is([data-stage=review],[data-stage=done]) #page-title{font-size:clamp(18px,5.7vw,27px)}
   #editor-view.is-sample:is([data-stage=review],[data-stage=done])[data-pane] :is(.source-panel,.result-panel){display:flex}
   #editor-view.is-sample:is([data-stage=review],[data-stage=done]) :is(#source,#preview){padding:2px var(--pad) 16px;min-height:0;height:calc(5.4em + 18px)}
@@ -461,25 +464,25 @@ body:has(.fa-motion.paused) #editor-view :is(.sample-mate,.sample-next):after{an
 #editor-view #preview u{color:#1243ce;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:#76a4fa;background:#ebf3ff}
 #editor-view #input-hint{font-size:13px;color:#536887;margin-right:auto}
 #editor-view .underline-key{background:var(--soft);color:var(--blue);text-decoration-color:#76a4fa}
-#editor-view:is([data-stage=review],[data-stage=done]) #clear{margin-right:auto}
+#editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) #clear{margin-right:auto}
 #editor-view:not(.is-sample) .result-panel .panelbottom{flex-wrap:nowrap;gap:10px}
 #editor-view:not(.is-sample) .panelbottom :is(#copy,#accept){min-height:46px;padding:10px 20px;font-size:16px}
 #editor-view .result-panel #copy{color:#174ddd;background:var(--soft);box-shadow:none}
 #editor-view .result-panel #copy:hover:not(:disabled){background:#dce9ff}
-#editor-view .result-panel #accept:disabled{background:#e9eff8;color:#586f90;box-shadow:none}
+#editor-view .result-panel :is(#copy,#accept):disabled{background:#e9eff8;color:#586f90;box-shadow:none}
 @media(max-width:1060px){
   #editor-view:not(.is-sample) #input-hint{display:none}
 }
 @media(max-width:480px){
   #editor-view:not(.is-sample) .panelbottom :is(#copy,#accept){flex:1;padding-inline:8px;font-size:15px}
-  #editor-view:not(.is-sample):is([data-stage=review],[data-stage=done]) #page-title{font-size:clamp(18px,5.4vw,25px)}
+  #editor-view:not(.is-sample):is([data-stage=compose],[data-stage=review],[data-stage=done]) #page-title{font-size:clamp(18px,5.4vw,25px)}
   #editor-view #sample-back{margin-left:-6px}
 }
-#editor-view:is([data-stage=review],[data-stage=done]) .panelbottom{min-height:87px;flex-wrap:wrap}
+#editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) .panelbottom{min-height:87px;flex-wrap:wrap}
 #editor-view .status-line{margin:18px 0;justify-content:center;min-height:0;text-align:center;color:#41587b;font-size:15px}
 #editor-view #status{margin:0;font-size:inherit}
 #editor-view.has-error .status-line{color:#a0322b}
-#editor-view:is([data-stage=input],[data-stage=loading]):not(.has-error) .status-line{
+#editor-view:is([data-stage=input],[data-stage=loading],[data-stage=compose]):not(.has-error) .status-line{
   position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;margin:0;
 }
 #editor-view .history-save-row{color:#536887;background:none;border:0;padding:0 4px;gap:8px}
@@ -511,6 +514,20 @@ body:has(.fa-motion.paused) #editor-view :is(.sample-mate,.sample-next):after{an
 .fa-desk .portal-close{border-radius:50%;background:var(--soft);color:#234575}
 .fa-desk .portal-dialog .portal-actions button{border-radius:32px;min-height:46px;font-size:15px;padding-inline:14px}
 .fa-desk .portal-dialog .portal-actions .secondary,.fa-desk .portal-close:hover:not(:disabled){background:var(--soft);border-color:transparent;color:#234575}
+.fa-desk .review-privacy{
+  background:#eff5ff;border:1px solid #dae8ff;border-radius:14px;
+  margin:16px 0 0;padding:14px 16px;font-size:15px;line-height:1.65;color:#2d4973;
+  word-break:keep-all;overflow-wrap:anywhere;
+}
+.fa-desk .review-privacy strong{display:block;margin-bottom:4px;font-weight:700;color:#1347cd}
+.fa-desk .review-privacy-link{
+  display:flex;align-items:center;gap:5px;width:fit-content;margin-top:6px;padding-block:3px;
+  font-size:14px;font-weight:650;color:#1347cd;text-decoration:none;
+}
+.fa-desk .review-privacy-link:after{
+  content:"";width:6px;height:6px;border:solid currentColor;border-width:1.7px 1.7px 0 0;transform:rotate(45deg);
+}
+.fa-desk .review-privacy-link:hover{text-decoration:underline;text-underline-offset:3px}
 .fa-desk #confirm-review{background:var(--blue);border-color:transparent}
 .fa-desk #confirm-review:hover{background:#073ee7}
 #editor-view #guide{border-top:1px solid var(--line);padding:24px 0}
@@ -552,13 +569,14 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   .desk-privacy{font-size:13px;margin-top:18px;max-width:95%;align-items:flex-start;text-align:left;gap:5px}
   .desk-privacy svg{margin-top:2px}
   .desk-privacy span{word-break:keep-all;overflow-wrap:anywhere}
+  #editor-view[data-stage=compose][data-pane=source] .desk-action{display:block}
   #editor-view .desk-tabs{display:flex;align-items:center;justify-content:center;gap:4px;padding:10px var(--pad);border-bottom:1px solid var(--line)}
   #editor-view .desk-tabs button{font-size:14px;flex:1;padding:8px 3px;border:none;background:none;color:#445878;font-weight:620}
   #editor-view .desk-tabs [aria-pressed=true]{color:var(--blue);background:var(--soft)}
   #editor-view .workspace{display:block}
   #editor-view .source-panel{border:0}
-  #editor-view:is([data-stage=review],[data-stage=done])[data-pane=preview] .source-panel,
-  #editor-view:is([data-stage=review],[data-stage=done])[data-pane=source] .result-panel{display:none}
+  #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done])[data-pane=preview] .source-panel,
+  #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done])[data-pane=source] .result-panel{display:none}
   #editor-view .panelhead{min-height:49px;padding:11px var(--pad);border:0}
   #editor-view .panelhead h2{font-size:16px}
   #editor-view .badge{font-size:11px;padding:5px}
@@ -584,9 +602,8 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   #editor-view #pick{margin-right:auto;gap:4px;padding:7px 10px}
   #editor-view #file-note{order:4;flex-basis:100%;font-size:12px}
   #editor-view #input-hint{font-size:12px}
-  #editor-view #clear{padding-inline:9px;font-size:14px}
   #editor-view .panelbottom #review{padding:10px 15px;min-height:44px}
-  #editor-view:is([data-stage=review],[data-stage=done]) #page-title{font-size:25px}
+  #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) #page-title{font-size:25px}
 }
 @media(max-width:380px){
   body.fa-desk{--pad:13px}
@@ -596,7 +613,6 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   #editor-view #file-note{flex-basis:100%;max-width:100%}
   #editor-view .source-panel .panelbottom{gap:5px}
   #editor-view .panelbottom #review{padding-inline:9px;font-size:14px}
-  #editor-view #clear{padding-inline:7px;font-size:13px}
   #editor-view #pick{padding:7px 9px}
   #editor-view #example{font-size:12px}
   #editor-view .desk-tabs button{font-size:13px}

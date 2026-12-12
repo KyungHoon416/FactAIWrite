@@ -48,10 +48,10 @@ async function run() {
   assert.ok($('desk-nav').contains($('logout-button')) && !d.querySelector('.site-header #logout-button'));
   assert.equal($('logout-button').textContent,'로그아웃');
   assert.ok(!visible(d.querySelector('.member-editor')) && !$('source').readOnly);
-  assert.ok(visible($('clear')) && $('clear').disabled && !visible(d.querySelector('.result-panel')));
+  assert.ok(!visible($('clear')) && $('clear').disabled && !visible(d.querySelector('.result-panel')));
   $('source').value='돌아와도 유지되는 글';
   $('source').dispatchEvent(new w.Event('input'));
-  assert.ok(!$('clear').disabled);
+  assert.ok(!visible($('clear')));
   $('desk-menu').click();
   assert.ok(!$('desk-nav').hidden);
   $('logout-button').click();

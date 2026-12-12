@@ -147,9 +147,20 @@
     });
   }
   function confirmReview(run){
-    confirmAction('기본 교정을 시작할까요?',
-      '원문 전체(파일에서 읽은 글 포함), 문서 유형, 보호할 표현을 FactAIwrite 서버에 보냅니다. 이번 교정에만 사용하며 저장하거나 학습에 쓰지 않습니다. 취소하면 전송되지 않습니다.',
-      '동의하고 교정', 'confirm-review', run);
+    openModal('기본 교정을 시작할까요?',
+      '동의하면 원문 전체(파일에서 읽은 글 포함), 문서 유형, 보호할 표현이 FactAI로 전송됩니다. 이번 교정에만 사용하며 취소하면 전송되지 않습니다.',
+      (content,dialog)=>{
+        const notice=add(node('p',null,'review-privacy',{id:'review-privacy'}),
+          node('strong','교정 데이터는 저장되지 않습니다.'),
+          node('span','원문과 교정 결과는 현재 브라우저 탭의 메모리에만 잠시 보관하며 AI 학습에 사용하지 않습니다.'),
+          node('a','자세히 보기','review-privacy-link',{
+            href:'/privacy-policy.html#article-2',target:'_blank',rel:'noopener noreferrer',
+            'aria-label':'개인정보 처리방침 제2조 자세히 보기 (새 탭)'
+          }));
+        dialog.setAttribute('aria-describedby','portal-dialog-description review-privacy');
+        content.append(notice,actions(button('취소',()=>dialog.close()),
+          button('동의하고 교정',()=>{dialog.close();run();},'primary',{id:'confirm-review'})));
+      });
   }
   function canReview(){
     if(localDemo())return !!state.account;

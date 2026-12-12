@@ -99,6 +99,8 @@
     execution.hidden=false;
   }
   let original=null, edits=[], applied=false, output='', defaults=[], modified=false, sampleDraft=null;
+  // A cleared comparison is still a workspace, even when it has no result to display.
+  let inPlace=false;
   function elem(tag, text, cls) {
     const n=document.createElement(tag); n.textContent=text; if(cls)n.className=cls; return n;
   }
@@ -124,9 +126,13 @@
     if(src.readOnly!==locked)src.readOnly=locked;
     if($('upload').disabled!==locked)$('upload').disabled=locked;
     $('review').disabled=!!pending||original!==null||(member&&!!error);
-    $('review').textContent=pending?'분석 중…':'기본 교정 →';
-    $('accept').disabled=original===null||applied||!edits.length;
-    $('all').disabled=!!sampleDraft||$('accept').disabled;
+    const composing=inPlace&&original===null&&member&&!sampleDraft;
+    $('step-input').classList.toggle('in-place',composing);
+    $('review').textContent=pending?'분석 중…':composing?'교정하기':'기본 교정 →';
+    $('review').setAttribute('aria-label',composing?'교정하기':'기본 교정');
+    $('accept').disabled=composing ? $('review').disabled :
+      original===null||applied||!edits.length||(inPlace&&selected===edits.length);
+    $('all').disabled=!!sampleDraft||applied||!edits.length;
     $('none').disabled=!!sampleDraft||applied||!selected;
     if(resultSummary)resultSummary.textContent=applied
       ?'교정 제안 '+edits.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(edits.length-selected)+'개'
@@ -146,7 +152,8 @@
     }
   }
   function insight(state){window.dispatchEvent(new CustomEvent('hwt-insights',{detail:{state}}));}
-  function reset(message){
+  function reset(message,keepPanels=false){
+    inPlace=keepPanels;
     categoryFilter='전체';
     const filters=$('review-filters');
     if(filters){filters.hidden=true;filters.replaceChildren();}
@@ -259,12 +266,13 @@
     },1500);
     controller.signal.addEventListener('abort',()=>clearTimeout(timer));
   }
-  $('review').addEventListener('click',()=>{
+  function requestReview(){
     if(pending||original!==null)return;
     if(sampleDraft){reviewSample();return;}
     if(!window.HWTPortal?.requireReviewLogin()||validation())return;
     if(!src.value.trim()){
-      $('input-error').textContent='교정할 글을 입력하거나 파일을 열어 주세요.';
+      if(inPlace)document.querySelector('[data-view="source"]')?.click();
+      $('input-error').textContent=inPlace?'교정할 글을 입력해 주세요.':'교정할 글을 입력하거나 파일을 열어 주세요.';
       src.focus();return;
     }
     const text=src.value, genre=$('genre').value, required=terms(), user=window.HWTAuth?.user;
@@ -273,8 +281,9 @@
          genre!==$('genre').value||JSON.stringify(terms())!==JSON.stringify(required))return;
       runReview(text,genre,required,user);
     });
-  });
-  window.addEventListener('pagehide',()=>{if(pending)reset();});
+  }
+  $('review').addEventListener('click',requestReview);
+  window.addEventListener('pagehide',()=>{if(pending)reset(undefined,inPlace);});
   window.addEventListener('pageshow',buttons);
 
   // Earlier HWT style rules supply a rule ID without an edit_type. Keep that
@@ -326,14 +335,14 @@
     return rows.sort((a,b)=>a.start-b.start||a.end-b.end);
   }
   async function runReview(text,genre,required,user){
-    reset('분석 중입니다. 입력을 변경하면 결과가 취소됩니다.');
+    reset('분석 중입니다. 입력을 변경하면 결과가 취소됩니다.',inPlace);
     preview.textContent='분석 중입니다. 잠시 기다려 주세요.';
     const controller=new AbortController();
     pending=controller;
     buttons();
     const timer=setTimeout(()=>{
       if(pending!==controller)return;
-      reset('교정 응답 시간이 초과되었습니다. 입력한 원문은 그대로입니다.');
+      reset('교정 응답 시간이 초과되었습니다. 입력한 원문은 그대로입니다.',inPlace);
       $('badge').textContent='교정 실패';
     },45000);
     try{
@@ -359,11 +368,12 @@
       if(pending!==controller)return;
       reset(error.status===429?'요청 한도를 확인하고 잠시 후 다시 시도해 주세요.':
         error.status===401?'로그인 상태를 확인해 주세요.':
-        '교정을 완료하지 못했습니다. 원문은 그대로입니다. 잠시 후 다시 시도해 주세요.');
+        '교정을 완료하지 못했습니다. 원문은 그대로입니다. 잠시 후 다시 시도해 주세요.',inPlace);
       $('badge').textContent='교정 실패';
     }finally{clearTimeout(timer);}
   }
   $('accept').addEventListener('click',()=>{
+    if(inPlace&&original===null){requestReview();return;}
     if(original===null||src.value!==original||applied||!edits.length)return;
     categoryFilter='전체';
     if(!sampleDraft)filters();
@@ -399,9 +409,8 @@
     if(sampleDraft){finishSample();return;}
     src.value='';restoredTerms=[];
     if(fileNote)fileNote.textContent=initialNote;
-    reset();
+    reset('원문과 교정 결과를 초기화했습니다.',original!==null||inPlace);
     src.focus({preventScroll:true});
-    window.scrollTo?.({top:0,behavior:'instant'});
   }
   $('clear').addEventListener('click',clearDraft);
   $('example').addEventListener('click',()=>{
@@ -424,7 +433,7 @@
   $('sample-cancel').addEventListener('click',returnToDraft);
   $('sample-back').addEventListener('click',()=>{
     if(!sampleDraft){
-      if(original===null)return;
+      if(original===null&&!inPlace)return;
       reset();
       returnToDraft();
       window.scrollTo?.({top:0,behavior:'instant'});
@@ -437,7 +446,12 @@
     location.hash='login';
   });
   $('jump-suggestions').addEventListener('click',()=>$('suggestions-heading').focus());
-  function changed(){if(sampleDraft){finishSample();return;}modified=true;reset('입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.');}
+  function changed(){
+    if(sampleDraft){finishSample();return;}
+    modified=true;
+    const keepPanels=original!==null||inPlace;
+    reset(keepPanels?'입력한 글을 교정할 수 있습니다.':'입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.',keepPanels);
+  }
   // A dialog restores focus to the editor on close. Only user actions should reopen it.
   function requestInput(event){
     if(sampleDraft||window.HWTPortal?.canReview())return;
