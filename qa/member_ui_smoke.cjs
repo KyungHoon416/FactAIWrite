@@ -92,7 +92,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   await els.review.emit('click');assert.equal(reviews,0);
   await id('confirm-review').emit('click');assert.equal(reviews,1);
   assert.equal(els.accept.disabled,false);
-  await els.all.emit('click');await els.accept.emit('click');assert.equal(els.copy.disabled,false);
+  await els.accept.emit('click');assert.equal(els.copy.disabled,false);
   await els['save-history'].emit('click');await submit('confirm-save');
   await route('history');assert(portal.nodes().some(n=>n['data-action']==='open-document'));
   assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));

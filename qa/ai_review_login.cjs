@@ -143,7 +143,7 @@ async function authEntry(path,restricted=false){
  assert.equal($('status').textContent,'문체 2건 · 띄어쓰기 2건');
  assert.equal($('list').querySelectorAll('article').length,4);
  assert.equal($('list').querySelectorAll('button').length,0);
- assert.ok(!$('accept').disabled && !$('decision-bar') && $('all').disabled && $('none').disabled);
+ assert.ok(!$('accept').disabled && !$('decision-bar') && !$('all') && !$('none') && !$('selection-count'));
  assert.equal($('preview').querySelectorAll('u').length,4);
  const result='저는 보고서를 작성할 때 관련 자료를 꼼꼼히 살펴보며 실무 경험을 쌓았습니다.';
  assert.equal($('preview').textContent,result);
