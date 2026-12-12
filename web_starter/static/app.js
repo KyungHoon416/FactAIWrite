@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id), src = $('source'), preview = $('preview');
   const execution=$('execution');
-  let pending=null, limited=false, resultSummary=null;
+  let pending=null, limited=false, resultSummary=null, coverageDetails=null;
   function cancelReview(){
     pending?.abort();
     pending=null;
@@ -24,16 +24,16 @@
       const label=key.startsWith('verifier:')?'맞춤법·문법 규칙 미충족':Object.hasOwn(labels,key)?labels[key]:'기타 검증';
       reasons.set(label,(reasons.get(label)||0)+n);
     }
-    const totals='후보 '+count(c.candidates)+'개 · 중복 '+count(c.duplicates)+'개 · 개별 점검 '+count(c.rejected)+'개 · 일반 선택 '+count(c.accepted)+'개';
+    const totals='후보 '+count(c.candidates)+'개 · 중복 '+count(c.duplicates)+'개 · 개별 점검 '+count(c.rejected)+'개 · 검사 통과 '+count(c.accepted)+'개';
     details.append(elem('p','검사한 문장 '+count(c.units)+'개 · 분석 구간 '+count(c.segments)+'개 · 보호 구간 '+count(c.protected_spans)+'개'));
-    details.append(elem('p','추가 검사에서 두 교정 모델과 문맥 규칙이 낸 후보를 함께 검증합니다. 기존 엔진의 제안은 별도로 유지합니다.'));
+    details.append(elem('p','아래 수치는 엔진이 검사한 전체 후보 기준입니다. 편집실에는 문체와 띄어쓰기 제안만 표시합니다.'));
     if(reasons.size)details.append(elem('p','개별 점검 사유 · '+Array.from(reasons,([k,v])=>k+' '+count(v)+'개').join(' · ')));
     if(c.context_candidates)details.append(elem('p','문맥 규칙에서 낸 후보 '+count(c.context_candidates)+'개가 포함됩니다.'));
     const skipped=(stats.models_not_invoked||[]).filter(m=>m.reason==='no_verified_candidates');
     if(skipped.length)details.append(elem('p','다음 단계로 넘길 후보가 없어 '+skipped.map(m=>m.model_id).join(', ')+' 모델의 호출을 생략했습니다.'));
     details.append(elem('p','추가 검사 · '+totals));
     const unique=c.candidates-c.duplicates;
-    if(unique>0)details.append(elem('p','중복을 뺀 추가 검사 후보의 일반 선택 통과율 '+(100*c.accepted/unique).toFixed(1)+'%'));
+    if(unique>0)details.append(elem('p','중복을 뺀 추가 검사 후보의 통과율 '+(100*c.accepted/unique).toFixed(1)+'%'));
     if(c.rejected)for(const [k,n] of Object.entries(stats.rejection_counts||{})){
       if(Number.isSafeInteger(n)&&n>0)details.append(elem('p',explain(k)+' '+count(n)+'개'));
     }
@@ -64,14 +64,17 @@
     if(n>notes.length)details.append(elem('p','점검 항목 '+count(n)+'건 중 유형별로 최대 4건씩 표시합니다.'));
     box.append(details);
   }
+  const categories=['문체','띄어쓰기'];
   let categoryFilter='전체';
+  function categoryCounts(){
+    return categories.map(name=>[name,edits.filter(e=>e.category===name).length]);
+  }
   function filters(){
     const box=$('review-filters');if(!box)return;
     box.replaceChildren();box.hidden=!edits.length;
     if(!edits.length)return;
-    const amounts=new Map([['전체',edits.length]]);
-    for(const e of edits)amounts.set(e.category,(amounts.get(e.category)||0)+1);
-    for(const [key,n] of amounts){
+    for(const [key,n] of [['전체',edits.length],...categoryCounts()]){
+      if(!n)continue;
       const b=elem('button',key+' '+n);b.type='button';
       b.setAttribute('aria-pressed',String(categoryFilter===key));
       b.addEventListener('click',()=>{
@@ -92,14 +95,20 @@
     const details=elem('details','');
     details.append(elem('summary','모델별 실행 내역'));
     const coverage=stats?.coverage;
-    if(coverage)showCoverage(stats,details);
+    // Keep aggregate candidate diagnostics on the model information page.
+    coverageDetails=null;
+    if(coverage){
+      coverageDetails=elem('div','');
+      showCoverage(stats,coverageDetails);
+    }
     if(models?.length){
       const rows=elem('ul','');
       for(const model of models){
         const row=elem('li','');
-        const proposals=coverage&&['correction_candidates','particle_candidates'].includes(model.role)
-          ?' · 후보 '+count(model.candidates)+'개':'';
-        row.append(elem('b',model.model_id),elem('span','호출 '+count(model.calls)+'회 · 파라미터 '+count(model.parameters)+proposals));
+        if(coverageDetails&&['correction_candidates','particle_candidates'].includes(model.role)){
+          coverageDetails.append(elem('p',model.model_id+' · 후보 '+count(model.candidates)+'개'));
+        }
+        row.append(elem('b',model.model_id),elem('span','호출 '+count(model.calls)+'회 · 파라미터 '+count(model.parameters)));
         rows.append(row);
       }
       details.append(rows);
@@ -136,14 +145,11 @@
     execution.setAttribute('aria-busy',String(!!pending));
     $('review').disabled=!!pending||(!!window.HWTPortal?.canReview()&&invalid);
     $('review').textContent=pending?'분석 중…':'기본 교정 →';
-    $('accept').disabled=original===null||applied||(!selected&&!edits.length);
-    const normal=edits.filter(e=>e.mode==='normal').length, manual=edits.filter(e=>e.mode==='individual').length;
-    const locked=edits.length-normal-manual;
-    $('all').disabled=!normal||applied;
+    $('accept').disabled=$('all').disabled=original===null||applied||!edits.length;
     $('none').disabled=applied||!selected;
     if(resultSummary)resultSummary.textContent=applied
       ?'교정 제안 '+edits.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(edits.length-selected)+'개'
-      :'교정 제안 '+edits.length+'개 · 일반 선택 '+normal+'개 · 개별 선택 '+manual+'개 · 확인만 '+locked+'개';
+      :['교정 제안 '+edits.length+'개',...categoryCounts().filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
     $('preview-heading').textContent=applied?'교정 결과':'교정 미리보기';
     $('restore-original').disabled=original===null;
     $('copy').disabled=$('save-history').disabled=!applied;
@@ -169,7 +175,7 @@
     }
     cancelReview();
     limited=false;
-    resultSummary=null;execution.hidden=true;execution.replaceChildren();
+    resultSummary=null;coverageDetails=null;execution.hidden=true;execution.replaceChildren();
     original=null;edits=[];applied=false;output='';
     preview.className='preview empty';preview.textContent='교정을 실행하면 교정된 표현을 미리 볼 수 있습니다.';
     $('list').replaceChildren(elem('p','아직 교정 제안이 없습니다.','empty-list'));
@@ -199,17 +205,15 @@
     };
     return Object.hasOwn(labels,reason)?labels[reason]:'원문을 유지하는 편이 안전합니다.';
   }
-  const modeText={normal:'일반 선택',individual:'개별 선택',locked:'확인만'};
   function list(){
     const box=$('list');box.replaceChildren();
-    if(!edits.length)box.append(elem('p','이번 교정에서 찾은 수정 제안이 없습니다.','empty-list'));
+    if(!edits.length)box.append(elem('p','이번 문서에는 문체·띄어쓰기 제안이 없습니다.','empty-list'));
     for(const [i,e] of edits.entries()){
       if(categoryFilter!=='전체'&&categoryFilter!==e.category)continue;
       const row=elem('article','','edit-card'), meta=elem('div','','choice-meta');
       const num=i+1;
       row.setAttribute('aria-label',num+'번째 교정 제안');
-      const badge=elem('span',modeText[e.mode],'choice-mode '+e.mode);
-      meta.append(elem('span',String(num).padStart(2,'0'),'choice-index'),badge,elem('span',e.category,'choice-type'));
+      meta.append(elem('span',String(num).padStart(2,'0'),'choice-index'),elem('span',e.category,'choice-type'));
       const locate=elem('button','원문 위치','edit-location text-button');locate.type='button';
       locate.setAttribute('aria-label',num+'번째 제안 원문 위치');
       locate.onclick=()=>{src.focus();src.setSelectionRange(e.start,e.end);};
@@ -221,16 +225,15 @@
       const actions=elem('div','','choice-actions');
       const change=elem('button','변경하기'), keep=elem('button','원본 유지');
       const decision=elem('span','','choice-state');
-      change.disabled=applied||e.mode==='locked';keep.disabled=applied||e.mode==='locked';
       const sync=()=>{
         row.setAttribute('data-decision',e.on?'change':'keep');
         change.setAttribute('aria-pressed',String(e.on));keep.setAttribute('aria-pressed',String(!e.on));
-        decision.textContent=applied?(e.on?'적용 완료':'원본 유지'):(e.on?'미리보기 반영':e.mode==='locked'?'변경 불가':'');
+        decision.textContent=applied?(e.on?'적용 완료':'원본 유지'):(e.on?'미리보기 반영':'원본 유지');
       };
       for(const [button,on] of [[change,true],[keep,false]]){
         button.type='button';button.setAttribute('aria-label',num+'번째 제안 '+button.textContent);
         button.addEventListener('click',()=>{
-          if(applied||e.mode==='locked'||original===null||!edits.includes(e))return;
+          if(applied||original===null||!edits.includes(e))return;
           e.on=on;sync();paint();
           status(num+'번째 제안 · '+(on?'미리보기에 반영했습니다.':'원본으로 되돌렸습니다.'));
         });
@@ -255,45 +258,52 @@
   window.addEventListener('pagehide',()=>{if(pending)reset();});
   window.addEventListener('pageshow',buttons);
 
+  // Earlier HWT style rules supply a rule ID without an edit_type. Keep that
+  // vocabulary explicit so an unknown type never becomes a style suggestion.
+  const styleRules=new Set([
+    'direct_predicate','direct_implementation','conclude','direction','importance','importance_end',
+    'collaboration','review_connective','analyze_connective','consider_connective','acquired',
+    'accumulated','business_result','requirements','continuous','design_operate','repeat',
+    'future_share','deliver','notify','review_sequence','experience','goal','direct_role',
+    'cooperation','review_result','experience_based','planning_stage','request_delivery',
+    'sharing','keep','reviewing','review_frame','nominal_frame'
+  ]);
+  function reviewCategory(edit){
+    if(edit.edit_type==='style')return '문체';
+    if(edit.edit_type==='spacing')return '띄어쓰기';
+    if(edit.edit_type!=null)return null;
+    if(typeof edit.rule==='string'&&edit.rule.startsWith('spacing_'))return '띄어쓰기';
+    return styleRules.has(edit.rule)?'문체':null;
+  }
   function reviewEdits(data,text){
     if(data.original!==text||!Array.isArray(data.edits)||data.status==='rolled_back')throw Error();
-    // Convert Python code point offsets once. Extra proposals never displace
-    // ordinary edits and never inherit their preselection or accept IDs.
+    // Only approved edits can enter the preview, counters, choices and output.
+    // Ignore review_candidates even when individual selection was permitted.
     const offsets=[0], occupied=new Uint8Array(text.length);
     for(const char of text)offsets.push(offsets.at(-1)+char.length);
     const rows=[], index=new Map();
-    const categories={spacing:'띄어쓰기',particle:'문법·조사',spelling:'맞춤법',duplicate:'중복 표현',style:'문체'};
     const sourceLabel=s=>s==='context_rule'?'문맥 규칙':s==='style_rule'?'문체 규칙':s;
-    const ingest=(e,extra)=>{
+    for(const e of data.edits){
+      const category=reviewCategory(e);
+      if(!category)continue;
       if(!Number.isInteger(e.start)||!Number.isInteger(e.end)||e.start<0||
          e.end<=e.start||e.end>=offsets.length||typeof e.replacement!=='string')throw Error();
       const start=offsets[e.start],end=offsets[e.end];
       if(text.slice(start,end)!==e.original)throw Error();
-      const sources=(extra?e.sources:e.proposal_sources)||e.models||[];
+      const sources=e.proposal_sources||e.models||[];
       const names=Array.isArray(sources)?sources.filter(s=>typeof s==='string').map(sourceLabel):[];
-      if(!names.length&&!extra)names.push('기본 교정');
+      if(!names.length)names.push('기본 교정');
       const k=JSON.stringify([start,end,e.replacement]);
       if(index.has(k)){
         const existing=index.get(k);
-        existing.sources=[...new Set([...existing.sources,...names])];return;
+        existing.sources=[...new Set([...existing.sources,...names])];continue;
       }
-      const conflict=occupied.subarray(start,end).some(Boolean);
-      if(!extra&&conflict)throw Error();
-      const individual=extra&&!conflict&&e.selectable===true&&e.safety==='verified'&&
-        /^verifier:unlicensed_(insert|replace|delete)$/.test(e.reason)&&e.replacement.trim().length>0;
-      const mode=!extra?'normal':individual?'individual':'locked';
-      if(mode!=='locked')occupied.fill(1,start,end);
-      const why=conflict&&e.selectable?'conflicting_span':e.safety==='document_checks'||e.safety==='conflicting_span'?e.safety:e.reason;
-      const kind=!extra?(e.reason||'표현을 확인해 주세요.'):individual?
-        '추가 안전 검사를 통과했습니다. 직접 선택한 경우에만 반영합니다.':explain(why);
-      const category=Object.hasOwn(categories,e.edit_type)?categories[e.edit_type]:extra?'표현 확인':
-        String(e.rule||'').startsWith('spacing_')?'띄어쓰기':String(e.rule||'').startsWith('spelling_')?'맞춤법':'문체';
-      const row={start,end,from:e.original,to:e.replacement,kind,mode,category,sources:[...new Set(names)],on:!extra};
+      if(occupied.subarray(start,end).some(Boolean))throw Error();
+      occupied.fill(1,start,end);
+      const row={start,end,from:e.original,to:e.replacement,kind:e.reason||category+' 제안',
+        category,sources:[...new Set(names)],on:true};
       rows.push(row);index.set(k,row);
-    };
-    data.edits.forEach(e=>ingest(e,false));
-    const extras=Array.isArray(data.review_candidates)?data.review_candidates:[];
-    for(const e of extras)ingest(e,true);
+    }
     return rows.sort((a,b)=>a.start-b.start||a.end-b.end);
   }
   async function runReview(text,genre,required,user){
@@ -323,7 +333,7 @@
       pending=null;
       list();paint();
       window.HWTPortal?.recordReview({characters:Array.from(text).length,genre,suggestions:edits.length});
-      const summary=edits.length?'교정 제안 '+edits.length+'개를 확인하세요. 일반 선택은 미리보기에 반영되며 원문은 그대로입니다.':'수정 제안이 없습니다.';
+      const summary=edits.length?'교정 제안 '+edits.length+'개를 미리보기에 반영했습니다. 원문은 그대로입니다.':'문체·띄어쓰기 제안이 없습니다.';
       status((limited?'일부 모델만 실행되었습니다. ':'기본 교정 완료 · ')+summary);
       insight('reviewed');
     }catch(error){
@@ -343,7 +353,7 @@
     status('변경 '+edits.filter(e=>e.on).length+'개 · 원본 유지 '+edits.filter(e=>!e.on).length+'개 · 이 브라우저에서 적용했습니다.');insight('confirmed');
   });
   for(const [key,on] of [['all',true],['none',false]])$(key).addEventListener('click',()=>{
-    if(applied||original===null)return;edits.forEach(e=>{if(!on||e.mode==='normal')e.on=on;});list();paint();
+    if(applied||original===null)return;edits.forEach(e=>{e.on=on;});list();paint();
   });
   $('apply-bottom')?.addEventListener('click',()=>{
     $('accept').click();preview.focus();preview.scrollIntoView?.({block:'center'});
@@ -354,11 +364,12 @@
     reset('교정을 취소했습니다. 입력한 원문은 그대로입니다.');preview.className='preview';preview.textContent=src.value;
   });
   $('clear').addEventListener('click',()=>{src.value='';$('required').value='';reset();src.focus();});
-  $('example').addEventListener('click',()=>{src.value='저는 실무 경험을 축적했습니다. 보고서을 작성할때 자료 를 꼼꼼히 확인했습니다.';$('required').value='';reset('예문을 불러왔습니다. 기본 교정을 실행해 보세요.');src.focus();});
+  $('example').addEventListener('click',()=>{src.value='저는 실무 경험을 축적했습니다. 보고서를 작성할때 자료 를 꼼꼼히 확인했습니다.';$('required').value='';reset('예문을 불러왔습니다. 기본 교정을 실행해 보세요.');src.focus();});
   $('jump-suggestions').addEventListener('click',()=>$('suggestions-heading').focus());
   function changed(){modified=true;reset('입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.');}
   src.addEventListener('input',changed);$('required').addEventListener('input',changed);$('genre').addEventListener('change',changed);
   window.HWTEditor=Object.freeze({
+    modelCoverage(){return coverageDetails?.cloneNode(true);},
     refreshAccess(){if(pending)reset('로그인 상태가 바뀌어 교정을 취소했습니다.');else{cancelReview();buttons();}},
     preferences(p,apply){if(!apply&&(modified||src.value))return;defaults=p.protected_terms||[];$('genre').value=p.default_genre;reset();},
     load(doc){modified=true;src.value=doc.original;$('genre').value=doc.genre||'general';$('required').value=(doc.required||[]).join('\n');reset();location.hash='editor';src.focus();},
