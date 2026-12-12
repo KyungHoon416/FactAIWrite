@@ -122,7 +122,7 @@
     pairs = [];
     desk.classList.remove('manual-comparison');
     if (sample && stage === 'review') linkSuggestions();
-    back.hidden = !sample || (stage !== 'review' && stage !== 'done');
+    back.hidden = stage !== 'review' && stage !== 'done';
     for (const [name, button, tip, description] of steps) {
       tip.hidden = !sample || name !== stage;
       button.classList.toggle('sample-next', !tip.hidden);
@@ -166,11 +166,7 @@
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.view === name));
   }
   for (const tab of tabs) tab.addEventListener('click', () => pane(tab.dataset.view));
-  // Reveal the source before the existing suggestion handler focuses its text range.
-  desk.addEventListener('click', event => {
-    if (event.target.closest('.edit-location')) pane('source');
-    if (event.target.closest('#view-result, #apply-bottom')) pane('preview');
-  }, true);
+  id('view-result').addEventListener('click', () => pane('preview'));
   function useAnchor() {
     if (location.hash === '#source' || location.hash === '#analysis') pane('source');
     if (location.hash === '#result') pane('preview');

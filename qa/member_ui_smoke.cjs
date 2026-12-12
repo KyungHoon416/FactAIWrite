@@ -58,7 +58,7 @@ const auth={ready:true,available:true,betaFree:true,user:{uid:'test',getIdToken:
     } else throw Error(path);
     return doc;
   }};
-const ctx={confirm:()=>true,document:{body,addEventListener(){},getElementById:id,createElement:t=>new Element(t),createTextNode:t=>String(t),
+const ctx={confirm:()=>true,document:{body,addEventListener(){},getElementById:id,createElement:t=>new Element(t),createElementNS:(_,t)=>new Element(t),createTextNode:t=>String(t),
   querySelectorAll:()=>[],querySelector:()=>new Element(),activeElement:new Element()},
   location:{hash:'#editor',pathname:'/',search:''},history:{replaceState(){}},console,AbortController,AbortSignal,crypto,performance,
   CustomEvent:class {constructor(type,options){this.type=type;this.detail=options?.detail}},
@@ -98,7 +98,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));
   await route('settings');await byText('이 탭에 적용').emit('click');
   assert(!apiCalls.some(([p,b,m])=>m==='PUT'&&p.includes('preferences')));
-  await route('account');await id('consent-document_storage').emit('click');
+  await route('account');await id('account-tab-privacy').emit('click');await id('consent-document_storage').emit('click');
   await byText('삭제하고 철회').emit('click');
   assert(apiCalls.some(([p,b])=>b?.decision==='withdrawn'));
   await route('support?delete');assert.equal(id('ticket-subject').value,'개인정보 삭제 요청');
@@ -109,7 +109,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!els.review.disabled);
   usage.limits_enforced=false;await route('usage');
   assert(!els.review.disabled);
-  await route('account');
+  await route('account');await id('account-tab-privacy').emit('click');
   await byText('회원 탈퇴').emit('click');
   auth.reauthenticate=async pw=>assert.equal(pw,'mock-password');
   auth.signOut=async()=>{auth.user=null;auth.profile=null;session()};

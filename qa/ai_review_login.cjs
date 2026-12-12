@@ -49,7 +49,8 @@ async function authEntry(path,restricted=false){
  assert.equal(tab.location.pathname,path.startsWith('/pages/')?'/pages/editor/':'/');
  assert.ok(!get('editor-view').hidden && !get('login-dialog').open);
  assert.ok(!get('source').readOnly && !get('upload').disabled && get('example').hidden);
- assert.equal(get('account-link').hash,'#account');
+ assert.ok(get('account-link').hidden && !get('logout-button').hidden);
+ assert.equal(get('logout-button').textContent,'로그아웃');
  assert.equal(get('confirm-review'),null);
  tab.close();
 }
@@ -139,7 +140,7 @@ async function authEntry(path,restricted=false){
  assert.equal($('status').textContent,'문체 2건 · 띄어쓰기 2건');
  assert.equal($('list').querySelectorAll('article').length,4);
  assert.equal($('list').querySelectorAll('button').length,0);
- assert.ok(!$('accept').disabled && $('decision-bar').hidden && $('all').disabled && $('none').disabled);
+ assert.ok(!$('accept').disabled && !$('decision-bar') && $('all').disabled && $('none').disabled);
  assert.equal($('preview').querySelectorAll('u').length,4);
  const result='저는 보고서를 작성할 때 관련 자료를 꼼꼼히 살펴보며 실무 경험을 쌓았습니다.';
  assert.equal($('preview').textContent,result);
@@ -242,11 +243,13 @@ async function authEntry(path,restricted=false){
  w.HWTPortal.navigate('editor');await new Promise(r=>setTimeout(r,40));
  $('accept').click();assert.equal($('preview').textContent,'😀 저는 실무 경험을 쌓았습니다.');
  assert.equal(calls.length,1);
+ $('sample-back').click();await tick();
  await submit();input('다른 문서');resolve(ok);await tick();
  assert.equal($('badge').textContent,'교정 전');assert.equal($('execution').hidden,true);
  await submit();resolve({ok:true,json:async()=>({original:'다른 문서',version:'5.0.0',edits:[],
    neural_execution:{models_invoked:[],parameters_invoked:0}})});await tick();
  assert.equal(w.HWTEditor.modelCoverage(),undefined);assert.match($('badge').textContent,/제안 없음/);assert.match($('execution').textContent,/호출 모델 0개.*파라미터 0/);
+ $('sample-back').click();await tick();
  await submit();resolve({ok:false,status:503});await tick();
  assert.match($('badge').textContent,/실패/);assert.equal($('source').value,'다른 문서');
  assert.equal($('execution').hidden,true);

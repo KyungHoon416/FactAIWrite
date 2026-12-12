@@ -74,7 +74,8 @@ def main():
             expect(page.locator('#login-dialog')).to_be_hidden()
             expect(page.locator('#source')).to_be_editable()
             expect(page.locator('#example')).to_be_hidden()
-            expect(page.locator('#account-link')).to_have_attribute('href', '#account')
+            expect(page.locator('#account-link')).to_be_hidden()
+            expect(page.get_by_role('button', name='로그아웃', exact=True)).to_be_visible()
             assert urlsplit(page.url).fragment == 'editor'
             assert writes == [{'notice_read':True,'version':'1.0','choices':{
                 'version':'1.0','marketing':social,'email':social,'sms':False,'kakao':False}}]

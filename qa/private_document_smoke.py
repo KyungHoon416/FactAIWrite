@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1] / 'web_starter/static'
 BASE = 'https://editor.test'
 MARK = 'DOC-PRIVATE-93'
 ASSETS = {'/', '/index.html','/app.js','/auth.js','/seo.js','/portal.js','/import.js','/traffic.js',
-          '/home/home.js','/home/home.css','/home/desk.js','/home/desk.css','/home/gsap.min.js','/home/ScrollTrigger.min.js',
+          '/home/home.js','/home/home.css','/home/desk.js','/home/desk.css','/home/account.css','/home/gsap.min.js','/home/ScrollTrigger.min.js',
           '/home/FactType.woff2','/home/check.webp','/home/mascots.webp','/home/mascots-mobile.webp','/welcome-payment.js',
           '/social/google-button.svg','/social/kakao-button.svg','/social/apple-button.png','/social/naver-button.png',
           '/style.css','/portal.css','/policy.css','/favicon.svg','/pdf/pdf.min.mjs','/pdf/pdf.worker.min.mjs'}
@@ -91,7 +91,7 @@ def run(browser, member, width):
     def restore():
         if width <= 760:
             p.locator('[data-view="source"]').click()
-        p.locator('#restore-original').click()
+        p.locator('#clear').click()
 
     expect(p.locator('#terms-toggle')).to_have_count(0)
     if not member:
@@ -120,7 +120,7 @@ def run(browser, member, width):
     p.locator('#confirm-save').click()
     p.evaluate("location.hash='history'")
     expect(p.locator('.portal-document-title')).to_have_text(MARK+'-TITLE')
-    p.locator('#workspace-nav a[href="#editor"]').click()
+    p.locator('.member-editor').click()
     restore()
     pdf_page=ctx.new_page()
     sample = MARK+' 작성할때'
@@ -129,15 +129,15 @@ def run(browser, member, width):
     with zipfile.ZipFile(docx, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'+sample+'</w:t></w:r></w:p></w:body></w:document>')
     for ext,raw in [('txt',sample.encode()),('docx',docx.getvalue()),('pdf',pdf)]:
-        p.locator('#clear').click()
         p.locator('#upload').set_input_files({'name':filename+'.'+ext,'mimeType':'application/octet-stream','buffer':raw})
         expect(p.locator('#source')).to_have_value(sample);notices()
         review(sample, [])
         p.locator('#accept').click();expect(p.locator('#copy')).to_be_enabled()
         expect(p.locator('#preview')).to_have_text(MARK+' 작성할 때')
         restore()
-        expect(p.locator('#source')).to_have_value(sample)
-    p.locator('#clear').click()
+        expect(p.locator('#source')).to_have_value('')
+        expect(p.locator('#preview')).to_be_empty()
+        expect(p.locator('#review')).to_be_enabled()
     expect(p.locator('#source')).to_have_value('')
     p.reload()
     expect(p.locator('#source')).to_have_value('')

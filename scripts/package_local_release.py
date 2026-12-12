@@ -26,7 +26,7 @@ REQUIRED_FILES = (
     "web_starter/generation.py",
     "web_starter/static/index.html",
     *(f"web_starter/static/home/{name}" for name in (
-        "home.css", "home.js", "desk.css", "desk.js", "check.webp", "mascots.webp", "mascots-mobile.webp",
+        "home.css", "home.js", "desk.css", "desk.js", "account.css", "check.webp", "mascots.webp", "mascots-mobile.webp",
         "FactType.woff2", "Pretendard-LICENSE.txt", "gsap.min.js", "ScrollTrigger.min.js")),
     "web_starter/static/seo.js",
     "web_starter/static/favicon.svg",
