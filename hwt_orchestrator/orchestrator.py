@@ -160,6 +160,10 @@ class Tracker:
         self.rejections: dict[str, int] = {}
         self.skips: dict[str, int] = {}
         self.failures: dict[str, int] = {}
+        # These rows belong only to the response. Never include in stats,
+        # execution summaries, logs, member events or a cross-request cache.
+        self.review_rows: list[dict] = []
+        self.pending_individual: list[dict] = []
         self.units = self.segments = self.protected = 0
         self.total = self.contextual = self.duplicates = self.kept = 0
 
@@ -180,8 +184,12 @@ class Tracker:
         finally:
             self.ms[name] += (time.perf_counter() - t) * 1000
 
-    def reject(self, reason):
+    def reject(self, reason, proposal):
         self.rejections[reason] = self.rejections.get(reason, 0) + 1
+        row = {k: proposal[k] for k in ("start", "end", "original", "replacement")}
+        row.update(sources=proposal["proposal_sources"], reason=reason, selectable=False, safety="locked")
+        self.review_rows.append(row)
+        return row
 
     def skip(self, reason):
         self.skips[reason] = self.skips.get(reason, 0) + 1
@@ -375,7 +383,7 @@ def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]
 
     found = {}
 
-    def nominate(a, b, repl, source, particles_only=False):
+    def nominate(a, b, repl, source, particles_only=False, reason=None):
         if s[a:b] == repl:
             return
         tracker.total += 1
@@ -389,6 +397,8 @@ def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]
         entry = found.setdefault(local, {"span": (a, b, repl), "sources": [], "router": probs,
                                          "particles_only": True})
         entry["sources"].append(source)
+        if reason:
+            entry["reason"] = reason
         entry["particles_only"] &= particles_only
         if b - a < entry["span"][1] - entry["span"][0]:
             entry["span"] = (a, b, repl)
@@ -404,72 +414,90 @@ def _unit_candidates(s: str, models: dict, tracker: Tracker, pool) -> list[dict]
             continue
         spans = span_edits(s, cand)
         if not spans:
-            tracker.total += 1
-            tracker.candidates[name] += 1
-            tracker.reject("span_split")
+            nominate(0, len(s), cand, name, reason="span_split")
             continue
         for a, b, repl in spans:
             nominate(a, b, repl, name, out.get("particles_only", False))
     for a, b, repl, _ in contextual_edits(s):
         nominate(a, b, repl, "context_rule")
 
-    verified = []
     for local, c in found.items():
+        c["candidate"] = local
+        if c.get("reason"):
+            continue
         if not local.strip() or len(local) > MAX_UNIT_CHARS:
-            tracker.reject("candidate_length")
+            c["reason"] = "candidate_length"
             continue
-        v = verify_correction(s, local)
-        if not v["ok"]:
-            tracker.reject("verifier:" + (v["reason"] or "unknown"))
-            continue
-        if c["particles_only"] and v["types"] != ["particle"]:
-            tracker.reject("verifier:particle_only")
-            continue
-        verified.append({**c, "candidate": local, "types": v["types"]})
-    return verified
+        verdict = verify_correction(s, local)
+        if not verdict["ok"]:
+            c["reason"] = "verifier:" + (verdict["reason"] or "unknown")
+        elif c["particles_only"] and verdict["types"] != ["particle"]:
+            c["reason"] = "verifier:particle_only"
+        else:
+            c["types"] = verdict["types"]
+    return list(found.values())
 
 
 def _segment_edits(text, unit, offset, s, genre, cfg, models, tracker, pool, existing):
     from clre.document_context import context_audit
     from clre.unified_editorial import pair_evidence
 
+    from hwt_orchestrator.validators import individual_license
+
     scored = []
     for c in _unit_candidates(s, models, tracker, pool):
         a, b, repl = c["span"]
         start, end = offset + a, offset + b
+        local = c["candidate"]
+        sources = [cfg["gap_id"] if name == "gap_editor" else name for name in c["sources"]]
+        proposal = {"start": start, "end": end, "original": text[start:end], "replacement": repl,
+                    "proposal_sources": sources}
+        reason = c.get("reason")
+        # Fail closed. Only a bounded orthographic or wording alternative proposed
+        # by the gap editor may go through a second independent verification.
+        if reason and not (reason in {"verifier:unlicensed_replace", "verifier:unlicensed_insert",
+                                     "verifier:unlicensed_delete"} and "gap_editor" in c["sources"]
+                           and individual_license(s, local)):
+            tracker.reject(reason, proposal)
+            continue
         if ((a == 0 and start and text[start - 1].isalnum() and s[0].isalnum()) or
                 (b == len(s) and end < len(text) and text[end].isalnum() and s[-1].isalnum())):
-            tracker.reject("word_boundary")
+            tracker.reject("word_boundary", proposal)
             continue
         if any(start < e["end"] and e["start"] < end for e in existing):
-            tracker.reject("overlaps_rule_edit")
+            tracker.reject("overlaps_rule_edit", proposal)
             continue
-        local = c["candidate"]
         try:
             sem = tracker.run("semantic_pair_v24", models["semantic_pair_v24"].scores, s, local)
+            changed = sem["changed"]
+            safe_meaning = not isinstance(changed, bool) and 0 <= changed < SEMANTIC_CHANGE_REJECT
         except Exception:
             tracker.fail("semantic_pair_v24")
-            tracker.reject("model_error")
+            tracker.reject("model_error", proposal)
             continue
-        if not sem.get("changed", 1) < SEMANTIC_CHANGE_REJECT:
-            tracker.reject("semantic_change")
+        if not safe_meaning:
+            tracker.reject("semantic_change", proposal)
             continue
         checks = pair_evidence(s, local, [{"start": a, "end": b, "original": s[a:b], "replacement": repl}])
         checks["document_context"] = context_audit(s, local)["passed"]
         if not all(checks.values()):
-            tracker.reject("engine_unit_checks")
+            tracker.reject("engine_unit_checks", proposal)
+            continue
+        if reason:
+            # Never expose these as preselected edits or as server accept IDs.
+            tracker.pending_individual.append(tracker.reject(reason, proposal))
             continue
         try:
             rank = tracker.run("editorial_rank_v50", models["editorial_rank_v50"].score, s, local, genre)
         except Exception:
             tracker.fail("editorial_rank_v50")
-            tracker.reject("model_error")
+            tracker.reject("model_error", proposal)
             continue
         names = [cfg["gap_id"] if m == "gap_editor" else m for m in c["sources"] if m in tracker.ROLES]
         edit_type = "+".join(c["types"])
         label = {"spacing": "띄어쓰기", "spelling": "맞춤법", "particle": "조사", "duplicate": "중복 표현"}
         scored.append({
-            "start": start, "end": end, "original": text[start:end], "replacement": repl,
+            **proposal,
             "rule": "neural_correction" if names else "contextual_correction",
             "reason": ("신경망 교정 제안 · " if names else "문맥 규칙 제안 · ") + "·".join(label[t] for t in c["types"]),
             "source": "neural" if names else "rule", "default_selected": False, "structure": False, "priority": 1,
@@ -485,7 +513,7 @@ def _segment_edits(text, unit, offset, s, genre, cfg, models, tracker, pool, exi
     chosen = []
     for e in sorted(scored, key=lambda x: (-(len(x["models"]) + x["context_rule"]), -x["rank_score"], x["start"])):
         if any(e["start"] < prev["end"] and prev["start"] < e["end"] for prev in chosen):
-            tracker.reject("conflicting_span")
+            tracker.reject("conflicting_span", e)
         else:
             chosen.append(e)
     return sorted(chosen, key=lambda e: e["start"])
@@ -540,13 +568,32 @@ def neural_corrections(report: dict, service_version: str, cfg: dict, loaded: di
         if passes(base + batch):
             return batch
         if len(batch) == 1:
-            tracker.reject("document_checks"); return []
+            tracker.reject("document_checks", batch[0]); return []
         mid = len(batch) // 2
         left = admit(batch[:mid], base)
         return left + admit(batch[mid:], base + left)
 
     kept = admit(proposals, defaults)
     tracker.kept = len(kept)
+    if tracker.pending_individual:
+        # Separate pool, checked against *all* ordinary edits (including
+        # unchecked ones). A competing or unsafe row stays view-only.
+        occupied = mask.copy()
+        for e in report["edits"] + kept:
+            occupied[e["start"]:e["end"]] = b"\1" * (e["end"] - e["start"])
+        allowed = []
+        for row in tracker.pending_individual:
+            a, b = row["start"], row["end"]
+            if any(occupied[a:b]):
+                row["safety"] = "conflicting_span"
+                continue
+            occupied[a:b] = b"\1" * (b - a)
+            allowed.append(row)
+        if allowed:
+            safe = passes(allowed) and passes(defaults + kept + allowed)
+            for row in allowed:
+                row.update(selectable=safe, safety="verified" if safe else "document_checks")
+    report["review_candidates"] = sorted(tracker.review_rows, key=lambda row: (row["start"], row["end"]))
     for p in kept:
         p["id"] = edit_id(report, p, cfg["release_id"], service_version)
         for m in p["models"]:

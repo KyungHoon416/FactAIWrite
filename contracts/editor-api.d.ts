@@ -104,6 +104,17 @@ export interface Review {
   required?: Array<string>;
 }
 
+export interface ReviewCandidate {
+  start: number;
+  end: number;
+  original: string;
+  replacement: string;
+  sources: Array<string>;
+  reason: string;
+  selectable: boolean;
+  safety: string;
+}
+
 export interface ReviewResponse {
   version: string;
   service_version: string;
@@ -113,6 +124,7 @@ export interface ReviewResponse {
   output: string;
   preview: string;
   edits: Array<EditResponse>;
+  review_candidates?: Array<ReviewCandidate>;
   units: Array<Record<string, unknown>>;
   context: Record<string, unknown>;
   source_sha256: string;

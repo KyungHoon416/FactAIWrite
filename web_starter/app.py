@@ -106,6 +106,18 @@ class GenerationSummary(BaseModel):
     human_review_required: Literal[True]
 
 
+class ReviewCandidate(BaseModel):
+    """Extra proposals are visible to this request only, never accept IDs."""
+    start: int
+    end: int
+    original: str
+    replacement: str
+    sources: list[str]
+    reason: str
+    selectable: bool
+    safety: str
+
+
 class ReviewResponse(BaseModel):
     model_config = ConfigDict(extra="allow")
     version: str
@@ -116,6 +128,7 @@ class ReviewResponse(BaseModel):
     output: str = Field(description="검토 요청에서는 항상 원문")
     preview: str = Field(description="미확정 제안 미리보기; 사용자가 적용하기 전 원문을 변경하지 않음")
     edits: list[EditResponse]
+    review_candidates: list[ReviewCandidate] = Field(default_factory=list, description="기본 선택과 분리된 교정 제안")
     units: list[dict[str, Any]]
     context: dict[str, Any]
     source_sha256: str

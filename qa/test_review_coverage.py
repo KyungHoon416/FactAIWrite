@@ -133,3 +133,50 @@ class ReviewCoverage(unittest.TestCase):
         for src, target in [("강아지 안고", "강아지 않고"), ("꼼꼼이", "꼼꼼가"),
                             ("도구로써", "도구로서"), ("금새를 물었다", "금세를 물었다")]:
             self.assertFalse(verify_correction(src, target)["ok"], src)
+
+    def test_every_candidate_visible_without_automatic_extra_edits(self):
+        self.models["gap_editor"] = editor(lambda s: s.replace("실무경험을", "실무 경험을")
+                                          .replace("보고서을", "보고서를").replace("개발자", "개발차"))
+        r, ex, c = self.review("😀 개발자 실무경험을 더 쌓고 보고서을 냅니다.")
+        self.assertEqual([e["replacement"] for e in r["edits"]], ["보고서를"])
+        extra = r["review_candidates"]
+        self.assertEqual(len(extra), c["rejected"])
+        self.assertEqual([(e["original"], e["selectable"]) for e in extra], [("개발자", False), ("실무경험을", True)])
+        self.assertEqual(extra[1]["safety"], "verified")
+        for row in extra:
+            self.assertNotIn("id", row)
+            self.assertEqual(r["original"][row["start"]:row["end"]], row["original"])
+            self.assertNotIn(row["original"], str(ex))
+            self.assertNotIn(row["replacement"], str(orch.stats()))
+        self.assertEqual(r["preview"], r["original"])
+        self.assertEqual(service.ReviewResponse.model_validate(r).review_candidates[1].replacement, "실무 경험을")
+
+    def test_unsafe_model_output_and_semantics_are_view_only(self):
+        self.models["gap_editor"] = editor(lambda s: s.replace("돈을", "빚을").replace("42", "43")
+                                          .replace("실무경험을", "실무 경험을"))
+        for score in (0.5, float("nan"), -1, None):
+            self.models["semantic_pair_v24"].scores = lambda a, b: {"changed": score}
+            r, ex, c = self.review("42 만원 돈을 쓰고 실무경험을 쌓았습니다.")
+            self.assertEqual(c["rejected"], len(r["review_candidates"]))
+            self.assertTrue(all(not row["selectable"] for row in r["review_candidates"]))
+            self.assertEqual(r["edits"], [])
+
+    def test_overlap_and_newly_created_protected_term_cannot_be_selected(self):
+        self.models["gap_editor"] = editor(lambda s: s.replace("실무경험을", "실무 경험을"))
+        r, _, _ = self.review("실무경험을 쌓았습니다. 실무 경험을 배웠습니다.", ["실무 경험"])
+        self.assertFalse(r["review_candidates"][0]["selectable"])
+        self.assertEqual(r["review_candidates"][0]["safety"], "document_checks")
+        r, _, _ = self.review("실무경험을 쌓았습니다.", ["실무경험"])
+        self.assertEqual(r["review_candidates"], [])
+
+    def test_non_licensed_deletion_split_and_unavailable_model_are_locked(self):
+        self.models["gap_editor"] = editor(lambda s: s.replace("안전", "위험"))
+        with patch.object(orch, "span_edits", return_value=None):
+            r, _, _ = self.review("안전 점검 중입니다.")
+        self.assertEqual(r["review_candidates"][0]["reason"], "span_split")
+        self.assertFalse(r["review_candidates"][0]["selectable"])
+        self.models["gap_editor"] = editor(lambda s: s.replace("역활", "역할"))
+        self.models["semantic_pair_v24"].scores = lambda a, b: 1 / 0
+        r, _, _ = self.review("역활을 담당했습니다.")
+        self.assertFalse(r["review_candidates"][0]["selectable"])
+        self.assertEqual(r["review_candidates"][0]["reason"], "model_error")

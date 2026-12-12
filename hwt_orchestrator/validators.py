@@ -237,3 +237,29 @@ def verify_correction(src: str, cand: str) -> dict:
             types.append("duplicate"); continue
         return {"ok": False, "types": types, "reason": f"unlicensed_{tag}"}
     return {"ok": bool(types), "types": sorted(set(types)), "reason": None if types else "no_change"}
+
+
+# This check NEVER generates a candidate. It can only permit individual review
+# of an existing proposal with one exact, bounded orthographic change.
+_MANUAL_PAIRS = (
+    (r"(?<!\w)재차(?= (?:확인|점검|검토|물었|문의|분석|테스트|검증|요청))", "다시"),
+    (r"(?<=한 )이후에(?= )", "뒤"),
+    (r"(?<!\w)역활(?=[이가을은도로과\s,.!?]|$)", "역할"),
+    (r"(?<!\w)왠만(?=하|한|해)", "웬만"),
+    (r"(?<!\w)실무경험(?=[이가을은도과\s,.!?]|$)", "실무 경험"),
+    (r"(?<!\w)업무내용(?=[이가을은도과\s,.!?]|$)", "업무 내용"),
+    (r"(?<!\w)(검토|확인|작업|진행|준비|개발|회의|근무)중(?=(?:입니다|이다|이었다|이었습니다|이며|인|에는|에|으로|은|에도)?(?:[\s,.!?]|$))", r"\1 중"),
+    (r"(?<!\w)(지원|성장|해결|발전|개선|협업|관리|분석) 할(?= 때| 수)", r"\1할"),
+    (r"(?<!\w)몇(년|개월|시간|분)(?=(?:간|이|에|을|은|동안)?(?:[\s,.!?]|$))", r"몇 \1"),
+)
+
+
+def individual_license(source: str, candidate: str) -> bool:
+    """Only an exact known alternative can proceed to independent safety checks."""
+    for pattern, replacement in _MANUAL_PAIRS:
+        for match in re.finditer(pattern, source):
+            a, b = match.span()
+            if (not _inside_quotes(source, a, b)
+                    and candidate == source[:a] + match.expand(replacement) + source[b:]):
+                return True
+    return False
