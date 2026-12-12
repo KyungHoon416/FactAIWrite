@@ -125,6 +125,13 @@ class LocalGateway:
         if retired_intake(scope.get("method", ""), scope.get("path", "")):
             return await send_retired(send)
 
+        if _normal_path(scope.get("path", "")) == "/api/ai-review":
+            consent = [v for k, v in scope.get("headers", []) if k.lower() == b"x-ai-consent"]
+            if (scope.get("method") != "POST" or scope.get("path") != "/api/ai-review"
+                    or consent != [b"review-once-v1"]):
+                return await JSONResponse({"detail": "이번 AI 교정에 대한 동의가 필요합니다."},
+                                          status_code=403, headers={"Cache-Control": "no-store"})(scope, receive, send)
+
         started = False
 
         async def secure_send(message):

@@ -146,6 +146,28 @@
         button(label, () => { dialog.close(); action(); }, danger ? 'portal-danger' : '', {id:confirmId})));
     });
   }
+  let returnToEditor=false;
+  function canReview(){
+    if(localDemo())return !!state.account;
+    const uid=realProfile()?.uid;
+    return !!uid && uid===auth.user?.uid && !realProfile().must_change_password;
+  }
+  function requireReviewLogin(){
+    if(canReview())return true;
+    if(!auth.ready){
+      notify('로그인 상태를 확인하고 있습니다. 잠시 후 다시 시도해 주세요.');
+      return false;
+    }
+    if(realProfile()?.must_change_password){
+      notify('비밀번호를 변경한 후 이용해 주세요.');
+      navigate('account');
+      return false;
+    }
+    returnToEditor=true;
+    notify('로그인 해주세요!');
+    navigate('login');
+    return false;
+  }
   function navigate(route) {
     if (location.hash === '#' + route) renderRoute(true);
     else location.hash = route;
@@ -182,7 +204,9 @@
     const begin = () => {
       if (switching) resetWorkspace();
       state.account = {email, name, startedAt:Date.now()};
-      updateHeader(); navigate('account');
+      window.HWTEditor?.refreshAccess();
+      updateHeader(); navigate(returnToEditor?'editor':'account');
+      returnToEditor=false;
       notify(switching ? '이전 체험의 문서와 사용량을 지우고 새 체험을 시작했습니다. 실제 인증은 진행하지 않았습니다.' :
         '체험 계정을 시작했습니다. 실제 인증은 진행하지 않았으며 기존 문서와 사용량은 유지됩니다.');
     };
@@ -216,7 +240,13 @@
           finally { control.disabled = false; }
         });
       } else if ((provider === 'kakao' || provider === 'naver') && auth?.supportsSocial?.(provider)) {
-        control.addEventListener('click', () => { location.href = '/api/auth/'+provider+'/start'; });
+        control.addEventListener('click', () => {
+          const url='/api/auth/'+provider+'/start';
+          if(document.getElementById('source').value){
+            window.open(url,'_blank','noopener');
+            notify('원문을 보관하기 위해 새 탭에서 로그인합니다. 로그인 후 이 탭으로 돌아오세요.');
+          }else location.href=url;
+        });
       } else {
         control.disabled = true;
         pending.push(label);
@@ -373,7 +403,11 @@
 
   function renderRealAuth(signup) {
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
-    if (realProfile()) { navigate('account'); return; }
+    if (realProfile()) {
+      navigate(returnToEditor?'editor':'account');
+      returnToEditor=false;
+      return;
+    }
     if (window.HWTAuth.needsAcknowledgement) { finishSocialSignup(); return; }
     const layout = node('div', null, 'portal-auth-layout');
     const story = add(node('aside', null, 'portal-auth-story'),
@@ -832,7 +866,7 @@
     const root = node('div',null,'member-page');
     portal.append(root);
     if (requireMember && !realProfile()) {
-      root.append(empty('로그인 후 이용할 수 있어요.', '편집실은 비회원도 사용할 수 있습니다.',link('로그인','login')));
+      root.append(empty('로그인 후 이용할 수 있어요.', '원문은 로그인 전에 입력할 수 있으며 교정은 로그인 후 이용할 수 있습니다.',link('로그인','login')));
       return;
     }
     const busy = node('p','불러오는 중…','portal-muted',{role:'status'});
@@ -1057,10 +1091,10 @@
       add(node('div',null,'public-feature-grid'),
         add(card('문서에 맞춰 검토','일반 문서, 자기소개서, 업무 문서, 학술 문서를 선택하고 표현과 기본 교정 제안을 살펴보세요.'),link('편집실 열기','editor')),
         add(card('직접 고르는 보관','회원과 비회원 모두 새 문서를 이 탭에만 보관할 수 있어요.'),link('문서 이력 보기','history')),
-        add(card('사용한 정보 확인','이 편집기의 기본 교정 방식과 서버 AI 미사용 안내를 확인하세요.'),link('신경망 정보 보기','models'))));
+        add(card('사용한 정보 확인','이 편집기의 기본 교정 방식과 선택형 AI 교정 안내를 확인하세요.'),link('신경망 정보 보기','models'))));
     root.append(features);
     add(root,add(node('section',null,'home-trust'),
-      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','원문과 설정은 브라우저에서만 처리합니다. 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
+      add(node('div'),node('p','YOUR DOCUMENT, YOUR DECISION','eyebrow'),node('h2','저장은 선택하고,\n결과는 직접 확인하세요.'),node('p','기본 교정은 브라우저에서 처리하며 AI 교정은 별도 동의 후 서버에서 처리합니다. 의미와 사실의 최종 확인은 작성자에게 필요합니다.','portal-muted')),
       actions(link('개인정보와 동의','privacy','portal-button-link secondary'),link('서비스 소개','about'))));
   }
 
@@ -1071,10 +1105,10 @@
       add(node('section',null,'public-statement'),node('p','제안은 도구가, 선택은 작성자가.'),node('span','원문을 기준으로 읽고 판단할 수 있는 편집 흐름을 지향합니다.')));
     const grid=node('div',null,'public-feature-grid');
     add(grid,card('표현과 문서의 흐름','일부 맞춤법과 띄어쓰기 표현을 규칙으로 찾아 제안합니다. 선택하기 전에는 원문이 바뀌지 않습니다.'),
-      card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 서버 신경망을 호출하지 않고 기기 안에서 기본 교정 규칙을 실행합니다.'),
+      card('새 표현은 신중하게','이 편집기는 새로운 문장을 생성하지 않습니다. 기본 교정은 이 기기에서, 선택한 AI 교정은 서버에서 실행합니다.'),
       card('내가 확정하는 결과','선택한 제안만 이 기기에서 적용합니다. 교정 결과가 의도한 뜻과 맞는지 직접 읽어 보세요.'));
     add(root,grid,add(node('div',null,'portal-two-columns'),
-      add(card('문서와 계정','비회원은 편집기와 현재 탭의 문서 이력을 사용할 수 있습니다. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
+      add(card('문서와 계정','원문은 로그인 전에 입력할 수 있습니다. 기본 교정과 선택형 AI 교정은 로그인 후 이용하세요. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('내 계정','account'),link('개인정보 관리','privacy'))),
       add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help'),link('실행 정보 확인','models')))));
   }
 
@@ -1091,7 +1125,7 @@
     const entries=[
       ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 기본 교정을 눌러도 파일이나 원문을 서버로 보내지 않습니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
       ['원문을 바꾸면 이전 결과를 사용할 수 있나요?','원문이나 문서 유형, 보호 표현 등 설정이 달라지면 다시 분석해야 합니다. 이전 선택과 확정 결과는 초기화됩니다. 화면 메뉴를 이동하는 것만으로 현재 편집 입력이 지워지지는 않습니다.'],
-      ['서버 AI도 사용하나요?','아니요. 브라우저에서 실행되는 기본 교정 규칙만 사용합니다.'],
+      ['서버 AI도 사용하나요?','매번 전송에 동의하고 AI 교정을 실행할 때만 사용합니다. 기본 교정은 브라우저에서 실행됩니다.'],
       ['제안이 없거나 일부 문장이 생략됐어요.','기본 규칙에 해당하는 표현이 없거나 보호할 표현과 겹치면 제안을 표시하지 않습니다.'],
       ['문서는 어디에 저장되나요?','회원과 비회원 모두 문서 이력은 이 탭의 메모리에만 보관합니다. 새로고침하면 사라집니다.'],
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
@@ -1102,7 +1136,7 @@
   }
 
   function modelsPage(root) {
-    root.append(heading('LOCAL EDITING','브라우저 기본 교정','현재 편집기는 이 기기에서 맞춤법과 띄어쓰기 규칙만 실행합니다. 서버 AI 및 외부 모델 호출은 없습니다.',link('편집실로 이동','editor')));
+    root.append(heading('LOCAL EDITING','브라우저 기본 교정','기본 교정은 이 기기에서 실행합니다. 동의 후 AI 교정을 실행하면 FactAIwrite 서버에서 HWT 엔진이 원문을 분석합니다.',link('편집실로 이동','editor')));
   }
   function errorPage(root) {
     root.classList.add('public-page','public-error');
@@ -1121,7 +1155,7 @@
       if(list.length>20 || list.some(t=>Array.from(t).length>40)){notify('표현은 20개까지, 각각 40자 이내로 입력하세요.',true);return;}
       localPrefs={default_genre:genre.input.value,protected_terms:list};window.HWTEditor.preferences(localPrefs,true);navigate('editor');
     });
-    add(root,heading('EDITOR PREFERENCES','이 탭의 편집 설정','보호할 표현은 이 기기에서만 사용하며 새로고침하면 사라집니다.'),
+    add(root,heading('EDITOR PREFERENCES','이 탭의 편집 설정','보호할 표현은 AI 교정에 동의하고 실행할 때만 원문과 함께 전송됩니다. 새로고침하면 설정이 사라집니다.'),
       genre.wrap,node('label','보호할 표현 · 한 줄에 하나','',{for:'pref-terms'}),terms,save);
   }
   async function memberUsage(root){
@@ -1152,7 +1186,7 @@
         node('h3','월 '+price(p.prices?.monthly)+' · 연 '+price(p.prices?.yearly)),
         node('p','문서 보관 '+number(l.maxDocuments)+'개'),
         node('p',(beta?'베타 중 미적용 · ':'')+'월 '+number(l.monthlyReviews)+'회 / '+number(l.monthlyChars)+'자'),
-        node('p',beta||l.generation?'서버 플랜에 포함 · 현재 편집기 미사용':'규칙 제안만 가능'));
+        node('p',beta||l.generation?'문장 생성 기능은 현재 편집기에서 사용하지 않습니다.':'규칙 제안만 가능'));
       if (['plus','team'].includes(p.code)) {
         const enabled = ['test','live'].includes(auth.paymentMode);
         const buy = button(enabled ? (realProfile()?'결제하기':'로그인 후 결제하기') : '결제 준비 중',()=>paymentCheckout(p),'primary');
@@ -1296,7 +1330,7 @@
     sort.input.addEventListener('change', drawList);
     await loadPage();
     if (!current()) return;
-    add(root, heading('DOCUMENTS', '내 문서 이력', '이전에 계정에 저장한 문서를 읽거나 삭제할 수 있습니다. 새 교정은 이 브라우저에서만 처리합니다.',
+    add(root, heading('DOCUMENTS', '내 문서 이력', '이전에 계정에 저장한 문서를 읽거나 삭제할 수 있습니다. 새 교정 이력은 이 탭에만 보관합니다.',
       link('편집실로 이동', 'editor', 'portal-button-link secondary')),
       add(node('div', null, 'portal-filterbar'), search.wrap, genre.wrap, sort.wrap),
       results, actions(more));
@@ -1534,6 +1568,7 @@
     }
     const editorAliases=['source','guide','analysis','result'];
     routeName=!hash?'home':editorAliases.includes(hash)?'editor':Object.hasOwn(titles,hash)?hash:'error';
+    if(!['login','signup'].includes(routeName))returnToEditor=false;
     if(activeDialog){const old=activeDialog;activeDialog=null;old.dataset.replacing="true";old.close();old.remove();}
     editor.hidden=routeName!=='editor';portal.hidden=routeName==='editor';
     portal.replaceChildren();updateHeader();
@@ -1561,7 +1596,7 @@
     if(state.requests.length>100)state.requests.shift();
     if(routeName==='usage')renderRoute(false);
   }
-  window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate});
+  window.HWTPortal=Object.freeze({recordReview,saveDocument,navigate,requireReviewLogin,canReview});
   window.addEventListener('hashchange',()=>renderRoute(true));
 
   let accountKey;
@@ -1571,6 +1606,7 @@
     const key=profile?.uid || (realAuth()?'guest':'local');
     const switched=key!==accountKey;
     accountKey=key;
+    if(switched)window.HWTEditor?.refreshAccess();
     if(profile?.must_change_password&&['login','signup'].includes(routeName)){navigate('account');return;}
     if(switched || ['login','signup','account'].includes(routeName))renderRoute(false);
   }

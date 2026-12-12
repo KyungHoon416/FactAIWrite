@@ -182,7 +182,7 @@ class GatewaySecurity(unittest.TestCase):
     def test_service_contract_matches_code_and_actual_responses(self):
         artifact = Path(__file__).resolve().parents[1] / "contracts/service.openapi.json"
         self.assertEqual(json.loads(artifact.read_text()), self.app.openapi())
-        self.assertEqual(set(self.app.openapi()["paths"]), {"/api/health", "/api/review", "/api/accept",
+        self.assertEqual(set(self.app.openapi()["paths"]), {"/api/health", "/api/ai-review", "/api/review", "/api/accept",
                                                            "/api/models", "/api/models/status"})
         service.HealthResponse.model_validate(self.client.get("/api/health").json())
         report = self.client.post("/api/review", json=self.req).json()

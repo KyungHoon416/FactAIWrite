@@ -1,0 +1,47 @@
+// Run with Node.js and jsdom installed. No network requests or real accounts.
+const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('node:assert/strict');
+const read=name=>fs.readFileSync(require('node:path').join(__dirname,'../web_starter/static',name),'utf8');
+const {window:w}=new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://factai.co.kr/pages/editor/#editor',pretendToBeVisual:true});
+const $=id=>w.document.getElementById(id),tick=()=>new Promise(r=>setImmediate(r));
+let calls=[],resolve;
+w.fetch=async(url,opts)=>{
+ if(url==='/api/health')return {ok:false};
+ calls.push({url,opts});
+ return new Promise(r=>{resolve=r});
+};
+let change;
+w.scrollTo=()=>{};
+w.HWTAuth={available:true,ready:true,user:null,profile:null,onChange(fn){change=fn}};
+w.eval(read('seo.js'));
+w.eval(read('app.js'));w.eval(read('portal.js'));
+(async()=>{
+ await tick();
+ const input=text=>{$('source').value=text;$('source').dispatchEvent(new w.Event('input'))};
+ const text='😀 저는 실무 경험을 축적했습니다.';
+ input(text);$('review').click();
+ await new Promise(r=>setTimeout(r,50));
+ assert.equal($('portal-live').textContent,'로그인 해주세요!');
+ assert.equal(w.location.hash,'#login');
+ assert.ok($('auth-submit'));assert.ok($('editor-view').hidden);
+ assert.equal(calls.length,0);assert.equal($('source').value,text);
+ w.HWTAuth.user={uid:'member',getIdToken:async()=>'test'};
+ w.HWTAuth.profile={uid:'member',display_name:'Test'};
+ change();await new Promise(r=>setTimeout(r,50));
+ assert.equal(w.location.hash,'#editor');assert.equal($('source').value,text);
+ assert.equal($('editor-view').hidden,false);assert.equal(calls.length,0);
+ $('review').click();assert.match($('badge').textContent,/제안 없음/);
+ $('ai-review').click();assert.equal(calls.length,0);
+ $('ai-consent').click();$('ai-review').click();await tick();
+ assert.equal(calls.length,1);assert.equal(calls[0].opts.headers.Authorization,'Bearer test');
+ assert.equal(calls[0].opts.headers['X-AI-Consent'],'review-once-v1');
+ assert.equal($('ai-consent').checked,false);assert.match($('badge').textContent,/분석 중/);
+ const ok={ok:true,json:async()=>({original:text,edits:[{start:5,end:18,original:'실무 경험을 축적했습니다',replacement:'실무 경험을 쌓았습니다'}]})};
+ resolve(ok);await tick();assert.match($('badge').textContent,/제안 1개/);
+ $('accept').click();assert.equal($('preview').textContent,'😀 저는 실무 경험을 쌓았습니다.');
+ assert.equal(calls.length,1);
+ $('ai-consent').click();$('ai-review').click();await tick();input('다른 문서');resolve(ok);await tick();
+ assert.equal($('badge').textContent,'교정 전');assert.equal($('ai-review').disabled,true);
+ $('ai-consent').click();$('ai-review').click();await tick();resolve({ok:false,status:503});await tick();
+ assert.match($('badge').textContent,/실패/);assert.equal($('source').value,'다른 문서');
+ w.close();console.log('PASS editor consent, login, pending, Unicode, local apply, stale response, failure');
+})().catch(e=>{console.error(e);process.exit(1)});
