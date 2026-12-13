@@ -43,7 +43,7 @@ def main():
         assert not events
         article = page.locator('.embedded-policy')
         expect(article.locator('h2[id^="article-"]')).to_have_count(16)
-        for value in ('HaeDab 정보보호팀','dbwjdals99@gmail.com','2026년 12월 12일'):
+        for value in ('HaeDab 정보보호팀','dbwjdals99@gmail.com','2026년 12월 19일'):
             expect(notice).to_contain_text(value)
         for label in ('회원 탈퇴','개인정보 삭제 요청','동의 철회'):
             expect(page.get_by_text(label, exact=True)).to_have_count(0)
