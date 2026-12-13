@@ -45,7 +45,6 @@ body.fa-legal{
   border-top:.088em solid #71a7fc;transform:rotate(-1deg);
 }
 .fa-legal .legal-heading p{font-size:15px;color:#526887;margin:18px auto 0;line-height:1.55}
-.fa-legal .legal-date{display:inline-block;margin-left:9px;padding-left:12px;border-left:1px solid #bacde4;line-height:1}
 .fa-legal .legal-index,.fa-legal .legal-copy{
   background:#fff;border:1px solid var(--line);border-radius:23px;
   box-shadow:0 18px 56px -22px #325b981c,0 4px 14px #193e8204;
@@ -99,7 +98,6 @@ body.fa-legal{
   .fa-legal footer{font-size:13px}
 }
 @media(max-width:510px){
-  .fa-legal .legal-date{display:block;margin:5px 0 0;padding:0;border:0}
   .fa-legal .legal-copy aside strong{display:block;text-wrap:balance}
 }
 @media print{
