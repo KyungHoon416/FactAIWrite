@@ -16,7 +16,7 @@ async function run() {
     link.click();await moved;await tick();
   };
   const calls=[];
-  let changed, signedOut=false;
+  let changed, signedOut=false, savedChoices;
   const auth=w.HWTAuth={
     ready:true,available:true,user:{uid:'fixture'},
     profile:{uid:'fixture',display_name:'테스트',username:'example',plan_code:'free'},
@@ -26,8 +26,16 @@ async function run() {
       assert.equal(all,false);
       signedOut=true;auth.profile=auth.user=null;changed();
     },
-    async api(url){
+    async refresh(){
+      auth.profile.marketing_choices = savedChoices;
+      changed();
+    },
+    async api(url,body,method){
       calls.push(url);
+      if(url==='/api/account/marketing' && method==='PUT'){
+        savedChoices={...body};
+        return savedChoices;
+      }
       if(url==='/api/account/consents')return {consents:{document_storage:{granted:false},feedback_stats:{granted:false}}};
       throw new Error('Unexpected request '+url);
     }
@@ -82,15 +90,34 @@ async function run() {
   assert.ok($('account-security').hidden && !$('account-billing').hidden);
   assert.match($('account-billing').textContent,/결제 준비 중/);
   $('account-tab-marketing').click();
-  const [marketing,email]=d.querySelectorAll('#account-marketing input');
-  assert.ok(email.disabled && !marketing.checked);
-  marketing.click();assert.equal(email.disabled,false);
+  const option=name=>d.querySelector('#account-marketing input[name="'+name+'"]');
+  const save=async()=>{$('account-marketing').querySelector('button').click();await tick();};
+  const channels=()=>[...$('advertising-channels').querySelectorAll('input')];
+  assert.deepEqual(channels().map(item=>item.name),['email','sms','kakao','app_push']);
+  assert.ok(channels().every(channel=>channel.disabled && !channel.checked));
+  option('marketing').click();
+  assert.ok(channels().every(channel=>channel.disabled));
+  option('advertising').click();
+  assert.ok(channels().every(channel=>!channel.disabled && !channel.checked));
+  option('email').click();option('app_push').click();
   assert.equal(calls.length,0);
+  await save();
+  assert.deepEqual(savedChoices,{version:'1.0',marketing:true,advertising:true,email:true,sms:false,kakao:false,app_push:true});
+  assert.deepEqual(channels().map(channel=>channel.checked),[true,false,false,true]);
+  option('advertising').click();
+  assert.ok(channels().every(channel=>channel.disabled && !channel.checked));
+  await save();
+  assert.ok(savedChoices.marketing && !savedChoices.advertising && !savedChoices.email && !savedChoices.app_push);
+  auth.profile.marketing_choices={version:'1.0',marketing:true,email:false,sms:true,kakao:false};
+  changed();await tick();
+  assert.ok(option('advertising').checked && option('sms').checked && !option('app_push').checked);
+  option('marketing').click();
+  assert.ok(channels().every(channel=>channel.disabled && !channel.checked));
   $('account-tab-privacy').click();await tick();
   assert.ok($('consent-document_storage') && !$('account-privacy').hidden);
   $('account-tab-security').click();
   $('account-tab-privacy').click();await tick();
-  assert.deepEqual(calls,['/api/account/consents']);
+  assert.deepEqual(calls,['/api/account/marketing','/api/account/marketing','/api/account/consents']);
   await goto(d.querySelector('.account-shortcut[href="#settings"]'));
   assert.deepEqual([...$('pref-genre').options].map(o=>o.textContent),['일반 문서','블로그','이력서','업무 문서']);
   await goto(d.querySelector('.member-editor'));

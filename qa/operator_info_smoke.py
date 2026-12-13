@@ -38,6 +38,33 @@ def serve(route):
     return route.fulfill(path=file) if file.is_file() else route.fulfill(status=404)
 
 
+def check_reading_layout(page, path):
+    article = page.locator('.legal-copy')
+    expect(article).to_be_visible()
+    captures = os.environ.get('HWT_QA_SCREENSHOTS')
+    for width in (320, 390, 768, 820, 1024, 1440, 2560, 3440):
+        page.set_viewport_size({'width':width, 'height':900})
+        assert article.evaluate("""article => {
+            if (document.documentElement.scrollWidth > innerWidth) return false;
+            if (innerWidth >= 1440 && article.clientWidth < 800) return false;
+            return [...article.querySelectorAll('.policy-table')].every(box => {
+                if (box.scrollWidth > box.clientWidth) return false;
+                const table = box.querySelector('table');
+                const labels = [...table.rows[0].cells].map(th => th.textContent);
+                if (labels.length < 3) return true;
+                if (innerWidth <= 390 && getComputedStyle(table).display !== 'block') return false;
+                if (innerWidth >= 1440 && getComputedStyle(table).display !== 'table') return false;
+                return [...table.querySelectorAll('td')].every(td =>
+                    td.dataset.label === labels[td.cellIndex] && td.scrollWidth <= td.clientWidth);
+            });
+        }"""), (path, width)
+        if captures and path == '/privacy-policy.html' and width in (390, 1440):
+            folder = Path(captures)
+            folder.mkdir(parents=True, exist_ok=True)
+            article.locator('#article-1').evaluate("el => el.scrollIntoView({behavior:'instant'})")
+            page.screenshot(path=folder/f'privacy-{width}.png')
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get('HWT_CHROMIUM'))
     ctx=browser.new_context(); ctx.route('**/*',serve)
@@ -55,5 +82,6 @@ with sync_playwright() as pw:
             expect(page.locator('main')).to_contain_text(data[key])
         if path=='/#privacy':
             expect(page.locator('#traffic-notice')).to_contain_text(data['email'])
+        check_reading_layout(page, path)
         print('PASS',path)
     browser.close()

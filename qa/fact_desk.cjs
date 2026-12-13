@@ -293,6 +293,7 @@ async function run() {
   assert.equal($('genre').value,'general');
   w.HWTEditor.load({original:'다시 연 글',genre:'blog'});
   assert.equal($('genre').value,'blog');
+  await tick(); // Let the last render's MutationObserver run before jsdom removes the document.
   w.close();
   console.log('PASS FactAI editor, menu, sample tutorial, legal links, file and consent loaders, comparison, back, reset, zero results, error recovery');
 }

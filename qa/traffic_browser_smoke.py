@@ -104,8 +104,8 @@ def main():
             page.reload()
         expect(check).to_be_checked()
         check.uncheck()
-        page.locator('.about-header').click()
-        expect(page).to_have_title('서비스 소개 · FactAIwrite')
+        page.locator('.site-header .brand').click()
+        expect(page.locator('#fact-home')).to_be_visible()
         assert len(events)==6,events
         assert sum(d['kind']=='session_start' for d,_ in events)==1
         assert [d['page'] for d,_ in events if d['kind']=='page_view']==['home','editor','editor']

@@ -11,12 +11,37 @@ SDK = """(() => {
     onAuthStateChanged(fn) {observer=fn; queueMicrotask(()=>fn(null));},
     async createUserWithEmailAndPassword() {return this.start('password');},
     async signInWithPopup() {return this.start('google');},
-    start(uid) {this.currentUser={uid,getIdToken:async()=>uid,updateProfile:async()=>{}}; observer(this.currentUser); return {user:this.currentUser};}
+    start(uid) {this.currentUser={uid,getIdToken:async()=>uid,updateProfile:async()=>{},reload:async()=>{}}; observer(this.currentUser); return {user:this.currentUser};}
   };
   function auth(){return service;}
   auth.GoogleAuthProvider=class {};
   window.firebase={initializeApp(){},apps:[{}],auth};
 })();"""
+
+
+def check_social_layout(page, login):
+    group = page.locator('.social-login')
+    buttons = group.locator('button')
+    expect(buttons).to_have_count(4)
+    expect(group.locator('button:disabled')).to_have_count(0 if login else 2)
+    group.evaluate("el => Promise.all([...el.querySelectorAll('img')].map(img => img.decode()))")
+    if login:
+        page.locator('#login-dialog').evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
+    assert len(set(buttons.evaluate_all("bs => bs.map(b => getComputedStyle(b).backgroundColor)"))) == 4
+    for width in (320, 1280, 390):
+        page.set_viewport_size({'width':width, 'height':844})
+        submit = page.locator('#auth-submit').bounding_box()
+        for button in buttons.all():
+            box = button.bounding_box()
+            art = button.locator('img').bounding_box()
+            assert all(abs(box[k] - submit[k]) < 1 for k in ('x', 'width', 'height')), (box, submit)
+            assert 0 <= box['x'] and box['x'] + box['width'] <= width
+            for axis, size in (('x','width'), ('y','height')):
+                assert art[size] <= box[size]
+                assert abs(art[axis] - box[axis] - (box[size] - art[size]) / 2) < 1, (art, box)
+        if folder := os.environ.get('HWT_QA_SCREENSHOTS'):
+            name = 'login' if login else 'signup'
+            group.screenshot(path=Path(folder)/f'sns-{name}-{width}.png')
 
 
 def main():
@@ -25,6 +50,7 @@ def main():
         for social in (False, True):
             page = browser.new_page(viewport={'width':390,'height':844})
             writes = []
+            preferences = dict(version='1.0',email=False,sms=False,kakao=False,app_push=False)
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.add_init_script(SDK)
@@ -32,7 +58,8 @@ def main():
             def route(r):
                 path = urlsplit(r.request.url).path
                 if path == '/api/health':
-                    return r.fulfill(json={'status':'ok','accounts':'firebase'})
+                    return r.fulfill(json={'status':'ok','accounts':'firebase',
+                                           'social_login':['kakao','naver'] if social else []})
                 if path == '/__/firebase/init.json':
                     return r.fulfill(json={'apiKey':'test'})
                 if path == '/api/session':
@@ -41,35 +68,123 @@ def main():
                         return r.fulfill(status=428,json={'detail':'가입 안내 확인이 필요합니다.'})
                     if 'signup_acknowledgement' in data:
                         writes.append(data['signup_acknowledgement'])
-                    return r.fulfill(json={'uid':'google' if social else 'password','display_name':'합성 회원','plan_code':'free'})
+                        preferences.update(marketing=writes[-1]['marketing'],advertising=writes[-1]['advertising'])
+                    return r.fulfill(json={'uid':'google' if social else 'password','display_name':'합성 회원',
+                                           'plan_code':'free','marketing_choices':preferences})
+                if path == '/api/account/marketing' and r.request.method == 'PUT':
+                    preferences.update(r.request.post_data_json)
+                    return r.fulfill(json=preferences)
                 if path == '/api/account/consents':
                     return r.fulfill(json={'consents':{key:{'granted':False} for key in ('document_storage','feedback_stats')}})
                 f = STATIC/(path.lstrip('/') or 'index.html')
                 return r.fulfill(path=f) if f.is_file() else r.fulfill(status=404)
 
-            page.route('**/*', route)
+            page.context.route('**/*', route)
             page.goto('https://signup.test/#'+('login' if social else 'signup'))
+            check_social_layout(page, social)
             if social:
+                expect(page.locator('.signup-privacy-note')).to_have_count(0)
                 page.get_by_role('button',name='구글 로그인').click()
                 submit=page.get_by_role('button',name='필수 안내 확인 후 계속')
             else:
                 page.locator('#auth-name').fill('합성 회원')
                 page.locator('#auth-id').fill('sampleuser')
-                for field in ('#auth-password','#auth-confirm-password'):
-                    page.locator(field).fill('synthetic-password')
-                submit=page.locator('#auth-submit')
+                password = page.locator('#auth-password')
+                confirm = page.locator('#auth-confirm-password')
+                feedback = page.locator('.portal-field:has(#auth-confirm-password) .portal-form-error')
+                password.fill('synthetic-password')
+                expect(feedback).to_be_empty()
+                confirm.fill('synthetic-password')
+                submit = page.get_by_role('button',name='동의하고 가입하기')
+                note = page.locator('.signup-privacy-note:has(+ #auth-submit)')
+                expect(note).to_have_text('개인정보 수집 및 이용 안내를 확인해주세요.')
+                if folder := os.environ.get('HWT_QA_SCREENSHOTS'):
+                    group = page.locator('.signup-consents')
+                    group.evaluate("el => el.scrollIntoView({behavior:'instant'})")
+                    top = group.bounding_box()['y']
+                    bottom = submit.bounding_box()
+                    page.screenshot(path=Path(folder)/'signup-notice.png', clip={
+                        'x':0, 'y':top-10, 'width':390, 'height':bottom['y']+bottom['height']-top+24})
+                link = note.get_by_role('link',name='개인정보 수집 및 이용 안내',exact=True)
+                expect(link).to_have_attribute('href','/notices/signup.html')
+                with page.context.expect_page() as opened:
+                    link.click()
+                notice = opened.value
+                expect(notice).to_have_url('https://signup.test/notices/signup.html')
+                expect(notice.locator('h1')).to_have_text('FactAI 회원가입 개인정보 수집·이용 안내')
+                notice.close()
+                expect(page.locator('#auth-id')).to_have_value('sampleuser')
+                assert not writes
+                for label, field, other in [('비밀번호',password,confirm), ('비밀번호 확인',confirm,password)]:
+                    expect(field).to_have_attribute('type','password')
+                    page.get_by_role('button',name=label+' 표시',exact=True).click()
+                    expect(field).to_have_attribute('type','text')
+                    expect(other).to_have_attribute('type','password')
+                    expect(field).to_have_value('synthetic-password')
+                    page.get_by_role('button',name=label+' 숨기기',exact=True).press('Space')
+                    expect(field).to_have_attribute('type','password')
+                    expect(field).to_have_value('synthetic-password')
+                expect(page.locator('#auth-error')).to_be_empty()
+                confirm.fill('synthetic-mismatch')
+                expect(feedback).to_be_visible()
+                expect(feedback).to_have_text('입력한 두 비밀번호가 다릅니다.')
+                expect(confirm).to_have_attribute('aria-invalid', 'true')
+                expect(confirm).to_have_attribute('aria-describedby', 'auth-confirm-password-error')
+                password.fill('synthetic-mismatch')
+                expect(feedback).to_be_hidden()
+                expect(confirm).not_to_have_attribute('aria-invalid', 'true')
+                password.fill('synthetic-password')
+                expect(feedback).to_be_visible()
+                submit.click()
+                expect(page.locator('#auth-error')).to_be_empty()
+                expect(confirm).to_be_focused()
+                assert not writes
+                confirm.fill('')
+                expect(feedback).to_be_hidden()
+                submit.click()
+                expect(feedback).to_have_text('비밀번호를 한 번 더 입력해 주세요.')
+                expect(confirm).to_be_focused()
+                confirm.fill('synthetic-password')
+                expect(feedback).to_be_hidden()
+                expect(confirm).not_to_have_attribute('aria-invalid', 'true')
             group=page.locator('.signup-consents')
             checks=group.get_by_role('checkbox')
             expect(checks).to_have_count(5)
             for checkbox in checks.all():
                 expect(checkbox).not_to_be_checked()
+            age = group.get_by_role('checkbox',name='[필수] 만 15세 이상입니다.')
+            terms = group.get_by_role('checkbox',name='[필수] 서비스 이용약관 동의')
+            privacy = group.get_by_role('checkbox',name='[선택] 개인정보 수집 및 이용 동의')
+            marketing = group.get_by_role('checkbox',name='[선택] 마케팅 목적 개인정보 이용 동의')
+            advertising = group.get_by_role('checkbox',name='[선택] 광고성 정보 수신 동의',exact=True)
+            expect(group.locator('#advertising-channels')).to_have_count(0)
+            assert group.locator('a').evaluate_all('(links) => links.map(a => a.pathname)') == [
+                '/terms.html', '/notices/signup.html', '/notices/marketing.html', '/notices/advertising.html']
+            checked = group.locator('input:checked')
+            advertising.check()
+            expect(checked).to_have_count(1)
+            expect(group.locator('#advertising-channels')).to_have_count(0)
+            for other in (age, terms, privacy, marketing):
+                expect(other).not_to_be_checked()
+            advertising.uncheck()
+            expect(checked).to_have_count(0)
+            terms.check()
             submit.click()
-            expect(page.get_by_text('필수 가입 안내를 확인해 주세요.', exact=True)).to_be_visible()
+            expect(page.get_by_text('만 15세 이상인지 확인해 주세요.', exact=True)).to_be_visible()
+            expect(age).to_be_focused()
             assert not writes
-            checks.nth(0).check()
+            age.check()
+            terms.uncheck()
+            submit.click()
+            expect(page.get_by_text('서비스 이용약관에 동의해 주세요.', exact=True)).to_be_visible()
+            expect(terms).to_be_focused()
+            assert not writes
+            terms.check()
             if social:
-                checks.nth(1).check()
-                checks.nth(2).check()
+                privacy.check()
+                marketing.check()
+                expect(advertising).not_to_be_checked()
+                advertising.check()
             submit.click()
             expect(page.locator('#login-dialog')).to_be_hidden()
             expect(page.locator('#source')).to_be_editable()
@@ -79,10 +194,36 @@ def main():
             expect(page.locator('#desk-nav')).to_be_visible()
             expect(page.locator('#desk-nav > *')).to_have_text(['요금제', '문의'])
             assert urlsplit(page.url).fragment == 'editor'
-            assert writes == [{'notice_read':True,'version':'1.0','choices':{
-                'version':'1.0','marketing':social,'email':social,'sms':False,'kakao':False}}]
+            assert writes == [{'version':'2.1','age_15_or_older':True,'terms_agreed':True,
+                               'privacy_agreed':social,'marketing':social,'advertising':social}]
+            page.locator('#account-link').click()
+            page.get_by_role('tab',name='수신 설정').click()
+            settings = page.locator('#account-marketing')
+            channels = settings.locator('#advertising-channels input')
+            expect(channels).to_have_count(4)
+            for channel in channels.all():
+                expect(channel).not_to_be_checked()
+                expect(channel).to_be_enabled(enabled=social)
+            for key in ('marketing', 'advertising'):
+                field = settings.locator(f'input[name="{key}"]')
+                expect(field).to_be_checked(checked=social)
+                if not social:
+                    field.check()
+            settings.locator('[name=email]').check()
+            settings.locator('[name=app_push]').check()
+            save = settings.get_by_role('button',name='수신 설정 저장')
+            save.click()
+            expect(page.get_by_text('수신 설정을 저장했습니다.',exact=True)).to_be_visible()
+            assert preferences == dict(version='1.0',marketing=True,advertising=True,
+                                       email=True,sms=False,kakao=False,app_push=True)
+            expect(settings.locator('#advertising-channels input:checked')).to_have_count(2)
+            if social and (folder := os.environ.get('HWT_QA_SCREENSHOTS')):
+                for width in (390, 1280):
+                    page.set_viewport_size({'width':width,'height':844})
+                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                    page.locator('.account-settings').screenshot(path=Path(folder)/f'channel-settings-{width}.png')
             assert not errors, errors
-            print('PASS', 'SNS optional email' if social else 'password required only')
+            print('PASS', 'SNS optional advertising consent' if social else 'password required only')
             page.close()
         browser.close()
 

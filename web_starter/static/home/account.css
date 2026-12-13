@@ -75,7 +75,7 @@
 .fa-portal :is(.portal-document-title:hover,.portal-feature-list li:before,.portal-stat strong,.portal-plan-card.is-featured .portal-plan-overline){color:var(--accent)}
 
 /* Forms, dialogs and action feedback */
-.fa-desk :is(#portal-view,.portal-dialog) :is(button,.portal-button-link){
+.fa-desk :is(#portal-view,.portal-dialog) :is(button,.portal-button-link):where(:not(.social-provider)){
   font:inherit;font-size:15px;line-height:1.4;letter-spacing:-.025em;font-weight:640;
   border-radius:13px;min-height:45px;padding:10px 17px;
 }
@@ -98,8 +98,9 @@
   width:100%;min-width:0;min-height:46px;border:1px solid #d8e4f6;border-radius:12px;
   color:var(--ink);background-color:#fbfdff;padding:10px 13px;font:inherit;font-size:16px;
 }
-.fa-desk :is(#portal-view,.portal-dialog) .portal-field .portal-password-wrap input{padding-right:68px}
-.fa-desk :is(#portal-view,.portal-dialog) .portal-password-toggle{min-height:36px;padding:4px 10px;font-size:13px}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-field .portal-password-wrap input,
+#login-dialog .portal-field .portal-password-wrap input{padding-right:52px}
+.fa-desk :is(#portal-view,.portal-dialog) .portal-password-toggle{min-height:40px;padding:0;border-radius:10px}
 .fa-desk :is(#portal-view,.portal-dialog) .portal-field :is(input,textarea,select):focus{
   outline:0;border-color:#8eafff;box-shadow:0 0 0 3px #174cff12;background-color:white;
 }
@@ -109,9 +110,6 @@
 .fa-desk .portal-toast{background:#173777;border-radius:16px;border:none;color:white;font-size:15px;box-shadow:0 12px 32px #0d316a20}
 .fa-desk .portal-toast.is-error{background:#962b3a}
 .fa-desk .portal-dialog .portal-close{padding:5px;min-height:38px;min-width:38px;font-size:21px;border-radius:50%}
-.fa-portal .signup-consents{border-radius:16px;padding:16px 20px;color:#38506e;font-size:15px}
-.fa-portal .signup-consents a{color:#174ccc;font-size:14px}
-.fa-portal .signup-consents legend{color:var(--ink);font-size:17px}
 .fa-portal .portal-auth-layout{display:block;max-width:510px;margin:0 auto}
 .fa-portal .portal-auth-layout .portal-pill{display:none}
 .fa-portal .portal-auth-layout .portal-title{font-size:27px;text-align:center;margin-bottom:18px}
@@ -171,7 +169,7 @@
 }
 .account-panel .portal-two-columns>.portal-card{box-shadow:none;background:#f7faff;border-radius:16px;padding:22px}
 .account-panel .portal-actions{flex-wrap:wrap;margin-top:16px}
-.account-panel .signup-consents{margin-top:0}
+.account-panel .signup-consents{margin:0 0 16px}
 #change-password-form{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:14px}
 #change-password-submit{min-height:46px}
 #change-password-error{order:1;grid-column:1/-1;margin:0}
@@ -194,7 +192,7 @@
   .fa-portal :is(.portal-two-columns,.portal-document-grid,.portal-plan-grid,.public-feature-grid){grid-template-columns:minmax(0,1fr)}
   .fa-portal :is(.portal-card>h2,#account-privacy-heading){font-size:19px}
   .fa-portal .portal-notice{flex-wrap:wrap;gap:8px}
-  .fa-portal :is(.portal-card>p,.portal-muted,.portal-lead,.portal-empty p,.portal-field-help,.portal-stat small,.signup-consents){font-size:14px}
+  .fa-portal :is(.portal-card>p,.portal-muted,.portal-lead,.portal-empty p,.portal-field-help,.portal-stat small){font-size:14px}
   .account-overview:after{width:60px}
   .account-profile{padding-bottom:20px}
   .account-shortcuts{margin-inline:-8px;padding-block:10px}
@@ -222,7 +220,6 @@
   .fa-portal #portal-view .account-tab{font-size:clamp(12px,3.55vw,15px)}
   .account-panel .portal-actions{align-items:stretch;gap:9px}
   .account-panel .portal-actions button{flex:1 auto}
-  .fa-portal .signup-consents{padding:10px 14px}
 }
 @media(max-width:380px){
   .fa-portal #portal-view{--inset:15px}
