@@ -12,6 +12,11 @@ window.createOperations = function (api) {
     for(const [label,value] of rows){const item=el('div');item.append(el('small',label),el('strong',value));box.append(item);}
     return box;
   }
+  function revenueCounts(data) {
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? number(value)+'건' : '—';
+    return cards([['운영 승인',count(data.paid_count)],['운영 환불',count(data.refund_count)],
+      ['매출에서 제외한 테스트 승인',count(data.test_records)]]);
+  }
   const channelNames={google:'Google',naver:'네이버',daum:'다음',bing:'Bing',instagram:'인스타그램',facebook:'페이스북',youtube:'유튜브',kakao:'카카오',
     newsletter:'뉴스레터',email:'이메일',paid_campaign:'유료 캠페인',other_campaign:'기타 캠페인',other_referral:'기타 외부 사이트',direct_or_unknown:'직접 방문·출처 미확인'};
   const pageNames={home:'홈',editor:'문서 편집실',result:'편집 결과',about:'서비스 소개',help:'이용 안내',models:'신경망 정보',error:'페이지 안내',privacy:'개인정보 및 동의',
@@ -84,7 +89,7 @@ window.createOperations = function (api) {
     load(sales,()=>api('/api/admin/revenue?days='+days),d=>{
       if(d?.currency!=='KRW')throw Error();
       const total=el('strong',money(d.net));total.className='hero-number';
-      sales.append(el('small','순매출'),total,cards([['승인 금액',money(d.approved)],['환불 금액',money(d.refunded)]]),button('매출 상세',()=>render('revenue')));
+      sales.append(el('small','순매출'),total,cards([['승인 금액',money(d.approved)],['환불 금액',money(d.refunded)]]),revenueCounts(d),button('매출 상세',()=>render('revenue')));
     });
     const traffic=block('02   /   TRAFFIC','방문과 클릭','최근 '+days+'일 · 한국 시간 · 이용 통계 제공에 동의한 방문만 집계');
     load(traffic,()=>api('/api/admin/traffic?days='+days),d=>{
@@ -174,7 +179,7 @@ window.createOperations = function (api) {
       }else{
         const traffic=page==='traffic';
         const filter=el('select');filter.setAttribute('aria-label','조회 기간');for(const n of [7,30]){const o=el('option','최근 '+n+'일');o.value=n;filter.append(o);}filter.value=days;filter.onchange=()=>{days=Number(filter.value);render();};add(filter);
-        note.textContent=traffic?'한국 시간 기준 · 통계에 동의한 이용만 표시합니다. 유입은 세션 시작 시 로그인 여부, 조회와 클릭은 이벤트 당시 로그인 여부로 구분합니다. 클릭에는 링크가 포함됩니다.':'PG 승인·환불 기준 집계입니다. 결제 수단과 PG 비밀키는 표시하지 않습니다.';
+        note.textContent=traffic?'한국 시간 기준 · 통계에 동의한 이용만 표시합니다. 유입은 세션 시작 시 로그인 여부, 조회와 클릭은 이벤트 당시 로그인 여부로 구분합니다. 클릭에는 링크가 포함됩니다.':'선택한 기간의 운영 승인 금액에서 환불 금액을 차감합니다. 테스트 승인은 건수만 표시합니다.';
         const data=await api('/api/admin/'+(traffic?'traffic':'revenue')+'?days='+days);if(ticket!==seq)return;
         if(traffic){const report=trafficReport(data);add(trafficSummary(report));
           for(const [key,title,label] of reportKinds){
@@ -182,7 +187,7 @@ window.createOperations = function (api) {
             if(rows.length)add(trafficTable(title,rows.map(r=>[label(r),r.guest,r.member])));
             else add(el('h3',title),el('p','이 기간에 기록이 없습니다.'));
           }
-        }else{if(data.currency!=='KRW')throw Error();add(cards([['승인 금액',number(data.approved)+'원'],['환불 금액',number(data.refunded)+'원'],['순매출',Number.isSafeInteger(data.net)?data.net.toLocaleString('ko-KR')+'원':'—']]));}
+        }else{if(data.currency!=='KRW')throw Error();add(cards([['승인 금액',number(data.approved)+'원'],['환불 금액',number(data.refunded)+'원'],['순매출',Number.isSafeInteger(data.net)?data.net.toLocaleString('ko-KR')+'원':'—']]),revenueCounts(data));}
       }
     }catch(e){if(ticket!==seq)return;note.textContent=[404,405].includes(e.status)?'집계 API 연결 전입니다. 아직 조회할 수 있는 데이터가 없습니다.':e.status===403?'관리자 권한이 필요합니다.':'데이터를 불러오지 못했습니다.';add(button('다시 조회',()=>render()));}
   }
