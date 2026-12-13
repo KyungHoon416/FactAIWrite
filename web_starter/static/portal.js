@@ -90,6 +90,34 @@
       node('h2', title), node('p', description), action);
   }
   function actions(...children) { return add(node('div', null, 'portal-actions'), ...children); }
+  function lineIcon(pathData) {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('viewBox','0 0 24 24');
+    icon.setAttribute('aria-hidden','true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d',pathData);
+    icon.append(path);
+    return icon;
+  }
+  function passwordControl(input, label) {
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize','none');
+    input.setAttribute('autocorrect','off');
+    const toggle = button(null, () => {
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      toggle.setAttribute('aria-label',label + (show ? ' 숨기기' : ' 표시'));
+      toggle.setAttribute('aria-pressed',String(show));
+    }, 'portal-password-toggle', {
+      'data-action':'toggle-password', 'aria-controls':input.id,
+      'aria-pressed':'false', 'aria-label':label + ' 표시'
+    });
+    toggle.append(lineIcon('M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z'));
+    toggle.addEventListener('mousedown', event => {
+      if (document.activeElement === input) event.preventDefault();
+    });
+    return add(node('div',null,'portal-password-wrap'),input,toggle);
+  }
   function inputField(labelText, inputId, options = {}) {
     const wrap = node('div', null, 'portal-field');
     const label = node('label', labelText, '', {for:inputId});
@@ -98,12 +126,30 @@
     if (options.value !== undefined) input.value = options.value;
     if (options.placeholder) input.placeholder = options.placeholder;
     if (options.maxLength) input.maxLength = options.maxLength;
-    add(wrap, label, input);
+    add(wrap, label, options.revealable ? passwordControl(input,labelText) : input);
     if (options.help) {
       const help = node('small', options.help, 'portal-field-help', {id:inputId + '-help'});
       input.setAttribute('aria-describedby', inputId + '-help'); wrap.append(help);
     }
     return {wrap, input};
+  }
+  function passwordConfirmation(password, label, id, autocomplete = 'off') {
+    const {wrap, input} = inputField(label, id, {type:'password', revealable:true, maxLength:128, autocomplete});
+    const error = node('p', '', 'portal-form-error', {id:id + '-error', 'aria-live':'polite'});
+    wrap.append(error);
+    input.setAttribute('aria-describedby', error.id);
+    function validate(submitting = false) {
+      let message = '';
+      if (input.value && input.value !== password.value) message = '입력한 두 비밀번호가 다릅니다.';
+      else if (submitting && !input.value) message = '비밀번호를 한 번 더 입력해 주세요.';
+      if (error.textContent !== message) error.textContent = message;
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+      return !message;
+    }
+    password.addEventListener('input', () => validate());
+    input.addEventListener('input', () => validate());
+    return {wrap, input, validate};
   }
   function selectField(label, fieldId, options, selected) {
     const wrap = node('div', null, 'portal-field');
@@ -263,7 +309,7 @@
     const pending = [];
     const popupLogin = {google: auth?.signInWithGoogle, apple: auth?.signInWithApple};
     for (const [provider, label, asset] of [['google','구글','google-button.svg'],['kakao','카카오','kakao-button.svg'],['apple','애플','apple-button.png'],['naver','네이버','naver-button.png']]) {
-      const control = button(null, null, 'secondary social-provider', {'data-provider':provider});
+      const control = button(null, null, 'social-provider', {'data-provider':provider});
       control.append(node('img', null, 'social-artwork', {src:'/social/'+asset, alt:label+' 로그인'}));
       if (popupLogin[provider]) {
         control.addEventListener('click', async () => {
@@ -319,25 +365,14 @@
     }
     fields.email = inputField('이메일 형식 확인', 'demo-email', {type:'email', value:'demo@example.test', maxLength:120,
       help:'예시 주소를 사용해도 됩니다. 확인 메일은 발송하지 않습니다.'});
-    fields.password = inputField('체험용 비밀번호', 'demo-password', {type:'password', placeholder:'8자 이상의 체험용 문자열',
+    fields.password = inputField('체험용 비밀번호', 'demo-password', {type:'password', revealable:true, placeholder:'8자 이상의 체험용 문자열',
       maxLength:128, attributes:{'aria-describedby':'password-note'}});
-    const passwordWrap = node('div', null, 'portal-password-wrap');
-    fields.password.input.replaceWith(passwordWrap);
-    passwordWrap.append(fields.password.input);
-    const toggle = button('보기', () => {
-      const show = fields.password.input.type === 'password';
-      fields.password.input.type = show ? 'text' : 'password';
-      toggle.textContent = show ? '숨기기' : '보기';
-      toggle.setAttribute('aria-label', show ? '체험용 비밀번호 숨기기' : '체험용 비밀번호 표시');
-      toggle.setAttribute('aria-pressed', String(show));
-    }, 'portal-password-toggle', {'data-action':'toggle-password', 'aria-controls':'demo-password','aria-pressed':'false','aria-label':'체험용 비밀번호 표시'});
-    passwordWrap.append(toggle);
     add(form, fields.email.wrap, fields.password.wrap, node('small','이 값으로 실제 계정의 비밀번호를 확인하지 않습니다.','portal-field-help',{id:'password-note'}));
+    const confirmation = signup && passwordConfirmation(fields.password.input, '체험용 비밀번호 확인', 'demo-confirm-password');
     if (signup) {
-      fields.confirm = inputField('체험용 비밀번호 확인','demo-confirm-password',{type:'password',maxLength:128});
       const consent = node('input', null, '', {type:'checkbox',id:'demo-consent'});
       fields.consent = {input:consent};
-      add(form, fields.confirm.wrap, add(node('label', null, 'portal-check', {for:'demo-consent'}), consent,
+      add(form, confirmation.wrap, add(node('label', null, 'portal-check', {for:'demo-consent'}), consent,
         node('span','실제 계정이 만들어지지 않는 화면 체험임을 확인했습니다.')));
     }
     const error = node('p','','portal-form-error',{id:'auth-error',role:'alert'});
@@ -354,11 +389,11 @@
       if (signup && !fields.name.input.value.trim()) return fail(fields.name,'체험에 사용할 이름을 입력해 주세요.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(fields.email,'이메일 형식을 확인해 주세요. 예: demo@example.test');
       if (Array.from(fields.password.input.value).length < 8) return fail(fields.password,'체험용 비밀번호를 8자 이상 입력해 주세요.');
-      if (signup && fields.password.input.value !== fields.confirm.input.value) return fail(fields.confirm,'입력한 두 체험용 비밀번호가 다릅니다.');
+      if (confirmation && !confirmation.validate(true)) return confirmation.input.focus();
       if (signup && !fields.consent.input.checked) return fail(fields.consent,'계정이 생성되지 않는 체험임을 확인해 주세요.');
       fields.password.input.value = '';
       if (signup) {
-        fields.confirm.input.value = '';
+        confirmation.input.value = '';
         const name = fields.name.input.value.trim();
         form.replaceChildren(node('div','가입 화면 확인 완료','portal-success-title'),
           node('p','입력 형식을 확인했습니다. 실제 계정은 생성되지 않았고 비밀번호도 저장하지 않았습니다.','portal-muted'),
@@ -390,46 +425,87 @@
     form.querySelectorAll('button, input').forEach(element => { element.disabled = busy; });
     form.setAttribute('aria-busy', String(busy));
   }
-  function signupConsentFields(required, saved={}) {
+  const signupNoticeUrl = '/notices/signup.html';
+  function signupConsentFields(signup, saved={}) {
     const box = node('fieldset',null,'signup-consents');
-    box.append(node('legend', required ? '가입 안내 및 선택 동의' : '마케팅 및 광고 수신 설정'));
-    function check(title, page, checked=false) {
-      const input = node('input',null,'',{type:'checkbox'});
-      input.checked = checked;
-      const row = add(node('div'),add(node('label'),input,node('span',title)));
-      if (page) row.append(node('a','전문 보기','',{href:'/notices/'+page+'.html',target:'_blank',rel:'noopener noreferrer','aria-label':title+' 전문 보기 (새 탭)'}));
-      box.append(row);
+    box.append(node('legend', signup ? '가입 안내 및 선택 동의' : '마케팅 및 광고 수신 설정'));
+    function check(name, title, {required=false, href, parent=box}={}) {
+      const input = node('input',null,'',{type:'checkbox',name});
+      input.required = required;
+      input.checked = saved[name] === true;
+      const tag = node('span',required ? '[필수] ' : '[선택] ','consent-kind');
+      const label = add(node('label'),input,tag,node('span',title));
+      const row = add(node('div',null,'consent-row'),label);
+      if (href) row.append(node('a','전문 보기','',{href,target:'_blank',rel:'noopener noreferrer','aria-label':title+' 전문 보기 (새 탭)'}));
+      parent.append(row);
       return input;
     }
-    const notice = required && check('[필수] 회원가입 개인정보 수집·이용 안내를 읽었습니다.','signup');
-    const marketing = check('[선택] 마케팅 목적 개인정보 이용에 동의합니다.','marketing',saved.marketing === true);
-    box.append(node('a','광고성 정보 수신 동의서 전문 보기','',{href:'/notices/advertising.html',target:'_blank',rel:'noopener noreferrer'}));
-    const channels = Object.entries({email:'이메일',sms:'문자(SMS)',kakao:'카카오톡'}).map(([key,title]) =>
-      [key,check('[선택] '+title+' 광고 수신', null, saved[key] === true)]);
+    const age = signup && check('age_15_or_older','만 15세 이상입니다.',{required:true});
+    const terms = signup && check('terms_agreed','서비스 이용약관 동의',{required:true,href:'/terms.html'});
+    const privacy = signup && check('privacy_agreed','개인정보 수집 및 이용 동의',{href:signupNoticeUrl});
+    const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
+    const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
+    if (signup) {
+      function validate(error) {
+        if (age.checked && terms.checked) return true;
+        const missing = age.checked ? terms : age;
+        error.textContent = age.checked ? '서비스 이용약관에 동의해 주세요.' : '만 15세 이상인지 확인해 주세요.';
+        missing.focus();
+        return false;
+      }
+      const receipt = () => ({
+        version:'2.1',age_15_or_older:age.checked,terms_agreed:terms.checked,
+        privacy_agreed:privacy.checked,marketing:marketing.checked,advertising:advertising.checked
+      });
+      return {box,validate,receipt};
+    }
+
+    // Only the account settings screen manages individual delivery channels.
+    const group = node('div',null,'consent-channels',{id:'advertising-channels',role:'group',
+      'aria-label':'광고 수신 채널','aria-describedby':'channel-guide'});
+    const guide = node('p',null,'channel-guide',{id:'channel-guide',role:'status'});
+    group.append(guide);
+    for (const consent of [marketing,advertising]) consent.setAttribute('aria-controls',group.id);
+    const channels = [
+      check('email','이메일 광고 수신',{parent:group}),
+      check('sms','문자(SMS) 광고 수신',{parent:group}),
+      check('kakao','카카오톡 광고 수신',{parent:group}),
+      check('app_push','앱 푸시 광고 수신',{parent:group})
+    ];
+    if (saved.advertising == null) advertising.checked = channels.some(channel => channel.checked);
+    box.append(group);
     function update() {
-      for (const [,input] of channels) {
-        input.disabled = !marketing.checked;
-        if (!marketing.checked) input.checked = false;
+      const enabled = marketing.checked && advertising.checked;
+      guide.textContent = enabled ? '광고를 받을 채널을 선택해 주세요.' : '위 두 항목에 모두 동의하면 광고를 받을 채널을 선택할 수 있어요.';
+      for (const channel of channels) {
+        channel.disabled = !enabled;
+        if (!enabled) channel.checked = false;
       }
     }
-    marketing.addEventListener('change',update); update();
-    const choices = () => ({version:'1.0',marketing:marketing.checked,
-      ...Object.fromEntries(channels.map(([key,input])=>[key,marketing.checked && input.checked]))});
-    return {box,notice,update,choices,receipt:()=>({version:'1.0',notice_read:notice.checked,choices:choices()})};
+    advertising.addEventListener('change',update);
+    marketing.addEventListener('change',update);
+    update();
+    const choices = () => ({
+      version:'1.0',marketing:marketing.checked,advertising:advertising.checked,
+      ...Object.fromEntries(channels.map(input => [input.name,input.checked]))
+    });
+    return {box,choices};
   }
 
   function finishSocialSignup() {
     const panel = card('가입 안내 확인'), fields = signupConsentFields(true);
     const form = node('form',null,'portal-form');
+    form.noValidate = true;
     const error = node('p','','portal-form-error',{role:'alert'});
     add(form,fields.box,error,node('button','필수 안내 확인 후 계속','',{type:'submit'}),
       button('로그아웃',()=>window.HWTAuth.signOut(false),'secondary'));
     form.addEventListener('submit',async e=>{
       e.preventDefault();
-      if (!fields.notice.checked) { error.textContent='필수 가입 안내를 확인해 주세요.'; fields.notice.focus(); return; }
+      error.textContent = '';
+      if (!fields.validate(error)) return;
       busyForm(form,true);
       try { await window.HWTAuth.finishSignup(fields.receipt()); }
-      catch (failure) { error.textContent=failure.message; busyForm(form,false); fields.update(); }
+      catch (failure) { error.textContent=failure.message; busyForm(form,false); }
     });
     panel.append(form);portal.append(panel);
   }
@@ -455,7 +531,8 @@
     const panel = card();
     add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
       signup && node('h1', '회원가입', 'portal-title',
-        {id:'portal-heading', tabindex:'-1'}));
+        {id:'portal-heading', tabindex:'-1'}),
+      signup && node('p', '당신의 문장에 Fact를 더하다.', 'signup-tagline'));
     const tabs = add(node('div', null, 'portal-auth-tabs'), link('로그인','login'), link('회원가입','signup'));
     tabs.children[signup ? 1 : 0].setAttribute('aria-current','page'); panel.append(tabs);
     const form = node('form', null, 'portal-form'); form.noValidate = true;
@@ -468,19 +545,19 @@
     fields.id = inputField('아이디', 'auth-id', {maxLength:20, placeholder: signup ? '영문 소문자로 시작, 4~20자' : '',
       help: signup ? '영문 소문자·숫자·밑줄(_)만 쓸 수 있습니다. 가입 후 바꿀 수 없습니다.' : '',
       attributes:{autocomplete:'username', autocapitalize:'none', spellcheck:'false'}});
-    fields.password = inputField('비밀번호', 'auth-password', {type:'password', maxLength:128,
+    fields.password = inputField('비밀번호', 'auth-password', {type:'password', revealable:signup, maxLength:128,
       placeholder: signup ? '8자 이상' : '', attributes:{autocomplete: signup ? 'new-password' : 'current-password'}});
     add(form, fields.id.wrap, fields.password.wrap);
-    if (signup) {
-      fields.confirm = inputField('비밀번호 확인', 'auth-confirm-password', {type:'password', maxLength:128,
-        attributes:{autocomplete:'new-password'}});
-      form.append(fields.confirm.wrap);
-    }
+    const confirmation = signup && passwordConfirmation(fields.password.input, '비밀번호 확인', 'auth-confirm-password', 'new-password');
+    if (confirmation) form.append(confirmation.wrap);
     const consent = signup && signupConsentFields(true);
     if (consent) form.append(consent.box);
     const error = node('p', window.HWTAuth.error || '', 'portal-form-error', {id:'auth-error', role:'alert'});
-    const submit = node('button', signup ? '회원가입' : '로그인', 'portal-full', {type:'submit', id:'auth-submit'});
-    add(form, error, submit);
+    const submit = node('button', signup ? '동의하고 가입하기' : '로그인', 'portal-full', {type:'submit', id:'auth-submit'});
+    const notice = signup && add(node('p', null, 'signup-privacy-note'),
+      node('a', '개인정보 수집 및 이용 안내', '', {href:signupNoticeUrl, target:'_blank', rel:'noopener noreferrer', title:'새 탭에서 열기'}),
+      '를 확인해주세요.');
+    add(form, error, notice, submit);
     const fail = (field, message) => {
       error.textContent = message;
       if (field) { field.input.setAttribute('aria-invalid','true'); field.input.setAttribute('aria-describedby','auth-error'); field.input.focus(); }
@@ -496,17 +573,17 @@
       if (signup && !window.HWTAuth.validId(loginId)) return fail(fields.id, '아이디는 영문 소문자로 시작하는 4~20자의 영문 소문자·숫자·밑줄(_)이어야 합니다.');
       if (!password) return fail(fields.password, '비밀번호를 입력해 주세요.');
       if (signup && Array.from(password).length < 8) return fail(fields.password, '비밀번호를 8자 이상 입력해 주세요.');
-      if (signup && password !== fields.confirm.input.value) return fail(fields.confirm, '입력한 두 비밀번호가 다릅니다.');
-      if (consent && !consent.notice.checked) return fail({input:consent.notice},'필수 가입 안내를 확인해 주세요.');
+      if (confirmation && !confirmation.validate(true)) return confirmation.input.focus();
+      if (consent && !consent.validate(error)) return;
       busyForm(form, true);
       try {
         if (signup) await window.HWTAuth.signUp(name, loginId, password, consent.receipt());
         else await window.HWTAuth.signIn(loginId, password);
         notify(signup ? '가입했습니다. 환영합니다!' : '로그인했습니다.');
       } catch (failure) {
-        busyForm(form, false); if (consent) consent.update(); fail(null, failure.message);
+        busyForm(form, false); fail(null, failure.message);
       } finally {
-        fields.password.input.value = ''; if (fields.confirm) fields.confirm.input.value = '';
+        fields.password.input.value = ''; if (confirmation) confirmation.input.value = '';
       }
     });
     add(panel, form, !signup && node('p', '비밀번호를 잊었다면 관리자에게 문의해 주세요.', 'portal-muted'));
@@ -526,13 +603,7 @@
   function accountShortcuts() {
     const nav = node('nav',null,'account-shortcuts',{'aria-label':'마이페이지 바로가기'});
     for (const [route,label] of [['settings','문체 설정'],['history','내 문서'],['usage','사용량'],['pricing','요금제'],['support','고객 지원']]) {
-      const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
-      icon.setAttribute('viewBox','0 0 24 24');
-      icon.setAttribute('aria-hidden','true');
-      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
-      path.setAttribute('d',accountIcons[route]);
-      icon.append(path);
-      nav.append(add(link(null,route,'account-shortcut'),icon,node('span',label)));
+      nav.append(add(link(null,route,'account-shortcut'),lineIcon(accountIcons[route]),node('span',label)));
     }
     return nav;
   }
@@ -652,9 +723,14 @@
     }
     const preferences = signupConsentFields(false,profile.marketing_choices || {});
     const saveMarketing = runButton('수신 설정 저장',async()=>{
-      await memberApi('/api/account/marketing',preferences.choices(),'PUT');
-      await window.HWTAuth.refresh();
-      notify('수신 설정을 저장했습니다.');
+      preferences.box.disabled = true;
+      try {
+        await memberApi('/api/account/marketing',preferences.choices(),'PUT');
+        await window.HWTAuth.refresh();
+        notify('수신 설정을 저장했습니다.');
+      } finally {
+        preferences.box.disabled = false;
+      }
     },'secondary');
     panels.marketing.append(add(card(),preferences.box,saveMarketing));
     add(panels.security, add(card('로그아웃'),
@@ -1682,6 +1758,7 @@
     document.body.classList.toggle('fa-portal',panel);
     portal.dataset.page = routeName;
     if (routeName!=='account') accountTab = 'security';
+    else if (location.hash === '#account?marketing' && (focus || previous !== 'account')) accountTab = 'marketing';
     const skip = document.getElementById('skip-main');
     skip.href = panel ? '#portal-view' : landing ? '#fa-title' : '#source';
     skip.textContent = panel || landing ? '본문으로 건너뛰기' : '문서 입력으로 건너뛰기';

@@ -23,8 +23,9 @@ EMULATOR = os.getenv("FIRESTORE_EMULATOR_HOST")
 PROJECT = os.getenv("GCLOUD_PROJECT", "demo-hwt")
 ORIGIN = "https://factaiwrite.web.app"
 HOST = "hwt-api-123.asia-northeast3.run.app"
-SIGNUP = {"signup_acknowledgement": {"notice_read": True, "version": "1.0",
-          "choices": {"version": "1.0", "marketing": False, "email": False, "sms": False, "kakao": False}}}
+SIGNUP = {"signup_acknowledgement": {
+    "version": "2.0", "age_15_or_older": True, "terms_agreed": True, "privacy_agreed": False, "marketing": False,
+    "channels": {"email": False, "sms": False, "kakao": False, "app_push": False}}}
 TEXT = "실무 경험을 축적했습니다. 자료를 검토하여 전달했습니다."
 
 
@@ -126,6 +127,56 @@ class MemberData(unittest.TestCase):
         self.assertEqual(self.call("PUT", admin, "admin", update).status_code, 409)
         self.assertEqual(self.call("PUT", admin, "admin", {**saved.json(), "phone":""}).json()["phone"], "")
 
+    def test_old_signup_form_needs_refresh_but_existing_member_can_sign_in(self):
+        self.auth.tokens["legacy"] = {"uid": "legacy", "firebase": {"sign_in_provider": "google.com"}}
+        choices = {"version": "1.0", "marketing": True, "email": True, "sms": False, "kakao": False}
+        old = {"version": "1.0", "notice_read": True, "choices": choices}
+        ref = self.db.collection("users").document("legacy")
+        response = self.call("POST", "/api/session", "legacy", {"signup_acknowledgement": old})
+        self.assertEqual(response.status_code, 428)
+        self.assertIn("새로고침", response.json()["detail"])
+        self.assertFalse(ref.get().exists)
+
+        ref.set({"status": "active", "planCode": "free", "signupAcknowledgement": old, "marketingChoices": choices})
+        response = self.call("POST", "/api/session", "legacy", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["marketing_choices"], choices)
+        self.assertEqual(ref.get().to_dict()["signupAcknowledgement"], old)
+
+    def test_signup_advertising_consent_leaves_delivery_channels_off(self):
+        self.auth.tokens["signup"] = {"uid": "signup", "firebase": {"sign_in_provider": "google.com"}}
+        receipt = {"version": "2.1", "age_15_or_older": True, "terms_agreed": True,
+                   "privacy_agreed": False, "marketing": True, "advertising": True}
+        def session(data):
+            return self.call("POST", "/api/session", "signup", {"signup_acknowledgement": data})
+
+        for key in ("age_15_or_older", "terms_agreed"):
+            self.assertEqual(session({**receipt, key: False}).status_code, 422)
+        self.assertEqual(session({**receipt, "channels": SIGNUP["signup_acknowledgement"]["channels"]}).status_code, 422)
+        response = session(receipt)
+        self.assertEqual(response.status_code, 200, response.text)
+        stored = self.db.collection("users").document("signup").get().to_dict()["signupAcknowledgement"]
+        self.assertTrue(stored.pop("recordedAt"))
+        self.assertEqual(stored, receipt)
+        choices = response.json()["marketing_choices"]
+        self.assertTrue(choices["marketing"] and choices["advertising"])
+        for channel in ("email", "sms", "kakao", "app_push"):
+            self.assertFalse(choices[channel])
+        selected = {"version": "1.0", "marketing": True, "advertising": True,
+                    "email": True, "sms": False, "kakao": False, "app_push": True}
+        def update(values):
+            return self.call("PUT", "/api/account/marketing", "signup", values)
+        for key in ("marketing", "advertising"):
+            self.assertEqual(update({**selected, key: False}).status_code, 422)
+        self.assertEqual(update(selected).status_code, 200)
+        current = self.call("POST", "/api/session", "signup", {}).json()["marketing_choices"]
+        self.assertEqual({key: current[key] for key in selected}, selected)
+        withdrawn = {**selected, "advertising": False, "email": False, "app_push": False}
+        self.assertEqual(update(withdrawn).status_code, 200)
+        current = self.call("POST", "/api/session", "signup", {}).json()["marketing_choices"]
+        self.assertEqual({key: current[key] for key in withdrawn}, withdrawn)
+        self.assertTrue(self.db.collection("users").document("signup").get().to_dict()["signupAcknowledgement"]["advertising"])
+
     def test_signup_acknowledgement_and_channel_withdrawal(self):
         self.auth.tokens["new"] = {"uid": "new", "firebase": {"sign_in_provider": "google.com"}}
         def session(body):
@@ -134,19 +185,27 @@ class MemberData(unittest.TestCase):
         self.assertEqual(session({}).status_code, 428)
         self.assertFalse(ref.get().exists)
         ack = SIGNUP["signup_acknowledgement"]
-        self.assertEqual(session({"signup_acknowledgement": {**ack, "notice_read": False}}).status_code, 422)
-        self.assertEqual(session(SIGNUP).status_code, 200)
+        for key in ("age_15_or_older", "terms_agreed"):
+            self.assertEqual(session({"signup_acknowledgement": {**ack, key: False}}).status_code, 422)
+        self.assertFalse(ref.get().exists)
+        selected = {**ack, "channels": {**ack["channels"], "app_push": True}}
+        self.assertEqual(session({"signup_acknowledgement": selected}).status_code, 200)
         original = ref.get().to_dict()["signupAcknowledgement"]
         self.assertTrue(original["recordedAt"])
-        self.assertEqual(session({}).status_code, 200)
-        choices = ack["choices"]
+        self.assertEqual({key: original[key] for key in selected}, selected)
+        choices = {"version": "1.0", "marketing": False, **ack["channels"]}
+        active = session({}).json()["marketing_choices"]
+        self.assertEqual({key: active[key] for key in choices}, choices)
         def update(data):
             return self.call("PUT", "/api/account/marketing", "new", data)
         self.assertEqual(update({**choices, "sms": True}).status_code, 422)
-        self.assertEqual(update({**choices, "marketing": True, "email": True}).status_code, 200)
-        self.assertTrue(session({}).json()["marketing_choices"]["email"])
+        self.assertEqual(update({**choices, "app_push": True}).status_code, 422)
+        self.assertEqual(update({**choices, "marketing": True, "email": True, "app_push": True}).status_code, 200)
+        active = session({}).json()["marketing_choices"]
+        self.assertTrue(active["email"] and active["app_push"])
         self.assertEqual(update(choices).status_code, 200)
-        self.assertFalse(session({}).json()["marketing_choices"]["email"])
+        active = session({}).json()["marketing_choices"]
+        self.assertFalse(active["email"] or active["app_push"])
         self.assertEqual(ref.get().to_dict()["signupAcknowledgement"], original)
 
     def tearDown(self):

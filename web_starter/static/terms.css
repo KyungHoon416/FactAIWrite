@@ -1,3 +1,5 @@
+@import url("./policy.css");
+
 /* The same reading layout serves the standalone terms and privacy policy. */
 html:has(>body.fa-legal){scroll-behavior:auto}
 body.fa-legal{
@@ -16,10 +18,12 @@ body.fa-legal{
 .fa-legal .legal-header a{text-decoration:none}
 .fa-legal .legal-header svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .fa-legal main{
+  /* Use the capped surface width for both gutters, even on an ultrawide display. */
+  --surface-width:min(96.6%,1920px);
   display:grid;grid-template-columns:264px minmax(0,1fr);align-items:start;
   column-gap:clamp(18px,2vw,32px);position:relative;isolation:isolate;
-  width:min(96.6%,1920px);max-width:none;margin:auto;border-radius:clamp(23px,2.6vw,50px);
-  padding:0 max(var(--edge),(100% - var(--measure))/2 - 1.7vw) 56px;
+  width:var(--surface-width);max-width:none;margin:auto;border-radius:clamp(23px,2.6vw,50px);
+  padding:0 max(var(--edge),(var(--surface-width) - var(--measure))/2) 56px;
   background:linear-gradient(180deg,#e4f2ff,#f6faff 660px,#f9fbff);
 }
 .fa-legal main:before{
@@ -67,25 +71,6 @@ body.fa-legal{
 .fa-legal .legal-index ol a{align-items:baseline;justify-content:flex-start;min-height:39px;font-size:14px}
 .fa-legal .legal-index ol span{flex:0 0 39px;font-size:13px;color:#627ca1}
 .fa-legal .policy .legal-index{padding-bottom:16px}
-.fa-legal .legal-copy{min-width:0;padding:clamp(25px,3.65vw,56px);color:#334866;font-size:17px}
-.fa-legal .legal-copy aside{
-  font-size:16px;line-height:1.8;background:#f0f6ff;color:#2d4e82;border-radius:16px;padding:19px 24px;margin:0 0 28px;
-}
-.fa-legal .legal-copy aside strong{color:#1746bb;font-size:17px;font-weight:690}
-.fa-legal .legal-copy aside p{margin:5px 0 0}
-.fa-legal .legal-copy aside p:first-child{margin:0}
-.fa-legal .legal-copy a{color:var(--accent);font-weight:600;text-underline-offset:3px}
-.fa-legal .legal-copy h2{
-  font-size:clamp(20px,1.65vw,24px);font-weight:710;color:var(--ink);line-height:1.45;
-  letter-spacing:-.04em;scroll-margin-top:12px;margin:34px 0 14px;border-top:1px solid #e6edf7;padding-top:33px;
-}
-.fa-legal .legal-copy h2:first-of-type{border:0;padding-top:0;scroll-margin-top:34px}
-.fa-legal .legal-copy h2:target{color:var(--blue)}
-.fa-legal .legal-copy p{line-height:1.88;margin:11px 0;overflow-wrap:anywhere;white-space:pre-line}
-.fa-legal .policy-table{border:1px solid var(--line);border-radius:13px;overflow:auto;margin:18px 0}
-.fa-legal .policy-table table{min-width:min(42rem,155vw);font-size:15px;border:0;border-style:hidden}
-.fa-legal .policy-table :is(td,th){padding:13px 15px;line-height:1.65;border-color:var(--line)}
-.fa-legal .policy-table th{background:#f1f6ff;color:#214679;font-weight:650}
 .fa-legal .legal-back,.fa-legal footer{width:min(91%,var(--measure));margin-inline:auto}
 .fa-legal .legal-back{display:flex;justify-content:flex-end;margin-top:18px}
 .fa-legal .legal-back a{padding:9px 18px;background:var(--soft);color:var(--accent);border-radius:24px;font-weight:635;font-size:14px;text-decoration:none}
@@ -96,7 +81,6 @@ body.fa-legal{
 @media(max-width:1000px){
   .fa-legal main{grid-template-columns:222px minmax(0,1fr)}
   .fa-legal .legal-index{padding:17px 9px 10px;font-size:14px}
-  .fa-legal .legal-copy{font-size:16px;padding:26px}
 }
 @media(max-width:800px){
   .fa-legal .legal-header{min-height:66px}
@@ -111,13 +95,7 @@ body.fa-legal{
   .fa-legal .legal-index ol{max-height:50svh;overflow:auto;overscroll-behavior:contain}
   .fa-legal .legal-index ol a{min-height:44px}
   .fa-legal .policy .legal-index{display:none}
-  .fa-legal .legal-copy{border-radius:19px;padding:clamp(15px,4.5vw,26px)}
-  .fa-legal .legal-copy h2{font-size:20px;margin-top:26px;padding-top:25px}
-  .fa-legal .legal-copy aside{padding:14px 16px;margin-bottom:20px;font-size:14px}
-  .fa-legal .legal-copy aside strong{font-size:15px}
-  .fa-legal .legal-copy p{line-height:1.78}
-  .fa-legal .policy-table table{font-size:14px}
-  .fa-legal .policy-table :is(td,th){padding:10px 11px}
+  .fa-legal .legal-copy{border-radius:19px}
   .fa-legal footer{font-size:13px}
 }
 @media(max-width:510px){
@@ -128,9 +106,6 @@ body.fa-legal{
   body.fa-legal{background:white;font-size:11pt}
   .fa-legal .legal-header,.fa-legal main .legal-index,.fa-legal .legal-back,.fa-legal .legal-heading:after,.fa-legal main:before{display:none}
   .fa-legal main,.fa-legal .legal-copy{display:block;width:100%;padding:0;box-shadow:none;border:none;background:white;font-size:11pt}
-  .fa-legal .legal-copy h2{break-after:avoid}
-  .fa-legal .policy-table{overflow:visible}
-  .fa-legal .policy-table table{min-width:0;font-size:9pt}
 }
 
 /* Short membership notices share the reading style, without a table of contents. */

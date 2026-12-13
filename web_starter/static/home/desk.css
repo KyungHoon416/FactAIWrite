@@ -657,10 +657,6 @@ html:has(.fact-modal[open]){overflow:hidden}
 #login-dialog .portal-form button[type=submit]:disabled{opacity:.6}
 #login-dialog .portal-form button[type=submit]:hover:not(:disabled),.fact-modal .modal-primary:hover{background:#073ee7}
 #login-dialog .portal-card>.portal-muted{font-size:13px;text-align:center;color:#617594;margin:12px 0 0;line-height:1.55}
-#login-dialog .social-login{margin-top:18px;padding-top:12px;gap:9px}
-#login-dialog .social-login legend{margin:auto;padding:0 13px;color:#617594;font-weight:570}
-#login-dialog .social-login button{border-radius:11px}
-#login-dialog .social-login button:not(:disabled):hover{filter:brightness(.96)}
 #login-dialog .portal-toast{
   position:static;transform:none;box-shadow:none;width:auto;max-width:none;
   margin:13px auto 0;text-align:center;border:0;border-radius:11px;

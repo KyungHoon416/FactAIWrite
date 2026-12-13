@@ -14,7 +14,7 @@ import time
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
 DISPLAY_NAME_MAX = 40
 # ID + password accounts use <id>@ID_DOMAIN as their Firebase email (see auth.js).
@@ -118,7 +118,7 @@ class FirebaseBackend:
                 if consent is None:
                     raise HTTPException(428, "가입 안내 확인이 필요합니다.")
                 values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
-                values["marketingChoices"] = {**consent.choices.model_dump(), "updatedAt": now}
+                values["marketingChoices"] = {**consent.active_choices().model_dump(), "updatedAt": now}
             if snap.exists:
                 if display_name and not existing.get("displayName"):
                     values.update(displayName=display_name, updatedAt=now)
@@ -190,40 +190,79 @@ class FirebaseBackend:
         return snapshot.to_dict() or {}
 
 
-class MarketingChoices(BaseModel):
+class AdvertisingChannels(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    version: Literal["1.0"]
-    marketing: bool
     email: bool
     sms: bool
     kakao: bool
-
-    @field_validator("email", "sms", "kakao")
-    @classmethod
-    def channel_requires_marketing(cls, value, info):
-        if value and not info.data.get("marketing"):
-            raise ValueError("channel requires marketing permission")
-        return value
+    app_push: bool
 
 
-class SignupAcknowledgement(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+class MarketingChoices(AdvertisingChannels):
     version: Literal["1.0"]
-    notice_read: bool
-    choices: MarketingChoices
+    marketing: bool
+    advertising: bool = False
+    app_push: bool = False  # Earlier account settings had only three channels.
 
-    @field_validator("notice_read")
+    @model_validator(mode="after")
+    def channel_requires_consent(self):
+        selected = self.email or self.sms or self.kakao or self.app_push
+        if "advertising" not in self.model_fields_set:
+            # Older clients expressed advertising consent through individual channels.
+            self.advertising = selected
+        if selected and not (self.marketing and self.advertising):
+            raise ValueError("channel requires marketing and advertising permission")
+        return self
+
+
+class SignupConfirmations(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    age_15_or_older: bool
+    terms_agreed: bool
+    privacy_agreed: bool
+    marketing: bool
+
+    @field_validator("age_15_or_older", "terms_agreed")
     @classmethod
     def must_acknowledge(cls, value):
         if not value:
-            raise ValueError("signup notice must be acknowledged")
+            raise ValueError("required signup confirmation missing")
         return value
 
 
+class SignupAcknowledgement(SignupConfirmations):
+    version: Literal["2.1"]
+    advertising: bool
+
+    def active_choices(self) -> MarketingChoices:
+        # The signup form records one preference. Only explicit channel choices enable delivery.
+        return MarketingChoices(version="1.0", marketing=self.marketing, advertising=self.advertising,
+                                email=False, sms=False, kakao=False, app_push=False)
+
+
+class ChannelSignupAcknowledgement(SignupConfirmations):
+    version: Literal["2.0"]
+    channels: AdvertisingChannels
+
+    def active_choices(self) -> MarketingChoices:
+        # Preserve each signup checkbox in the receipt. Delivery needs both permissions.
+        channels = {key: self.marketing and selected for key, selected in self.channels.model_dump().items()}
+        return MarketingChoices(version="1.0", marketing=self.marketing, **channels)
+
+
 class SessionRequest(BaseModel):
-    signup_acknowledgement: Optional[SignupAcknowledgement] = None
+    signup_acknowledgement: Optional[SignupAcknowledgement | ChannelSignupAcknowledgement] = Field(
+        default=None, discriminator="version")
     model_config = ConfigDict(extra="forbid", strict=True)
     display_name: Optional[StrictStr] = Field(default=None, max_length=DISPLAY_NAME_MAX)
+
+    @field_validator("signup_acknowledgement", mode="before")
+    @classmethod
+    def refresh_old_signup_form(cls, value):
+        # A tab opened before rollout cannot confirm age or terms separately.
+        if isinstance(value, dict) and value.get("version") == "1.0":
+            raise HTTPException(428, "가입 안내가 변경되었습니다. 새로고침 후 필수 항목을 확인해 주세요.")
+        return value
 
     @field_validator("display_name")
     @classmethod
