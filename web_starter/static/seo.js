@@ -53,7 +53,9 @@
   function update(route) {
     const id = resolve(route);
     // Keep the HTTP path shareable as the user navigates, without reloading their document.
-    if ((location.origin === origin || location.pathname.startsWith('/pages/')) && location.pathname !== path(id)) {
+    // The account dialog uses a fragment on the current page so Back fires hashchange.
+    if (id !== 'account' && (location.origin === origin || location.pathname.startsWith('/pages/')) &&
+        location.pathname !== path(id)) {
       history.replaceState(history.state, '', path(id) + location.search + location.hash);
     }
     if (previous === id) return;

@@ -8,7 +8,7 @@ const tick = () => new Promise(resolve=>setImmediate(resolve));
 
 async function run() {
   const {window:w} = new JSDOM(read('index.html'),{
-    url:'https://editor.test/#editor',runScripts:'outside-only',pretendToBeVisual:true
+    url:'https://factai.co.kr/pages/editor/',runScripts:'outside-only',pretendToBeVisual:true
   });
   const d=w.document, $=id=>d.getElementById(id);
   const goto=async link=>{
@@ -74,17 +74,32 @@ async function run() {
   $('source').value='돌아와도 유지되는 글';
   $('source').dispatchEvent(new w.Event('input'));
   assert.ok(!visible($('clear')));
+  // Back must dismiss a popup even on a direct Hosting URL with no fragment.
+  const editorURL=w.location.href;
+  await goto($('account-link'));
+  assert.equal(w.location.href,new URL('#account',editorURL).href);
+  assert.match(d.title,/마이페이지/);
+  assert.equal(d.querySelector('meta[name=robots]').content,'noindex,nofollow');
+  const returned=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+  w.history.back(); await returned; await tick();
+  assert.equal(w.location.href,editorURL);
+  assert.equal($('account-link').getAttribute('aria-expanded'),'false');
+  assert.ok(!$('account-dialog') && !$('editor-view').hidden);
+  assert.equal($('source').value,'돌아와도 유지되는 글');
+  assert.match(d.title,/편집실/);
   $('desk-menu').click();
   assert.ok(!$('desk-nav').hidden);
   assert.deepEqual([...$('desk-nav').children].map(item=>item.textContent.trim()),['요금제','문의']);
   await goto(d.querySelector('#desk-nav a[href="#pricing"]'));
   assert.ok($('desk-nav').hidden);
+  const pricingPath=w.location.pathname;
   assert.equal(d.querySelector('#portal-view a[href="#usage"]').textContent,'사용량');
   await goto($('account-link'));
   assert.ok($('account-dialog').open && $('account-dialog').contains($('account-name')));
   assert.equal($('account-link').getAttribute('aria-expanded'),'true');
   assert.equal($('account-link').getAttribute('aria-controls'),'account-dialog');
   assert.equal($('portal-view').dataset.page,'pricing');
+  assert.equal(w.location.pathname,pricingPath);
   assert.equal($('account-name').textContent,'테스트');
   assert.equal($('account-email').textContent,'아이디 example');
   assert.equal($('account-title').textContent,'설정');
