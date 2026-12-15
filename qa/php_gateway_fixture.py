@@ -62,7 +62,7 @@ def loopback(test, pg):
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(ca, pem)
 
-    pg.paths = []
+    pg.paths, pg.requests = [], []
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -70,9 +70,21 @@ def loopback(test, pg):
 
         def do_POST(self):
             pg.paths.append(self.path)
+            pg.requests.append((self.request_version, self.headers["Connection"], self.headers["Content-Type"]))
             url = "https://" + self.headers["Host"] + self.path
             data = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode(),
                                                  keep_blank_values=True).items()}
+            if self.path in ("/truncated", "/close", "/conflicting"):
+                body = b'{"resultCode":"0000"}'
+                self.send_response(200)
+                if self.path == "/truncated":
+                    self.send_header("Content-Length", str(len(body) + 1))
+                if self.path == "/conflicting":
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Content-Length", "1")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path == "/redirect":
                 self.send_response(307)
                 self.send_header("Content-Length", "0")
@@ -105,7 +117,18 @@ def loopback(test, pg):
     entry = folder / "fixture.php"
     entry.write_text("""<?php
 require %s;
-function fixtureClient(string $url): CurlHandle {
+function fixtureClient(string $url, bool $standard = false): CurlHandle|Closure {
+    if ($standard) {
+        welcomeClient($url, true); // enforce the same URL checks before loopback
+        return static fn(string $data) => welcomeSocketPost($url, $data, static function ($host) {
+            $ctx = stream_context_create(['ssl' => ['peer_name' => $host, 'cafile' => %s]]);
+            $stream = @stream_socket_client('ssl://127.0.0.1:%d', $errno, $error, 5, STREAM_CLIENT_CONNECT, $ctx);
+            if (!$stream) {
+                throw new RuntimeException('', 35);
+            }
+            return $stream;
+        });
+    }
     $ch = welcomeClient($url);
     if (!curl_setopt($ch, CURLOPT_CONNECT_TO, ['::127.0.0.1:%d']) ||
         !curl_setopt($ch, CURLOPT_CAINFO, %s)) {
@@ -116,7 +139,7 @@ function fixtureClient(string $url): CurlHandle {
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     worker(fixtureClient(...));
 }
-""" % (json.dumps(str(payments.WORKER)), server.server_port, json.dumps(str(ca))))
+""" % (json.dumps(str(payments.WORKER)), json.dumps(str(ca)), server.server_port, server.server_port, json.dumps(str(ca))))
     return patch.object(payments, "WORKER", entry)
 
 
