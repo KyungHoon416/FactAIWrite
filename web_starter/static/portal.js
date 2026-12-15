@@ -243,14 +243,11 @@
     const signedIn = !!state.account;
     account.textContent = signedIn ? '마이페이지' : (localDemo() ? '로그인 체험' : '로그인');
     account.href = signedIn ? '#account' : '#login';
-    if (signedIn) {
-      account.removeAttribute('aria-haspopup');
-      account.removeAttribute('aria-controls');
-    } else {
-      account.setAttribute('aria-haspopup','dialog');
-      account.setAttribute('aria-controls','login-dialog');
-    }
-    if (routeName===(signedIn?'account':'login')) account.setAttribute('aria-current','page');
+    account.setAttribute('aria-haspopup','dialog');
+    account.setAttribute('aria-controls',signedIn ? 'account-dialog' : 'login-dialog');
+    if (signedIn) account.setAttribute('aria-expanded',String(routeName === 'account'));
+    else account.removeAttribute('aria-expanded');
+    if (!signedIn && routeName==='login') account.setAttribute('aria-current','page');
     else account.removeAttribute('aria-current');
     const matching = routeName === 'billing' ? 'pricing' : routeName;
     document.querySelectorAll('#workspace-nav a').forEach(anchor => {
@@ -261,7 +258,6 @@
   }
   function resetWorkspace() {
     localPrefs={default_genre:'general',protected_terms:[]};
-    accountTab = 'security';
     state.account = null; state.documents = []; state.requests = [];
     state.reviewCount = 0; state.characters = 0; state.suggestions = 0;
     state.plan = 'free'; state.cycle = 'monthly'; state.cancelled = false;
@@ -428,12 +424,13 @@
   const signupNoticeUrl = '/notices/signup.html';
   function signupConsentFields(signup, saved={}) {
     const box = node('fieldset',null,'signup-consents');
-    box.append(node('legend', signup ? '가입 안내 및 선택 동의' : '마케팅 및 광고 수신 설정'));
+    box.append(signup ? node('legend','가입 안내 및 선택 동의') :
+      add(node('legend','마케팅·광고 동의'),node('span','선택 사항','consent-kind')));
     function check(name, title, {required=false, href, parent=box}={}) {
       const input = node('input',null,'',{type:'checkbox',name});
       input.required = required;
       input.checked = saved[name] === true;
-      const tag = node('span',required ? '[필수] ' : '[선택] ','consent-kind');
+      const tag = signup && node('span',required ? '[필수] ' : '[선택] ','consent-kind');
       const label = add(node('label'),input,tag,node('span',title));
       const row = add(node('div',null,'consent-row'),label);
       if (href) row.append(node('a','전문 보기','',{href,target:'_blank',rel:'noopener noreferrer','aria-label':title+' 전문 보기 (새 탭)'}));
@@ -467,16 +464,16 @@
     group.append(guide);
     for (const consent of [marketing,advertising]) consent.setAttribute('aria-controls',group.id);
     const channels = [
-      check('email','이메일 광고 수신',{parent:group}),
-      check('sms','문자(SMS) 광고 수신',{parent:group}),
-      check('kakao','카카오톡 광고 수신',{parent:group}),
-      check('app_push','앱 푸시 광고 수신',{parent:group})
+      check('email','이메일',{parent:group}),
+      check('sms','문자(SMS)',{parent:group}),
+      check('kakao','카카오톡',{parent:group}),
+      check('app_push','앱 푸시',{parent:group})
     ];
     if (saved.advertising == null) advertising.checked = channels.some(channel => channel.checked);
     box.append(group);
     function update() {
       const enabled = marketing.checked && advertising.checked;
-      guide.textContent = enabled ? '광고를 받을 채널을 선택해 주세요.' : '위 두 항목에 모두 동의하면 광고를 받을 채널을 선택할 수 있어요.';
+      guide.textContent = enabled ? '광고 수신 채널' : '위 두 항목에 동의하면 수신 채널을 선택할 수 있어요.';
       for (const channel of channels) {
         channel.disabled = !enabled;
         if (!enabled) channel.checked = false;
@@ -591,74 +588,204 @@
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
   }
-  // Account navigation never stores profile details or in-progress form values.
-  let accountTab = 'security';
+  // Keep account navigation inside the dialog. The page underneath owns its draft.
   const accountIcons = {
-    settings:'M4 7h8m5 0h3M4 17h3m5 0h8M17 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z',
-    history:'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
-    usage:'M5 19v-6m7 6V5m7 14V9',
-    pricing:'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18M7 15h4',
-    support:'M8 17H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-5 4ZM8 9h8m-8 4h5'
+    general:'M10 3h4l.6 2.4 2 .9 2.3-1.1 2 3.5-1.9 1.7v3.2l1.9 1.7-2 3.5-2.3-1.1-2 .9L14 21h-4l-.6-2.4-2-.9-2.3 1.1-2-3.5L5 13.6v-3.2L3.1 8.7l2-3.5 2.3 1.1 2-.9ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+    plan:'M12 2 3 7l9 5 9-5ZM3 12l9 5 9-5M3 17l9 5 9-5',
+    billing:'M5 5h14q3 0 3 3v8q0 3-3 3H5q-3 0-3-3V8q0-3 3-3ZM2 10h20M6 15h4',
+    marketing:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+    privacy:'M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8 12l3 3 5-6',
+    security:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a8 6 0 0 1 16 0v2',
+    support:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17h.01',
+    back:'M20 12H4m7-7-7 7 7 7', close:'M6 6l12 12M18 6 6 18', chevron:'m9 6 6 6-6 6'
   };
-  function accountShortcuts() {
-    const nav = node('nav',null,'account-shortcuts',{'aria-label':'마이페이지 바로가기'});
-    for (const [route,label] of [['settings','문체 설정'],['history','내 문서'],['usage','사용량'],['pricing','요금제'],['support','고객 지원']]) {
-      nav.append(add(link(null,route,'account-shortcut'),lineIcon(accountIcons[route]),node('span',label)));
+  const accountSections = {general:'일반',plan:'구독',billing:'결제',marketing:'알림',
+    privacy:'개인정보',security:'계정',support:'고객센터'};
+  const accountDetails = {usage:'사용량',faq:'자주 묻는 질문',inquiry:'1:1 문의',tickets:'문의 내역',deletion:'개인정보 삭제 요청'};
+  const narrowAccount = window.matchMedia?.('(max-width: 700px)');
+  let accountView = null, pageHash = '', accountTrigger = null;
+  document.addEventListener('click',event=>{
+    if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      accountTrigger = event.target.closest('a[href="#account"],a[href="#account?marketing"]');
     }
-    return nav;
+  });
+  function accountRow(title, value, description) {
+    const text = add(node('div'),node('strong',title),description && node('p',description));
+    return add(node('div',null,'account-row'),text,typeof value === 'string' ? node('span',value,'account-value') : value);
   }
-  function accountSections(profile) {
-    const shell = node('div',null,'account-settings'), tabs = node('div',null,'account-tabs',
-      {role:'tablist','aria-label':'계정 설정'});
-    shell.append(tabs);
-    const groups = [['security','로그인 관리'],['billing','결제·구독'],['marketing','수신 설정'],['privacy','개인정보']];
-    const panels = {}, labels = {};
+  function accountJump(title, action, subtitle) {
+    const control = typeof action === 'string' ? link(null,action,'account-jump') : button(null,action,'account-jump');
+    return add(control,add(node('span'),node('strong',title),subtitle && node('small',subtitle)),lineIcon(accountIcons.chevron));
+  }
+  function accountPopup(profile, entry) {
+    const {dialog, trail} = accountView;
+    const demo = !profile;
+    const title = node('h2',null,'',{id:'account-title'});
+    const close = add(button(null,()=>dialog.close(),'account-icon',{'aria-label':'팝업 닫기',autofocus:''}),lineIcon(accountIcons.close));
+    const back = add(button(null,()=>{
+      if (trail.length) trail.pop();
+      show(true);
+    },'account-icon',{'aria-label':'이전 화면'}),lineIcon(accountIcons.back));
+    const header = add(node('div',null,'account-head'),back,title,close);
+    const nav = node('nav',null,'account-nav',{'aria-label':'마이페이지 메뉴'});
+    const content = node('div',null,'account-content');
+    const body = add(node('div',null,'account-workspace'),nav,content);
+    dialog.replaceChildren(header,body,live);
+    const labels = {}, panels = {};
+    const usage = !demo && memberApi('/api/usage').then(data=>
+      Number.isFinite(data?.review_count) && Number.isFinite(data?.chars) ? data : null
+    ).catch(()=>null);
+    const planName = plans[profile?.plan_code || state.plan]?.name || profile?.plan_code || '확인 중';
     const load = {
-      billing: () => paymentAccount(panels.billing),
-      privacy: () => showPage(root=>accountPrivacy(root,profile.uid),true,panels.privacy)
+      plan: panel => {
+        if (demo) panel.append(accountRow('체험 플랜',planName),accountJump('플랜 관리','billing'));
+        else paymentAccount(panel,false);
+        panel.append(accountJump(demo ? '이 탭의 사용량' : '이번 달 사용량',()=>go('usage')));
+      },
+      billing: panel => {
+        if (demo) panel.append(node('p','체험 모드에서는 실제 결제가 진행되지 않습니다.'),accountJump('체험 플랜 관리','billing'));
+        else {
+          if (auth.paymentMode === 'off') panel.append(node('p','결제 준비 중'));
+          else {
+            if (auth.paymentMode === 'test') panel.append(node('span','테스트 결제','portal-pill'));
+            const history = card();
+            panel.append(history);
+            paymentHistory(history);
+          }
+          panel.append(policyLink('결제 및 환불 정책','/payment-refund.html'),accountJump('결제 관련 문의',()=>go('inquiry')));
+        }
+      },
+      privacy: panel => {
+        if (!demo) {
+          const consent = node('div');
+          panel.append(sectionLabel('약관 및 동의'),accountJump('마케팅 및 광고 수신 동의',()=>go('marketing')),consent);
+          showPage(root=>accountPrivacy(root,profile.uid),true,consent);
+        }
+        panel.append(sectionLabel('개인정보 관리'),policyLink('개인정보 처리방침','/privacy-policy.html'),
+          policyLink('서비스 이용약관','/terms.html'),policyLink('개인정보 수집 및 이용 안내',signupNoticeUrl));
+        if (!demo) panel.append(accountJump('개인정보 삭제 요청',()=>go('deletion'),'삭제할 개인정보의 범위를 지정할 수 있어요.'));
+      },
+      usage: panel => {
+        panel.append(sectionLabel('이 탭의 사용량'),accountRow('교정 완료',number(state.reviewCount)+'회'),
+          accountRow('분석한 글자 수',number(state.characters)+'자'),accountRow('교정 제안',number(state.suggestions)+'개'));
+        if (!demo) {
+          const month = node('div');
+          panel.append(sectionLabel('이번 달 계정 사용량'),month);
+          usage.then(data=>{
+            if (data) month.append(accountRow('분석 완료',number(data.review_count)+'회'),accountRow('분석한 글자 수',number(data.chars)+'자'));
+            else month.append(node('p','이달의 사용량을 불러오지 못했습니다.'));
+          });
+        }
+        panel.append(accountJump('최근 교정 내역','usage'));
+      },
+      support: panel => {
+        panel.append(accountJump('자주 묻는 질문',()=>go('faq'),'문서 교정과 서비스 이용 안내'));
+        if (!demo) panel.append(accountJump('1:1 문의',()=>go('inquiry')),accountJump('문의 내역',()=>go('tickets')));
+        panel.append(sectionLabel('서비스 정책'),policyLink('서비스 이용약관','/terms.html'),policyLink('개인정보 처리방침','/privacy-policy.html'));
+      },
+      faq: panel=>panel.append(questionsList())
     };
-    function select(key,focus) {
-      accountTab = key;
-      for (const [name] of groups) {
-        const active = key===name;
-        panels[name].hidden = !active;
-        labels[name].setAttribute('aria-selected',String(active));
-        labels[name].tabIndex = active ? 0 : -1;
+    function sectionLabel(label) {return node('h3',label,'account-section');}
+    function show(moveFocus=false) {
+      const mobile = !!narrowAccount?.matches;
+      const key = trail.at(-1) || (mobile ? 'menu' : 'general');
+      const menu = key === 'menu';
+      nav.hidden = mobile && !menu;
+      content.hidden = menu;
+      back.hidden = !trail.length;
+      title.textContent = menu ? '마이페이지' : !mobile && key==='general' ? '설정' : accountSections[key] || accountDetails[key];
+      const active = [...trail].reverse().find(k=>labels[k]) || (!menu && 'general');
+      for (const [name,label] of Object.entries(labels)) {
+        if (name === active) label.setAttribute('aria-current','page');
+        else label.removeAttribute('aria-current');
       }
-      if (load[key]) { load[key](); delete load[key]; }
-      if (focus) labels[key].focus();
+      for (const [name,panel] of Object.entries(panels)) panel.hidden = name !== key;
+      if (key !== 'security') {
+        const form = panels.security.querySelector('form');
+        if (form && !form.hidden) {
+          form.reset();
+          if (!profile?.must_change_password) form.hidden = true;
+          panels.security.querySelector('.account-password')?.setAttribute('aria-expanded','false');
+          form.querySelector('.portal-form-error').textContent = '';
+        }
+      }
+      if (load[key]) { load[key](panels[key]); delete load[key]; }
+      content.scrollTop = 0;
+      if (moveFocus) {
+        if (menu) labels.general.focus();
+        else panels[key].focus({preventScroll:true});
+      }
     }
-    groups.forEach(([key,title],index)=>{
-      const tab = button(title,()=>select(key,false),'account-tab',{
-        role:'tab',id:'account-tab-'+key,'aria-controls':'account-'+key});
-      tab.addEventListener('keydown',event=>{
-        const n = groups.length;
-        const to = {ArrowRight:(index+1)%n,ArrowLeft:(index+n-1)%n,Home:0,End:n-1}[event.key];
-        if (typeof to!=='number') return;
-        event.preventDefault();select(groups[to][0],true);
-      });
-      const panel = node('section',null,'account-panel',{
-        role:'tabpanel',id:'account-'+key,'aria-labelledby':'account-tab-'+key,tabindex:'0'});
-      labels[key] = tab;panels[key] = panel;
-      tabs.append(tab);shell.append(panel);
-    });
-    portal.append(shell);
-    select(profile.must_change_password ? 'security' : accountTab,false);
-    return panels;
-  }
-  function renderRealAccount() {
-    const profile = realProfile();
-    if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
-    if (!profile) { navigate('login'); return; }
-    portal.append(add(node('h1','마이','account-title',{id:'portal-heading',tabindex:'-1'}),node('em','페이지')));
-    if (profile.must_change_password) {
-      portal.append(add(node('div', null, 'portal-notice', {id:'must-change-notice', role:'alert'}),
-        node('span', '비밀번호 변경 필요', 'portal-pill'),
-        node('p', '관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.')));
+    function go(key) {
+      if (key === trail.at(-1) || (!trail.length && key==='general' && !narrowAccount?.matches)) return;
+      if (!narrowAccount?.matches && key==='general') trail.length=0;
+      else {
+        const earlier = trail.indexOf(key);
+        if (earlier !== -1) trail.splice(earlier);
+        trail.push(key);
+      }
+      show(true);
     }
-    const name = profile.display_name || state.account?.name || '회원';
-    const provider = profile.username ? '아이디·비밀번호' :
+    for (const [key,label] of Object.entries({...accountSections,...accountDetails})) {
+      const panel = node('section',null,'account-panel',{id:'account-'+key,'aria-label':label,tabindex:'-1'});
+      panels[key] = panel;
+      content.append(panel);
+      if (accountSections[key]) {
+        const tab = add(button(null,()=>go(key),'account-tab',{id:'account-tab-'+key,'aria-controls':panel.id}),
+          lineIcon(accountIcons[key]),node('span',label),lineIcon(accountIcons.chevron));
+        labels[key]=tab;
+        nav.append(tab);
+      }
+    }
+    function openSupport(key) {
+      const target = panels[key];
+      target.replaceChildren();
+      showPage(root=>supportPage(root,{key,done:()=>{
+        if (!target.isConnected) return;
+        target.replaceChildren();
+        load[key]=()=>openSupport(key);
+        load.tickets=()=>openSupport('tickets');
+        go('tickets');
+      }}),true,target);
+    }
+    if (!demo) for (const key of ['inquiry','tickets','deletion']) load[key]=()=>openSupport(key);
+    if (entry || profile?.must_change_password) trail.splice(0,trail.length,profile?.must_change_password ? 'security' : entry);
+    accountView.resize = show;
+    const general = panels.general;
+    const name = state.account.name || '회원';
+    const provider = demo ? '로컬 체험' : profile.username ? '아이디·비밀번호' :
       ({'google.com':'Google','apple.com':'Apple',kakao:'카카오',naver:'네이버'}[profile.sign_in_provider] || '이메일');
+    const identity = add(node('div',null,'account-identity'),
+      node('span',Array.from(name)[0] || 'F','portal-avatar',{'aria-hidden':'true'}),
+      add(node('div'),node('strong',name,'',{id:'account-name'}),
+        node('p',profile?.username ? '아이디 '+profile.username : (state.account.email || provider+' 계정'),'',{id:'account-email'})));
+    const profileRow = add(node('div',null,'account-overview'),identity);
+    if (profile?.role==='admin') identity.append(node('span','관리자','portal-pill'));
+    general.append(node('h3','일반','account-general-title'),profileRow,accountRow('로그인 방식',provider));
+    const joined = profile?.created_at || auth.user?.metadata?.creationTime;
+    if (joined && Number.isFinite(Date.parse(joined))) general.append(accountRow('가입일',
+      new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(joined))));
+    const usageSummary = node('small',demo ? '이 탭에서 교정 '+number(state.reviewCount)+'회' : '불러오는 중…');
+    if (!demo) usage.then(data=>{
+      usageSummary.textContent = data ? '분석 '+number(data.review_count)+'회 · '+number(data.chars)+'자' : '사용량 상세 보기';
+    });
+    const usageJump = accountJump(demo ? '이 탭의 사용량' : '이번 달 사용량',()=>go('usage'));
+    usageJump.querySelector('span').append(usageSummary);
+    general.append(sectionLabel('서비스 이용 정보'),accountRow('현재 요금제',button('구독 관리',()=>go('plan'),'secondary'),planName),
+      usageJump,accountJump('고객센터',()=>go('support'),'자주 묻는 질문 및 1:1 문의'));
+    if (demo) {
+      panels.marketing.append(node('p','체험 계정에서는 알림 수신 설정을 저장하지 않습니다.'));
+      panels.security.append(accountRow('체험 계정',state.account.email),button('체험 종료·초기화',logout,'portal-danger-quiet',{id:'logout-session'}));
+    } else populateMemberSettings(profile,panels,profileRow,name,provider);
+    panels.security.append(sectionLabel('작업 공간'),accountJump('문체 설정','settings'),accountJump('내 문서','history'));
+    show();
+  }
+  narrowAccount?.addEventListener('change',()=>accountView?.resize(true));
+  function populateMemberSettings(profile,panels,profileRow,name,provider) {
+    if (profile.must_change_password) {
+      panels.security.append(node('p','관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.','account-warning',
+        {id:'must-change-notice',role:'alert'}));
+    }
     const rename = button('이름 변경', () => {
         openModal('표시 이름 변경', '화면에 보이는 이름을 바꿉니다.', (body, dialog) => {
           const field = inputField('이름', 'rename-account', {value:name, maxLength:40});
@@ -675,21 +802,10 @@
           });
           body.append(form);
         });
-      }, 'secondary', {id:'rename-account-open'});
-    const identity = add(node('div',null,'account-identity'),
-      node('span',Array.from(name)[0] || 'F','portal-avatar',{'aria-hidden':'true'}),
-      add(node('div',null,'account-who'),node('h2',name,'',{id:'account-name'}),
-        node('p',profile.username ? '아이디 '+profile.username : (profile.email || provider+' 계정'),'',{id:'account-email'})),rename);
-    const facts = node('dl',null,'account-facts');
-    for (const [label,value] of [['로그인 방식',provider],['계정 유형',profile.role==='admin'?'관리자':'회원'],
-        ['현재 요금제',plans[profile.plan_code]?.name || profile.plan_code || '확인 중']]) {
-      facts.append(add(node('div'),node('dt',label),node('dd',value)));
-    }
-    portal.append(add(node('section',null,'account-overview',{'aria-label':'내 프로필'}),
-      add(node('div',null,'account-profile'),identity,facts),accountShortcuts()));
-    const panels = accountSections(profile);
+      }, 'secondary', {id:'rename-account-open','aria-label':'이름 변경',title:'이름 변경'});
+    profileRow.append(rename);
     if (profile.username) {
-      const box = card('비밀번호 변경');
+      const box = card('로그인 방식',provider);
       const form = node('form', null, 'portal-form', {id:'change-password-form'}); form.noValidate = true;
       const current = inputField(profile.must_change_password ? '임시 비밀번호' : '현재 비밀번호', 'current-password',
         {type:'password', maxLength:128, attributes:{autocomplete:'current-password'}});
@@ -717,11 +833,24 @@
           current.input.value = ''; next.input.value = ''; again.input.value = '';
         }
       });
-      add(box, form); panels.security.append(box);
+      if (!profile.must_change_password) {
+        form.hidden = true;
+        const toggle = button('비밀번호 변경',()=>{
+          form.hidden = !form.hidden;
+          toggle.setAttribute('aria-expanded',String(!form.hidden));
+          if (form.hidden) { form.reset(); error.textContent = ''; }
+          else current.input.focus();
+        },'secondary account-password',{'aria-controls':form.id,'aria-expanded':'false'});
+        toggle.append(lineIcon(accountIcons.chevron));
+        box.append(toggle);
+      }
+      box.append(form);
+      panels.security.append(box);
     } else {
       panels.security.append(card('연결된 계정',provider+' 계정으로 로그인했어요. 비밀번호는 '+provider+'에서 변경할 수 있어요.'));
     }
     const preferences = signupConsentFields(false,profile.marketing_choices || {});
+    const initialChoices = preferences.choices();
     const saveMarketing = runButton('수신 설정 저장',async()=>{
       preferences.box.disabled = true;
       try {
@@ -731,11 +860,18 @@
       } finally {
         preferences.box.disabled = false;
       }
-    },'secondary');
+    },'primary');
+    saveMarketing.disabled = true;
+    preferences.box.addEventListener('change',()=>{
+      const choices = preferences.choices();
+      saveMarketing.disabled = !Object.keys(initialChoices).some(key=>choices[key] !== initialChoices[key]);
+    });
     panels.marketing.append(add(card(),preferences.box,saveMarketing));
     add(panels.security, add(card('로그아웃'),
       node('p', '로그아웃하면 작성 중인 글과 이 탭에 보관한 문서가 사라져요. 필요한 결과는 먼저 저장해 주세요.', 'portal-muted'),
       actions(button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}))));
+    panels.security.append(add(card('계정 삭제','탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.'),
+      actions(button('회원 탈퇴',()=>leaveAccount(profile.uid),'portal-danger-quiet'))));
   }
 
   function renderPricing() {
@@ -974,27 +1110,11 @@
     notify('저장한 편집문의 TXT 다운로드를 요청했습니다.');
   }
 
-  function renderAccount() {
-    if(!localDemo()){renderUnavailable('계정');return;}
-    portal.append(heading('YOUR WORKSPACE','내 체험 계정.',
-      '현재 탭에서 사용 중인 프로필과 문서 보관 상태입니다.'));
-    if(!state.account) {
-      portal.append(empty('아직 체험 계정을 시작하지 않았어요.','로그인 서버 연결 없이 계정 화면을 둘러볼 수 있습니다. 현재 편집 중인 문서는 그대로 유지됩니다.',
-        actions(link('로그인 화면 체험','login','portal-button-link'),button('입력 없이 체험 시작',()=>startDemo(),'secondary',{id:'start-demo'}))));
-      return;
-    }
-    portal.append(banner('표시된 프로필은 실제 인증된 회원 정보가 아닙니다. 비밀번호는 보관하지 않으며 체험 종료 시 이 탭의 모든 상태를 초기화합니다.'));
-    const grid=node('div',null,'portal-two-columns'),profile=card('체험 프로필'),workspace=card('작업 공간');
-    add(profile,add(node('div',null,'portal-profile'),node('span',Array.from(state.account.name)[0]||'H','portal-avatar',{'aria-hidden':'true'}),
-      add(node('div'),node('h2',state.account.name,'',{id:'account-name'}),node('p',state.account.email,'portal-muted',{id:'account-email'}))),
-      node('p','프로필 시작 '+date(state.account.startedAt),'portal-muted'),
-      node('p','실제 인증 · 계정 생성 · 이메일 발송 없음','portal-account-caption'));
-    add(workspace,add(node('dl',null,'portal-summary'),node('dt','체험 플랜'),node('dd',plans[state.plan].name),
-      node('dt','이 탭에 저장한 문서'),node('dd',state.documents.length+' / 20개'),node('dt','성공한 분석'),node('dd',state.reviewCount+'회')),
-      actions(link('플랜 관리','billing'),link('문서 이력','history'),link('사용량 보기','usage')));
-    add(grid,profile,workspace);portal.append(grid);
-    add(portal,add(card('체험을 종료할 때'),node('p','필요한 문서는 문서 이력에서 TXT로 내려받으세요. 체험 종료는 프로필·문서·사용량과 현재 편집 입력을 모두 초기화합니다.','portal-muted'),
-      button('체험 종료·초기화',logout,'portal-danger-quiet',{id:'logout-session'})));
+  function accountEntry() {
+    if (realAuth()) { navigate('login'); return; }
+    if (!localDemo()) { renderUnavailable('계정'); return; }
+    portal.append(empty('아직 체험 계정을 시작하지 않았어요.','로그인 서버 연결 없이 계정 화면을 둘러볼 수 있습니다. 현재 편집 중인 문서는 그대로 유지됩니다.',
+      actions(link('로그인 화면 체험','login','portal-button-link'),button('입력 없이 체험 시작',()=>startDemo(),'secondary',{id:'start-demo'}))));
   }
 
   // Same-origin Firebase member actions. A response must belong to the active account.
@@ -1020,7 +1140,7 @@
       error?.remove();
       try { await fn(b); }
       catch (e) {
-        if (dialog?.open) dialog.append(node('p',e.message,'action-error',{role:'alert'}));
+        if (dialog?.open && dialog !== accountView?.dialog) dialog.append(node('p',e.message,'action-error',{role:'alert'}));
         else notify(e.message,true);
       } finally { b.disabled = false; }
     },style);
@@ -1213,10 +1333,14 @@
     }
     await load();
   }
-  async function paymentAccount(root) {
-    const box=card('결제·구독');
+  async function paymentAccount(root, includeHistory=true) {
+    const box=card(includeHistory ? '결제·구독' : '이용 중인 요금제');
     root.append(box);
-    if (auth.paymentMode==='off') {box.append(node('p','결제 준비 중'));return;}
+    if (auth.paymentMode==='off') {
+      box.append(node('p','결제 준비 중'));
+      if (!includeHistory) box.append(link('요금제 보기','pricing'));
+      return;
+    }
     if (auth.paymentMode==='test') box.append(node('span','테스트 결제','portal-pill'));
     box.append(paymentRows([['현재 계정 플랜',plans[realProfile()?.plan_code]?.name || realProfile()?.plan_code || '확인 중']]));
     try {
@@ -1237,7 +1361,7 @@
         })));
       } else box.append(node('p','이용권이나 자동 갱신 구독이 없습니다.'));
     } catch(error){box.append(node('p',error.detail || '구독을 조회하지 못했습니다.','portal-form-error'));}
-    await paymentHistory(box);
+    if (includeHistory) await paymentHistory(box);
     box.append(link('요금제 보기','pricing'));
   }
 
@@ -1276,6 +1400,10 @@
       card('02　제안 검토','문서 유형을 고르고 ‘기본 교정’을 누르세요. 전송에 동의하면 내 글의 교정 제안을 볼 수 있어요. 제안을 누르면 원문과 교정한 표현 중 하나를 고를 수 있어요.'),
       card('03　결과 확정','‘복사하기’로 미리보기의 글을 바로 복사할 수 있어요. ‘교정하기’를 누르면 선택한 표현을 확정하고 결과를 이 탭에 보관할 수 있어요.'));
     const faq=card('자주 묻는 질문');
+    add(faq,questionsList());add(root,flow,faq,add(card('다음으로 살펴볼 곳'),
+      actions(link('문체 설정','settings'),link('신경망 정보','models'),link('개인정보 안내','privacy'),link('문의하기','support'))));
+  }
+  function questionsList() {
     const questions=node('div',null,'public-faq');
     const entries=[
       ['파일을 열면 바로 서버로 보내나요?','파일의 글자는 브라우저에서 읽습니다. 기본 교정을 누르고 전송에 동의하면 원문, 문서 유형과 보호할 표현을 보냅니다. 파일 자체는 전송하지 않습니다. PDF와 DOCX는 본문 추출 과정에서 줄바꿈이나 표의 순서가 달라질 수 있으니 먼저 확인하세요.'],
@@ -1286,8 +1414,7 @@
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
     ];
     for(const [question,answer] of entries)questions.append(add(node('details'),node('summary',question),node('p',answer)));
-    add(faq,questions);add(root,flow,faq,add(card('다음으로 살펴볼 곳'),
-      actions(link('문체 설정','settings'),link('신경망 정보','models'),link('개인정보 안내','privacy'),link('문의하기','support'))));
+    return questions;
   }
 
   function modelsPage(root) {
@@ -1628,12 +1755,9 @@
   }
 
   async function accountPrivacy(root,uid) {
-    root.append(node('h2','계정 동의 및 탈퇴 관리','',{id:'account-privacy-heading',tabindex:'-1'}));
+    root.append(node('h2','계정 동의 관리','',{id:'account-privacy-heading',tabindex:'-1'}));
     const grid = node('div',null,'portal-two-columns');
-    const manage = card('개인정보 삭제 및 탈퇴','일부 정보만 지우려면 고객 지원에 삭제 범위를 알려 주세요. 탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.');
-    add(manage,actions(link('개인정보 삭제 요청','support?delete'),button('회원 탈퇴',()=>leaveAccount(uid),'portal-danger-quiet')));
-    manage.classList.add("account-delete");
-    add(root,grid,manage);
+    root.append(grid);
     const {consents,history:records=[]} = await memberApi('/api/account/consents');
     if (!sameMember(uid) || !grid.isConnected) return;
     for (const [purpose,title] of Object.entries(consentLabels)) {
@@ -1657,27 +1781,29 @@
     }
   }
 
-  async function supportPage(root) {
-    const uid = realProfile()?.uid, deletion = location.hash === '#support?delete';
-    add(root,heading('SUPPORT',deletion?'개인정보 삭제 요청':'고객 지원',
+  async function supportPage(root, inside) {
+    const uid = realProfile()?.uid, deletion = inside ? inside.key==='deletion' : location.hash === '#support?delete';
+    if (!inside) add(root,heading('SUPPORT',deletion?'개인정보 삭제 요청':'고객 지원',
       deletion?'담당자가 확인할 수 있도록 삭제할 항목을 적어 주세요. 요청 접수 후 처리 상태는 내 문의에서 확인할 수 있습니다.':'문의는 하루 5건까지 접수할 수 있습니다. 답변은 내 문의에서 확인하세요.',link('개인정보 관리','privacy')));
     if (!uid) {
       root.append(empty('로그인이 필요합니다.','본인 계정으로 문의를 접수하고 답변을 확인할 수 있습니다.',link('로그인','login')));
       return;
     }
     const form = node('form',null,'portal-form');
-    const category = selectField('유형','ticket-category',{account:'계정 및 개인정보',bug:'기능 오류',quality:'편집 품질',other:'기타'},deletion?'account':'other');
-    const subject = inputField('제목','ticket-subject',{maxLength:100,value:deletion?'개인정보 삭제 요청':'',attributes:{required:''}});
-    const email = inputField('연락 이메일 (선택)','ticket-email',{type:'email',maxLength:120,autocomplete:'email',help:'담당자의 추가 연락이 필요한 경우에만 입력하세요.'});
-    const message = node('textarea',null,'',{id:'ticket-message',required:'',maxlength:2000,rows:6,placeholder:deletion?'삭제를 원하는 정보와 범위를 입력해 주세요.':'어떤 도움이 필요하신가요?'});
+    const prefix = inside ? 'account-'+inside.key+'-' : 'ticket-';
+    const category = selectField('유형',prefix+'category',{account:'계정 및 개인정보',bug:'기능 오류',quality:'편집 품질',other:'기타'},deletion?'account':'other');
+    const subject = inputField('제목',prefix+'subject',{maxLength:100,value:deletion?'개인정보 삭제 요청':'',attributes:{required:''}});
+    const email = inputField('연락 이메일 (선택)',prefix+'email',{type:'email',maxLength:120,autocomplete:'email',help:'담당자의 추가 연락이 필요한 경우에만 입력하세요.'});
+    const message = node('textarea',null,'',{id:prefix+'message',required:'',maxlength:2000,rows:6,placeholder:deletion?'삭제를 원하는 정보와 범위를 입력해 주세요.':'어떤 도움이 필요하신가요?'});
     const error = node('p','','portal-form-error',{role:'alert'});
     const submit = node('button',deletion?'삭제 요청 접수':'문의 접수','',{type:'submit'});
     if (!deletion) form.append(category.wrap);
-    add(form,subject.wrap,add(node('div',null,'portal-field'),node('label','내용 (최대 2,000자)','',{for:'ticket-message'}),message),
+    add(form,subject.wrap,add(node('div',null,'portal-field'),node('label','내용 (최대 2,000자)','',{for:message.id}),message),
       email.wrap,error,actions(submit));
     const list = card('내 문의');
     const grid = node('div',null,'portal-two-columns');
-    add(grid,add(card('문의 작성','계정과 함께 문의 내용을 저장합니다. 비밀번호, 민감한 개인정보, 문서 원문은 입력하지 마세요.'),form),list);
+    if (inside?.key !== 'tickets') grid.append(add(card('문의 작성','계정과 함께 문의 내용을 저장합니다. 비밀번호, 민감한 개인정보, 문서 원문은 입력하지 마세요.'),form));
+    if (!inside || inside.key==='tickets') grid.append(list);
     root.append(grid);
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -1693,10 +1819,12 @@
         await memberApi('/api/support/tickets',data);
         if (!sameMember(uid) || !form.isConnected) return;
         notify(deletion?'개인정보 삭제 요청을 접수했습니다.':'문의를 접수했습니다.');
-        navigate('support');
+        if (inside) inside.done();
+        else navigate('support');
       } catch (failure) { error.textContent=failure.message; }
       finally { busyForm(form,false); message.disabled=category.input.disabled=false; }
     });
+    if (inside && inside.key!=='tickets') return;
     const status = node('p','문의를 불러오고 있습니다.','portal-muted',{role:'status'});
     list.append(status);
     try {
@@ -1724,7 +1852,7 @@
     signup:()=>realAuth()?renderRealAuth(true):localDemo()?renderAuth(true):renderUnavailable('계정'),
     pricing:()=>realAuth()?showPage(catalogue,false):localDemo()?renderPricing():renderUnavailable('요금제'),
     billing:()=>realAuth()?showPage(billingPage,false):localDemo()?renderBilling():renderUnavailable('플랜'),
-    usage:()=>realProfile()&&location.hash==='#usage?account'?showPage(memberUsage):renderUsage(),history:()=>realProfile()&&location.hash==='#history?archive'?showPage(cloudHistory):renderHistory(),account:()=>realAuth()?renderRealAccount():renderAccount()};
+    usage:()=>realProfile()&&location.hash==='#usage?account'?showPage(memberUsage):renderUsage(),history:()=>realProfile()&&location.hash==='#history?archive'?showPage(cloudHistory):renderHistory(),account:accountEntry};
   function focusEditorAnchor(hash) {
     if(hash==='source'||hash==='analysis'){
       const source=document.getElementById('source');source?.focus({preventScroll:true});source?.scrollIntoView({block:'center'});return true;
@@ -1742,13 +1870,14 @@
   const loginDialog = document.getElementById('login-dialog');
   const loginContent = document.getElementById('login-content');
   document.getElementById('login-close').addEventListener('click', () => loginDialog.close());
-  loginDialog.addEventListener('click', event => {
-    if (event.target === loginDialog) {
-      const rect = loginDialog.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right ||
-          event.clientY < rect.top || event.clientY > rect.bottom) loginDialog.close();
-    }
-  });
+  function closeOnBackdrop(event) {
+    const dialog = event.currentTarget;
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  }
+  loginDialog.addEventListener('click',closeOnBackdrop);
   loginDialog.addEventListener('close', () => {
     if (!loginDialog.open && routeName === 'login') location.replace('#editor');
   });
@@ -1762,7 +1891,56 @@
     loginContent.replaceChildren();
     document.body.append(live);
   }
-  function renderRoute(focus = true) {
+  function openAccount(previous, viaHash) {
+    const uid = realProfile()?.uid;
+    if (accountView && accountView.uid !== uid) hideAccount();
+    if (!accountView) {
+      const dialog = node('dialog',null,'account-dialog',{id:'account-dialog','aria-labelledby':'account-title'});
+      const retain = pageHash && !['login','signup','home','account'].includes(previous);
+      if (!retain) {
+        setSurface('editor');
+        portal.replaceChildren();
+      }
+      accountView = {dialog,uid,trail:[],origin:retain ? pageHash : 'editor',
+        opener:viaHash && retain ? accountTrigger : null};
+      accountTrigger = null;
+      dialog.addEventListener('click',closeOnBackdrop);
+      dialog.addEventListener('close',()=>{
+        if (accountView?.dialog !== dialog || dialog.open) return;
+        if (accountView.opener) history.back();
+        else location.replace('#'+accountView.origin);
+      });
+      document.body.append(dialog);
+    }
+    const entry = viaHash || !accountView.resize;
+    accountPopup(realProfile(),entry && location.hash==='#account?marketing' ? 'marketing' : null);
+    if (!accountView.dialog.open) accountView.dialog.showModal();
+    else accountView.dialog.querySelector('.account-head button[autofocus]')?.focus();
+  }
+  function hideAccount() {
+    const {dialog} = accountView;
+    accountView = null;
+    if (dialog.open) dialog.close();
+    document.body.append(live);
+    dialog.remove();
+  }
+  function setSurface(name) {
+    const landing = name==='home';
+    const showEditor = name==='editor' || name==='login';
+    const panel = !landing && !showEditor;
+    document.body.classList.toggle('fa-landing',landing);
+    document.body.classList.toggle('fa-desk',!landing);
+    document.body.classList.toggle('fa-portal',panel);
+    portal.dataset.page = name;
+    const skip = document.getElementById('skip-main');
+    skip.href = panel ? '#portal-view' : landing ? '#fa-title' : '#source';
+    skip.textContent = panel || landing ? '본문으로 건너뛰기' : '문서 입력으로 건너뛰기';
+    editor.hidden=!showEditor;
+    portal.hidden=landing || showEditor;
+    if(window.FactHome)window.FactHome.show(landing);
+    else document.getElementById('fact-home').hidden=!landing;
+  }
+  function renderRoute(focus = true, viaHash = false) {
     let hash=window.FactSEO?.entry() || location.hash.slice(1).split('?')[0];
     if(hash==='admin'){
       history.replaceState(null,'',location.pathname+location.search+'#editor');
@@ -1774,25 +1952,28 @@
     const login = routeName === 'login';
     if (previous === 'login' && !login) hideLogin();
     if(activeDialog){const old=activeDialog;activeDialog=null;old.dataset.replacing="true";old.close();old.remove();}
-    const landing=routeName==='home';
-    document.body.classList.toggle('fa-landing',landing);
-    const showEditor = routeName === 'editor' || login;
-    const panel = !landing && !showEditor;
-    document.body.classList.toggle('fa-desk',!landing);
-    document.body.classList.toggle('fa-portal',panel);
-    portal.dataset.page = routeName;
-    if (routeName!=='account') accountTab = 'security';
-    else if (location.hash === '#account?marketing' && (focus || previous !== 'account')) accountTab = 'marketing';
-    const skip = document.getElementById('skip-main');
-    skip.href = panel ? '#portal-view' : landing ? '#fa-title' : '#source';
-    skip.textContent = panel || landing ? '본문으로 건너뛰기' : '문서 입력으로 건너뛰기';
-    editor.hidden=!showEditor;
-    portal.hidden=landing || showEditor;
-    if(window.FactHome)window.FactHome.show(landing);
-    else document.getElementById('fact-home').hidden=!landing;
-    portal.replaceChildren();updateHeader();
+    updateHeader();
     if(window.FactSEO)window.FactSEO.update(hash);
     else document.title=(!localDemo()&&realTitles[routeName]||titles[routeName])+' · FactAIwrite';
+    if (routeName==='account' && auth.ready && state.account && (localDemo() || sameMember(realProfile()?.uid))) {
+      openAccount(previous,viaHash);
+      return;
+    }
+    const currentHash = location.hash.slice(1) || hash;
+    if (accountView) {
+      const restore = currentHash===accountView.origin && accountView.uid===realProfile()?.uid && !!state.account;
+      const opener = accountView.opener;
+      hideAccount();
+      if (restore) {
+        pageHash = currentHash;
+        (opener?.isConnected ? opener : document.getElementById('account-link')).focus({preventScroll:true});
+        return;
+      }
+    }
+    pageHash = currentHash;
+    const landing=routeName==='home';
+    setSurface(routeName);
+    portal.replaceChildren();
     if(!landing && routeName!=='editor') {
       if (!auth.ready && !['about','models','error','help','privacy'].includes(routeName)) portal.append(node('p','계정을 확인하고 있습니다…','portal-muted'));
       else renderers[routeName]();
@@ -1827,7 +2008,7 @@
     event.preventDefault();
     target.focus();target.scrollIntoView({block:'nearest'});
   });
-  window.addEventListener('hashchange',()=>renderRoute(true));
+  window.addEventListener('hashchange',()=>renderRoute(true,true));
 
   let accountKey;
   function sessionChanged() {

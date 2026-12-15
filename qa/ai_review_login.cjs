@@ -51,7 +51,8 @@ async function authEntry(path,restricted=false){
  assert.ok(!get('source').readOnly && !get('upload').disabled && get('example').hidden);
  assert.equal(get('account-link').textContent,'마이페이지');
  assert.equal(get('account-link').hash,'#account');
- assert.ok(!get('account-link').hasAttribute('aria-haspopup'));
+ assert.equal(get('account-link').getAttribute('aria-haspopup'),'dialog');
+ assert.equal(get('account-link').getAttribute('aria-controls'),'account-dialog');
  assert.deepEqual([...get('desk-nav').children].map(item=>item.textContent.trim()),['요금제','문의']);
  assert.equal(get('confirm-review'),null);
  tab.close();
