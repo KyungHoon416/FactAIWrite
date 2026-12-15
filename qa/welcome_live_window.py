@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -75,22 +75,29 @@ def exercise(order, live, screenshot):
     requests, responses, blocked, issues = [], [], [], []
     pricing = SITE + "/pages/pricing/"
     checkout = "/payments/checkout.html"
+    callbacks = []
+    callback = "/api/payments/welcome/return"
 
     def route(r):
         req = r.request
         u = urlsplit(req.url)
         path = u.path
+        if not live and req.url == SITE + callback and req.method == "POST":
+            assert req.frame == page.main_frame
+            assert parse_qs(req.post_data)["orderNumber"] == [order["order_id"]]
+            callbacks.append(path)
+            return r.fulfill(content_type="text/html; charset=utf-8", body="<p>mock PG return received</p>")
         if u.scheme == "https" and u.netloc == "factai.co.kr" and req.method == "GET":
             if live:
                 # Use the real deployed page, styles, JS and public GET endpoints.
                 # Do not modify health, pricing, the session or the storefront.
                 return r.continue_()
             if path == "/pages/pricing/":
-                return r.fulfill(content_type="text/html", headers=security_headers(path),
-                    body='<link rel="stylesheet" href="/payments/overlay.css">'
-                         '<script src="/welcome-payment.js"></script><h1>요금제 안내</h1>')
+                return r.fulfill(content_type="text/html; charset=utf-8", headers=security_headers(path),
+                    body='<script src="/welcome-payment.js"></script><h1>요금제 안내</h1>')
             if path in {"/welcome-payment.js", checkout, "/payments/checkout.js",
-                        "/payments/gateway.js", "/payments/overlay.css"}:
+                        "/payments/gateway.js", "/payments/overlay.css", "/home/check.webp",
+                        "/favicon.svg", "/home/FactType.woff2"}:
                 return r.fulfill(path=STATIC / path[1:], headers=security_headers(path))
         if u.scheme == "https" and u.netloc == "stdpay.paywelcome.co.kr":
             # V003 on /payMain/pay if the PG cannot identify the merchant origin.
@@ -102,12 +109,33 @@ def exercise(order, live, screenshot):
             if not live and path == SDK and req.method == "GET":
                 return r.fulfill(content_type="application/javascript", body="""
                     window.INIStdPay={pay:id=>{
-                      if (!document.getElementById(id)) throw Error('missing form');
+                      const form = document.getElementById(id);
+                      if (!form || window !== top) throw Error('nested SDK');
                       const modal = document.createElement('div');
                       modal.id='inicisModalDiv';
-                      modal.textContent='신용카드';
+                      modal.style.cssText='position:fixed;inset:0';
+                      const frame = document.createElement('iframe');
+                      frame.name='mock-pg';
+                      modal.append(frame);
                       document.body.append(modal);
+                      form.target=frame.name;
+                      form.action='https://stdpay.paywelcome.co.kr/payMain/pay';
+                      form.submit();
                     }};""")
+            if not live and path == START and req.method == "POST":
+                fields = parse_qs(req.post_data)
+                assert fields["returnUrl"] == [SITE + callback]
+                assert fields["oid"] == [order["order_id"]]
+                return r.fulfill(content_type="text/html; charset=utf-8", body=f"""
+                    <form target="_top" method="POST" action="{SITE}{callback}">
+                      <input type="hidden" name="orderNumber" value="{order['order_id']}">
+                    </form>
+                    <button onclick="window.open('/fixture/wallet','_blank')">카카오페이</button>
+                    <script>function cardKakaopayNext() {{document.forms[0].submit()}}</script>""")
+            if not live and path == "/fixture/wallet" and req.method == "GET":
+                # Model a wallet returning to the PG frame via the top merchant window.
+                return r.fulfill(content_type="text/html; charset=utf-8", body="""
+                    <button onclick="opener.top.frames[0].cardKakaopayNext();window.close()">인증 완료</button>""")
             asset = req.method == "GET" and (
                 req.resource_type in {"script", "stylesheet", "image", "font"}
                 or path.startswith("/js/")
@@ -167,8 +195,9 @@ def exercise(order, live, screenshot):
                     window.HWTAuth = {paymentMode:'live'};
                     return window.launchPayment(order, () => {});
                 }""", order)
-            frame = page.frame_locator("#welcome-checkout iframe")
-            frame.locator("#welcome-pay-form").wait_for(state="attached")
+            page.wait_for_url(SITE + checkout + "#order=*")
+            page.locator("#welcome-pay-form").wait_for(state="attached")
+            assert page.evaluate("top === window")
             assert not page.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('welcome-order:'))")
             if live:
                 # The SDK builds its own frame tree. Inspect the rendered PG frame
@@ -198,24 +227,26 @@ def exercise(order, live, screenshot):
                 print("PG responses", [(u,s) for u,s in responses if u in (SDK, START, CARD)])
                 assert all((u, 200) in responses for u in (SDK, START, CARD))
                 assert not [d for d in blocked if d[0] == "POST"]
+                assert card.parent_frame == page.main_frame
+                assert not issues, issues
+                if screenshot:
+                    page.screenshot(path=screenshot)
+                # Close only the synthetic UI. Do not select a wallet or submit a payment.
+                page.evaluate("window.INIStdPay.viewOff()")
+                page.get_by_role("link", name="결제 상태 확인").wait_for()
+                assert not page.evaluate("sessionStorage.getItem('welcome-close-env')")
             else:
-                frame.locator("#inicisModalDiv").wait_for()
-                assert not requests and not blocked
-            assert page.url.split("#")[0] == pricing
-            assert frame.locator("main").is_hidden()
+                card = page.frame_locator("#inicisModalDiv iframe")
+                with context.expect_page(timeout=7500) as wallet:
+                    card.get_by_role("button", name="카카오페이").press("Enter")
+                wallet.value.get_by_role("button", name="인증 완료").click()
+                page.wait_for_url(SITE + callback)
+                assert callbacks == [callback]
+                assert not requests and not blocked, blocked
+                assert not page.evaluate("sessionStorage.getItem('welcome-close-env')")
             assert not issues, issues
-            if screenshot:
-                page.screenshot(path=screenshot)
-            if live:
-                page.get_by_role("button", name="결제창 닫기").click()
-            else:
-                frame.locator("#inicisModalDiv").evaluate("el => el.remove()")
-            page.locator("#welcome-checkout").wait_for(state="detached")
-            assert page.url.split("#")[0] == pricing
-            assert not page.evaluate("sessionStorage.getItem('welcome-close-env')")
-            assert not issues, issues
-            print("PASS", "deployed + live PG" if live else "offline",
-                  "in-page card window, same URL, CSP and cleanup")
+            print("PASS", "deployed + live PG window" if live else "offline wallet popup to merchant POST",
+                  "single PG frame, CSP and cleanup")
         finally:
             browser.close()
 

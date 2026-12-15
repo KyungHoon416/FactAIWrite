@@ -3,14 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>웰컴페이먼츠 결제 | FactAI</title>
+<meta name="robots" content="noindex,nofollow">
+<title>이용권 결제 | FactAI</title>
+<link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/payments/overlay.css">
 <script type="module" src="/payments/checkout.js"></script>
 </head>
 <body class="welcome-host">
-<main>
-  <p id="payment-status" role="status">결제창을 여는 중입니다.</p>
-  <a href="/pages/pricing/" target="_top" hidden>요금제로 돌아가기</a>
+<header class="pay-header">
+  <span class="pay-brand"><img src="/home/check.webp" width="48" height="48" alt="">FactAI</span>
+  <span>이용권 결제</span>
+</header>
+<main class="pay-surface">
+  <div class="pay-card">
+    <h1 id="payment-status" role="status">결제창을 여는 중입니다.</h1>
+    <p id="payment-summary" hidden></p>
+    <p id="payment-help">인증을 마칠 때까지 이 탭과 결제창을 열어 두세요.</p>
+    <nav id="payment-actions" aria-label="결제 확인" hidden>
+      <a id="payment-result" hidden>결제 상태 확인</a>
+      <a href="/pages/pricing/">요금제로 돌아가기</a>
+    </nav>
+  </div>
 </main>
 </body>
 </html>
