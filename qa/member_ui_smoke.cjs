@@ -109,11 +109,12 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!els.review.disabled);
   usage.limits_enforced=false;await route('usage');
   assert(!els.review.disabled);
-  await route('account');await id('account-tab-privacy').emit('click');
+  await route('account');await id('account-tab-security').emit('click');
   await byText('회원 탈퇴').emit('click');
   auth.reauthenticate=async pw=>assert.equal(pw,'mock-password');
   auth.signOut=async()=>{auth.user=null;auth.profile=null;session()};
-  const modal=body.querySelector('dialog');
+  const modal=id('portal-dialog');
+  assert(id('account-dialog').open && modal.open);
   id('leave-password').value='mock-password';
   id('leave-confirm').value='오타';
   await modal.querySelector('form').emit('submit');
