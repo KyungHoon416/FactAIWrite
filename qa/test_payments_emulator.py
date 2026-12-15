@@ -234,7 +234,10 @@ class PaymentFlows(unittest.TestCase):
         self.assertTrue(self.pc_return(oid).headers["location"].endswith("result=confirming"))
         st = self.status(oid)
         self.assertEqual(st["status"], "confirming")
-        self.assertTrue(st["reason"])
+        self.assertEqual(st["reason"], payments.REASONS["reconciliation"])
+        sent = self.pg.urls()
+        self.assertTrue(self.pc_return(oid).headers["location"].endswith("result=confirming"))
+        self.assertEqual(self.pg.urls(), sent)  # no second approval or cancellation on replay
         self.assertTrue(self.db.collection("paymentOrders").document(oid).get().to_dict()["needsReconciliation"])
         self.assertEqual(self.plan_code(), "free")
         self.pg.mode = {"auth": "unknown"}                                    # net cancel succeeds -> cancelled
