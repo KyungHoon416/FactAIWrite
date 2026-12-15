@@ -1,7 +1,10 @@
 """Payment flows on the Firestore emulator with a mocked Welcome Payments. Run via qa/run_emulator_tests.sh."""
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
+import subprocess
 from datetime import datetime, timedelta, timezone
 import io
+import hashlib
 import json
 import os
 import unittest
@@ -11,6 +14,7 @@ from urllib.parse import urlencode
 
 from fastapi.testclient import TestClient
 
+from qa.php_gateway_fixture import PHP, loopback
 from qa.test_members_emulator import SIGNUP, FakeAuth, HOST, ORIGIN, PROJECT
 from web_starter import app as service
 from web_starter import payments
@@ -18,7 +22,20 @@ from web_starter.accounts import FirebaseBackend, InvalidToken, build_router
 from web_starter.config import Deployment
 
 EMULATOR = os.getenv("FIRESTORE_EMULATOR_HOST")
-CFG = payments.PaymentConfig.from_env({"HWT_PAYMENTS": "test"})
+CFG = {"HWT_PAYMENTS": "test", "WELCOME_MID": "welcometst", "PAYMENTS_SCHEDULER_SA": "fixture@example.invalid",
+       "PAYMENTS_JOB_AUDIENCE": "offline-audience"}
+TEST_SIGN_KEY = "QjZXWDZDRmxYUXJPYnMvelEvSjJ5QT09"
+TEST_BILLING_SIGN_KEY = "b3VGY2R5ZzI5M2xCZzhrT0paQ1oxQT09"
+
+
+def expected_signature(mid, ts, oid, price):
+    fields = {"mid": mid, "tstamp": ts, "MOID": oid, "TotPrice": price}
+    seq = ["TotPrice tstamp MOID", "MOID mid tstamp", "MOID tstamp mid", "mid MOID tstamp",
+           "mid tstamp MOID", "tstamp mid MOID", "tstamp MOID mid", "TotPrice mid tstamp",
+           "TotPrice tstamp mid", "TotPrice MOID tstamp"][int(ts[-1])]
+    return hashlib.sha256("&".join(f"{key}={fields[key]}" for key in seq.split()).encode()).hexdigest()
+
+
 STD, MOB, API = "https://tstdpay.paywelcome.co.kr", "https://tmobile.paywelcome.co.kr", "https://tpayapi.paywelcome.co.kr"
 AUTH_TOKEN, BILLKEY = "synthetic-auth-token+/=Q9", "SYNTHBILLKEYQ7Z12345"
 
@@ -38,21 +55,21 @@ class FakePG:
         m = self.mode
         if url.endswith("/api/payAuth"):
             if m.get("auth") == "unknown":
-                raise payments.PaymentError("network:TimeoutError")
+                raise TimeoutError("network:TimeoutError")
             r = {"resultCode": "0000", "tid": self._tid(), "MOID": self.oid, "TotPrice": data["price"], "payMethod": "Card"}
             r.update(m.get("auth_override", {}))
-            r["authSignature"] = payments.auth_signature(CFG.mid, data["timestamp"], r["MOID"], r["TotPrice"])
+            r["authSignature"] = expected_signature(CFG["WELCOME_MID"], data["timestamp"], r["MOID"], r["TotPrice"])
             return r
         if url.endswith("/api/netcancel"):
             if m.get("netcancel") == "unknown":
-                raise payments.PaymentError("network:TimeoutError")
+                raise TimeoutError("network:TimeoutError")
             return {"resultCode": "0000"}
         if url.endswith("/billing/billpay"):
             how = m.get("billpay")
             if callable(how):
                 how = how()
             if how == "unknown":
-                raise payments.PaymentError("network:TimeoutError")
+                raise TimeoutError("network:TimeoutError")
             if how == "failed":
                 return {"ResultCode": "51", "ResultMsg": "한도초과"}
             return {"ResultCode": "00", "tid": self._tid(), "Price": data["price"], "PayDate": "20261211"}
@@ -63,7 +80,7 @@ class FakePG:
     def post_nvp(self, url, data):
         self.calls.append((url, dict(data)))
         r = {"P_STATUS": "00", "P_TID": self._tid(), "P_MID": data["P_MID"], "P_OID": self.oid, "P_AMT": str(self.amount),
-             "P_TYPE": "BILL" if data["P_MID"] == CFG.billing_mid else "CARD"}
+             "P_TYPE": "BILL" if data["P_MID"] == "wpaybill01" else "CARD"}
         if r["P_TYPE"] == "BILL":
             r["P_CARD_BILLKEY"] = BILLKEY
         r.update(self.mode.get("nvp_override", {}))
@@ -73,7 +90,8 @@ class FakePG:
         return [u.split("paywelcome.co.kr")[1] for u, _ in self.calls]
 
 
-@unittest.skipUnless(EMULATOR, "Firestore emulator not running (use qa/run_emulator_tests.sh)")
+@unittest.skipUnless(PHP and EMULATOR and EMULATOR.startswith(("127.0.0.1:", "localhost:"))
+                     and PROJECT.startswith("demo-"), "requires local demo Firestore and PHP 8.2+")
 class PaymentFlows(unittest.TestCase):
     def setUp(self):
         from google.cloud import firestore
@@ -90,15 +108,19 @@ class PaymentFlows(unittest.TestCase):
         self.backend = FirebaseBackend(auth=self.auth, db=self.db)
         self.backend.verify = self._verify
         self.pg = FakePG()
-        self.patches = [patch.object(payments, "post_form", self.pg.post_form),
-                        patch.object(payments, "post_nvp", self.pg.post_nvp),
-                        patch.dict(os.environ, {"HWT_PAYMENTS": "test"})]
+        self.patches = [loopback(self, self.pg), patch.dict(os.environ, {"HWT_PAYMENTS": "test"})]
         for p in self.patches:
             p.start()
         self.app, self.router = self.make(CFG)
         self.client = TestClient(self.app, base_url="https://" + HOST, client=("203.0.113.7", 5000), follow_redirects=False)
         for who in ("alice", "bob"):
             self.assertEqual(self.call("POST", "/api/session", who, SIGNUP).status_code, 200)
+
+    def renew(self, now, limit):
+        from web_starter.members import FREE_LIMITS
+        return payments.invoke(CFG, "renew", now=now.isoformat(), limit=limit, raw="{}", project=PROJECT,
+                               emulator=EMULATOR, defaults=FREE_LIMITS,
+                               identity={"email": CFG["PAYMENTS_SCHEDULER_SA"], "email_verified": True})["body"]
 
     def make(self, cfg):
         router = build_router(lambda: self.backend, payments=cfg)
@@ -128,13 +150,13 @@ class PaymentFlows(unittest.TestCase):
                 "idempotency_key": key or os.urandom(8).hex()}
         if mode == "recurring":
             body["auto_renew_consent"] = {"agreed": True, "amount": amount, "cycle": cycle,
-                                          "notice_version": CFG.notice_version}
+                                          "notice_version": "2026-12-11"}
         body.update(extra)
         return self.call("POST", "/api/payments/orders", who, body)
 
     def pc_return(self, oid, amount=9900, **fields):
         self.pg.oid, self.pg.amount = oid, amount
-        form = {"resultCode": "0000", "mid": CFG.mid, "orderNumber": oid, "authToken": AUTH_TOKEN,
+        form = {"resultCode": "0000", "mid": CFG["WELCOME_MID"], "orderNumber": oid, "authToken": AUTH_TOKEN,
                 "authUrl": STD + "/api/payAuth", "netCancelUrl": STD + "/api/netcancel", **fields}
         return self.client.post("/api/payments/welcome/return", content=urlencode(form).encode(),
                                 headers={"content-type": "application/x-www-form-urlencoded", "origin": STD})
@@ -172,7 +194,7 @@ class PaymentFlows(unittest.TestCase):
                             self.assertIn("card_bill=Y", pg["mobile"]["form"]["P_RESERVED"])
                         else:
                             self.assertEqual(pg["pc"]["form"]["price"], str(b["amount"]))
-                        for secret in (payments.TEST_SIGN_KEY, payments.TEST_BILLING_SIGN_KEY):
+                        for secret in (TEST_SIGN_KEY, TEST_BILLING_SIGN_KEY):
                             self.assertNotIn(secret, r.text)
         self.assertEqual(self.call("POST", "/api/payments/orders", None, {}).status_code, 401)
         r = self.order(expected_amount=100)
@@ -180,7 +202,7 @@ class PaymentFlows(unittest.TestCase):
         body = {"plan_code": "plus", "cycle": "monthly", "mode": "recurring", "expected_amount": 9900, "idempotency_key": "k" * 10}
         self.assertEqual(self.call("POST", "/api/payments/orders", "alice", body).status_code, 422)   # consent missing
         r = self.order(mode="recurring", auto_renew_consent={"agreed": True, "amount": 9900, "cycle": "yearly",
-                                                             "notice_version": CFG.notice_version})
+                                                             "notice_version": "2026-12-11"})
         self.assertEqual(r.json()["code"], "consent_mismatch")
         self.assertEqual(self.order(amount=1).status_code, 422)                       # no client-side price field
         # idempotency: same key returns the same order; different terms with that key conflict
@@ -190,8 +212,8 @@ class PaymentFlows(unittest.TestCase):
         # other members cannot read it
         self.assertEqual(self.call("GET", f"/api/payments/orders/{a.json()['order_id']}", "bob").status_code, 404)
         # live mode refuses example prices
-        app, _ = self.make(payments.PaymentConfig.from_env({"HWT_PAYMENTS": "live", "WELCOME_MID": "wphaeda200",
-                                                            "WELCOME_SIGN_KEY": "k"}))
+        app, _ = self.make({"HWT_PAYMENTS": "live", "WELCOME_MID": "wphaeda200",
+                                                            "WELCOME_SIGN_KEY": "k"})
         try:
             c = TestClient(app, base_url="https://" + HOST)
             r = c.post("/api/payments/orders", headers={"origin": ORIGIN, "authorization": "Bearer alice"},
@@ -234,7 +256,7 @@ class PaymentFlows(unittest.TestCase):
         self.assertTrue(self.pc_return(oid).headers["location"].endswith("result=confirming"))
         st = self.status(oid)
         self.assertEqual(st["status"], "confirming")
-        self.assertEqual(st["reason"], payments.REASONS["reconciliation"])
+        self.assertEqual(st["reason"], "결제대행사의 승인·취소 결과가 확인되지 않았습니다. 결제 내역을 확인한 뒤 고객지원에 문의해 주세요.")
         sent = self.pg.urls()
         self.assertTrue(self.pc_return(oid).headers["location"].endswith("result=confirming"))
         self.assertEqual(self.pg.urls(), sent)  # no second approval or cancellation on replay
@@ -283,8 +305,8 @@ class PaymentFlows(unittest.TestCase):
         end = ref.get().to_dict()["currentPeriodEnd"]
         now = end + timedelta(minutes=5)
         ref.update({"nextChargeAt": end})
-        first = self.router.hwt_run_renewals(now, 10)
-        second = self.router.hwt_run_renewals(now, 10)
+        first = self.renew(now, 10)
+        second = self.renew(now, 10)
         self.assertEqual((first["paid"], second["paid"]), (1, 0))
         self.assertEqual(self.pg.urls().count("/billing/billpay"), 2)
         after = ref.get().to_dict()
@@ -299,7 +321,7 @@ class PaymentFlows(unittest.TestCase):
         self.assertEqual(self.sub()["status"], "cancel_scheduled")
         self.assertFalse(self.db.collection("billingKeys").document("alice1").get().exists)
         ref.update({"nextChargeAt": after["currentPeriodEnd"]})               # even if a stale date lingers
-        self.assertEqual(self.router.hwt_run_renewals(after["currentPeriodEnd"] + timedelta(minutes=1), 10)["paid"], 0)
+        self.assertEqual(self.renew(after["currentPeriodEnd"] + timedelta(minutes=1), 10)["paid"], 0)
         # withdrawal after cancel is allowed and leaves nothing to charge
         self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"}).status_code, 200)
         self.assertFalse(ref.get().exists)
@@ -323,7 +345,7 @@ class PaymentFlows(unittest.TestCase):
         ref.update({"nextChargeAt": end})
         # renewal declined: no paid days added, auto-renew stops, member keeps the paid period
         self.pg.mode = {"billpay": "failed"}
-        self.assertEqual(self.router.hwt_run_renewals(end + timedelta(minutes=1), 10)["failed"], 1)
+        self.assertEqual(self.renew(end + timedelta(minutes=1), 10)["failed"], 1)
         s = ref.get().to_dict()
         self.assertEqual((s["currentPeriodEnd"], s["autoRenew"], s["renewalFailed"]), (end, False, True))
 
@@ -333,7 +355,7 @@ class PaymentFlows(unittest.TestCase):
             self.call("POST", "/api/payments/subscription/cancel", "alice", {})
             return "paid"
         self.pg.mode = {"billpay": cancel_mid_flight}
-        self.router.hwt_run_renewals(end + timedelta(minutes=1), 10)
+        self.renew(end + timedelta(minutes=1), 10)
         s = ref.get().to_dict()
         self.assertGreater(s["currentPeriodEnd"], end)
         self.assertEqual((s["autoRenew"], s["nextChargeAt"]), (False, None))
@@ -345,9 +367,9 @@ class PaymentFlows(unittest.TestCase):
         bend = bref.get().to_dict()["currentPeriodEnd"]
         bref.update({"nextChargeAt": bend})
         self.pg.mode = {"billpay": "unknown"}
-        self.assertEqual(self.router.hwt_run_renewals(bend + timedelta(minutes=1), 10)["unconfirmed"], 1)
+        self.assertEqual(self.renew(bend + timedelta(minutes=1), 10)["unconfirmed"], 1)
         n = self.pg.urls().count("/billing/billpay")
-        self.router.hwt_run_renewals(bend + timedelta(minutes=2), 10)
+        self.renew(bend + timedelta(minutes=2), 10)
         self.assertEqual(self.pg.urls().count("/billing/billpay"), n)
 
     def test_test_purchases_do_not_count_in_live_and_secrets_stay_out_of_logs(self):
@@ -358,12 +380,87 @@ class PaymentFlows(unittest.TestCase):
             self.pc_return(oid)
             self.pg.mode = {}
             self.subscribe("bob")
-        for secret in (AUTH_TOKEN, BILLKEY, payments.TEST_SIGN_KEY, payments.TEST_BILLING_SIGN_KEY, CFG.mkey()):
+        for secret in (AUTH_TOKEN, BILLKEY, TEST_SIGN_KEY, TEST_BILLING_SIGN_KEY, hashlib.sha256(TEST_SIGN_KEY.encode()).hexdigest()):
             self.assertNotIn(secret, err.getvalue())
         self.assertEqual(self.plan_code("bob"), "plus")
         with patch.dict(os.environ, {"HWT_PAYMENTS": "live"}):
             self.assertEqual(self.plan_code("bob"), "free")                   # test grant ignored in live
             self.assertEqual(self.backend.members.revenue(3650)["approved"], 0)
+
+
+    def test_php_only_parallel_callbacks_claim_once(self):
+        # Exercise PHP directly, including its REST writes. No Python routes, store or domain code.
+        def run(op, **params):
+            packet = dict(op=op, env=CFG, project=PROJECT, emulator=EMULATOR, defaults={}, **params)
+            result = subprocess.run([os.environ.get("HWT_PHP_BIN", "php"), str(payments.WORKER)],
+                                    input=json.dumps(packet).encode(), capture_output=True, check=True, timeout=30,
+                                    env={"PATH":os.environ["PATH"]})
+            return json.loads(result.stdout)
+
+        raw = json.dumps({"plan_code":"plus","mode":"one_time","cycle":"monthly","expected_amount":9900,
+                          "idempotency_key":"parallel-key"})
+        oid = run("create", uid="alice1", raw=raw, origin=ORIGIN)["body"]["order_id"]
+        self.pg.oid = oid
+        form = urlencode({"resultCode":"0000", "orderNumber":oid, "mid":CFG["WELCOME_MID"],
+                          "authToken":AUTH_TOKEN, "authUrl":STD+"/api/payAuth", "netCancelUrl":STD+"/api/netcancel"})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(lambda _: run("pc", raw=form), range(2)))
+        self.assertTrue(any(r["redirect"].endswith("result=paid") for r in replies), replies)
+        self.assertEqual(self.pg.paths, ["/api/payAuth"])
+        self.assertEqual(run("get", uid="alice1", oid=oid)["body"]["status"], "paid")
+        self.assertEqual(len(run("history", uid="alice1", raw="")["body"]), 1)
+        self.assertEqual(run("subscription", uid="alice1")["body"]["plan_code"], "plus")
+        grant = self.db.collection("entitlements").document("alice1").get().to_dict()
+        self.assertEqual((grant["planCode"], grant["source"]), ("plus", "subscription"))
+
+    def test_scheduler_and_history_cursor(self):
+        for cycle in ("monthly", "yearly"):
+            oid = self.order(cycle=cycle).json()["order_id"]
+            self.pc_return(oid)
+        first = self.call("GET", "/api/payments/history?limit=1", "alice")
+        self.assertEqual(first.json()[0]["order_id"], oid)
+        self.assertEqual(first.headers["X-Next-Cursor"], oid)
+        second = self.call("GET", "/api/payments/history?limit=1&cursor=" + oid, "alice")
+        self.assertEqual(second.json()[0]["cycle"], "monthly")
+        self.assertNotIn("X-Next-Cursor", second.headers)
+        self.assertEqual(self.call("GET", "/api/payments/history?cursor=" + oid, "bob").status_code, 404)
+        claims = {"email": CFG["PAYMENTS_SCHEDULER_SA"], "email_verified": True}
+        with patch.object(payments, "verify_oidc", return_value=claims) as verify:
+            response = self.client.post("/api/payments/jobs/renew", json={}, headers={"authorization":"Bearer fake"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["due"], 0)
+        verify.assert_called_once_with("fake", CFG["PAYMENTS_JOB_AUDIENCE"])
+
+    def test_foreign_pg_or_other_mode_cannot_claim_order(self):
+        oid = self.order().json()["order_id"]
+        for url in ("https://evil.invalid/api/payAuth", "https://stdpay.paywelcome.co.kr/api/payAuth"):
+            self.pc_return(oid, authUrl=url)
+        self.assertEqual(self.status(oid)["status"], "pending")
+        self.db.collection("paymentOrders").document(oid).update({"pgMode": "live"})
+        self.pc_return(oid)
+        self.assertEqual(self.pg.paths, [])
+        self.assertEqual(self.status(oid)["status"], "pending")
+
+    def test_corrupt_signature_triggers_one_signed_net_cancel(self):
+        original = self.pg.post_form
+
+        def corrupt_reply(url, fields):
+            reply = original(url, fields)
+            if url.endswith("/api/payAuth"):
+                reply["authSignature"] = "invalid"
+            return reply
+
+        oid = self.order().json()["order_id"]
+        with patch.object(self.pg, "post_form", corrupt_reply):
+            self.pc_return(oid)
+            self.pc_return(oid)
+        self.assertEqual(self.pg.paths, ["/api/payAuth", "/api/netcancel"])
+        approval, cancel = [data for _, data in self.pg.calls]
+        self.assertEqual(approval, cancel)
+        self.assertEqual(cancel["signature"], hashlib.sha256(
+            f"authToken={AUTH_TOKEN}&timestamp={approval['timestamp']}".encode()).hexdigest())
+        self.assertEqual(self.status(oid)["status"], "cancelled")
+        self.assertEqual(self.plan_code(), "free")
 
 
 if __name__ == "__main__":

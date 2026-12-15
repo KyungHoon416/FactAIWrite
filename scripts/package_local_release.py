@@ -23,6 +23,8 @@ ENGINE_MODULES = (
 )
 REQUIRED_FILES = (
     "web_starter/app.py",
+    *(f"web_starter/payment/{name}.php" for name in (
+        "common", "firestore", "gateway", "orders", "settlement", "subscriptions", "worker")),
     "web_starter/generation.py",
     "web_starter/static/index.html",
     *(f"web_starter/static/home/{name}" for name in (

@@ -10,16 +10,13 @@ import json
 import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from playwright.sync_api import sync_playwright
 
-from web_starter import payments
+from qa.php_gateway_fixture import php_run
+from qa.test_payments_emulator import TEST_SIGN_KEY
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "web_starter/static"
@@ -33,29 +30,19 @@ AMOUNT = 9900  # Synthetic one-month Plus order, never written to Firestore.
 
 
 def make_order(mid, key):
-    if not mid or not key or mid == payments.TEST_MID or key == payments.TEST_SIGN_KEY:
+    if not mid or not key or mid == "welcometst" or key == TEST_SIGN_KEY:
         raise ValueError("A separate live merchant and signing key are required.")
-    config = payments.PaymentConfig.from_env({
-        "HWT_PAYMENTS": "live", "HWT_PUBLIC_ORIGIN": SITE,
-        "WELCOME_MID": mid, "WELCOME_SIGN_KEY": key,
-    })
-    app = FastAPI()
-    ctx = SimpleNamespace(claims=lambda: {"uid": "fixture"},
-                          backend=lambda: SimpleNamespace(_db=None, members=None))
-    payments.add_routes(app, ctx, config)
-    with patch.object(payments, "PaymentStore") as store, TestClient(app) as client:
-        s = store.return_value
-        s.plan.return_value = dict(active=True, name="Plus", prices={"monthly": AMOUNT},
-                                   example=False, taxType="included")
-        s.user.return_value = {"displayName": "FactAI"}
-        s.subscription.return_value = None
-        s.create_order.side_effect = lambda uid, token, oid, data: (oid, data, True)
-        reply = client.post("/api/payments/orders", json={
-            "plan_code": "plus", "mode": "one_time", "cycle": "monthly",
-            "expected_amount": AMOUNT, "idempotency_key": uuid4().hex,
-        })
-        reply.raise_for_status()
-        order = reply.json()
+    # Generate the same signed fields as the worker without touching any Firestore or approval service.
+    oid = mid + "_" + uuid4().hex[:19]
+    pg = php_run("""
+        $config = new Config($in['env']);
+        $gateway = new Gateway($config, welcomeClient(...));
+        echo json_encode($gateway->forms($in['oid'], $in['order'], 'FactAI', $in['origin']));
+    """, {"env":{"HWT_PAYMENTS":"live", "WELCOME_MID":mid, "WELCOME_SIGN_KEY":key},
+          "oid":oid, "origin":SITE, "order":{"amount":AMOUNT, "mode":"one_time", "cycle":"monthly",
+                                            "goodname":"FactAi Plus 1개월 이용권"}})
+    order = {"order_id":oid, "pg":pg, "amount":AMOUNT, "status":"pending", "test":False,
+             "plan_code":"plus", "mode":"one_time", "cycle":"monthly", "currency":"KRW", "name":"Plus"}
     pc = order["pg"]["pc"]
     if (order["pg"]["env"] != "live" or order["test"] or order["mode"] != "one_time"
             or pc["script_url"] != PG + SDK or pc["close_script_url"] != PG + CLOSE
