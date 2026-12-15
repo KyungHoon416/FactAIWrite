@@ -1076,7 +1076,24 @@
   const paymentMoney = (amount, currency) => new Intl.NumberFormat('ko-KR', {style:'currency',currency:currency || 'KRW'}).format(amount);
   const paymentRows = entries => add(node('dl',null,'portal-summary'),entries.flatMap(([key,value])=>[node('dt',key),node('dd',value)]));
   const policyLink = (label,href) => node('a',label,'portal-link',{href,target:'_blank',rel:'noopener'});
+  // The live merchant is approved for one-time passes only. Billing requires its own MID.
+  const offerRecurring = false;
   const canCheckout = plan => auth.paymentMode === 'live' && plan.example === false;
+  function planDetails(plan) {
+    const {monthly,yearly}=plan.prices || {};
+    const format=amount=>Number.isSafeInteger(amount) && amount>0 ? paymentMoney(amount,plan.currency) : '미정';
+    const description=plan.example===false ? '현재 온라인 결제를 이용할 수 없습니다.' :
+      '표시된 금액은 예시입니다. 판매 가격이 확정되면 이 화면에서 결제할 수 있습니다.';
+    openModal(plan.name+' 요금제 상세',description,(body,dialog)=>{
+      const rows=[['1개월',format(monthly)],['1년',format(yearly)]];
+      if (Number.isSafeInteger(yearly) && yearly>0) rows.push(['월 환산 금액',format(Math.round(yearly/12))]);
+      if (Number.isSafeInteger(monthly) && Number.isSafeInteger(yearly) && yearly>0 && monthly*12>yearly)
+        rows.push(['연간 절약액',format(monthly*12-yearly)]);
+      body.append(paymentRows(rows));
+      if (auth.betaFree) body.append(node('p','무료 베타 기간에는 월 분석 횟수와 글자 수 제한이 없습니다.'));
+      body.append(actions(link('요금제 문의','support'),button('확인',()=>dialog.close(),'primary')));
+    });
+  }
   function paymentCheckout(plan) {
     if (!canCheckout(plan)) return;
     if (!realProfile()) return navigate('login');
@@ -1086,20 +1103,22 @@
       const mode = selectField('결제 방식','payment-mode',{one_time:'1회 결제 (이용권)',recurring:'자동 갱신 (정기결제)'},'one_time');
       const cycle = selectField('이용 기간','payment-cycle',{monthly:'1개월 (월간)',yearly:'1년 (연간)'},'monthly');
       const feedback = node('p','','portal-form-error',{role:'alert'});
-      const details = node('div',null,'portal-form');
-      add(body,mode.wrap,cycle.wrap,feedback,details);
+      const details = node('div',null,'portal-form payment-confirmation');
+      add(body,offerRecurring ? mode.wrap : null,cycle.wrap,feedback,details);
       function draw() {
         details.replaceChildren();
-        const recurring = mode.input.value === 'recurring';
+        const recurring = offerRecurring && mode.input.value === 'recurring';
         const code = cycle.input.value;
         const amount = prices[code];
         const priced = Number.isSafeInteger(amount) && amount > 0;
         const price = priced ? paymentMoney(amount,plan.currency) : '금액 미정';
         const {start,end,next} = paymentPeriod(code);
-        const rows = [['플랜',plan.name],['결제 금액',price],['예상 이용 기간',start+' ~ '+end]];
+        const rows = [['플랜',plan.name],['결제 방식',recurring?'자동 갱신':'1회 결제 (이용권)'],['결제 금액 (부가세 포함)',price],['예상 이용 기간',start+' ~ '+end]];
         if (recurring) rows.push(['첫 결제일',start],['다음 결제일',next],[code==='monthly'?'매월 결제 금액':'매년 결제 금액',price]);
-        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 마이페이지 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 이용권이 만료됩니다.'),
-          node('p','자동 갱신 해지는 다음 결제를 중단합니다. 이미 결제한 회차의 청약철회·환불은 별도로 신청할 수 있습니다.'),
+        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 마이페이지 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 자동 결제 없이 이용권이 만료됩니다.'),
+          auth.betaFree ? node('p','무료 베타 기간에는 모든 플랜에서 월 분석 횟수와 글자 수 제한이 없습니다. 문서 서버 보관과 문장 생성은 제공하지 않습니다.') : null,
+          plan.code==='team' ? node('p','Team 이용권에는 현재 팀 협업 기능이 포함되지 않습니다.') : null,
+          node('p','청약철회·환불은 주문번호와 신청 사유를 적어 고객지원에 요청해 주세요.'),
           actions(policyLink('이용약관','/terms.html'),policyLink('환불 규정','/payment-refund.html')));
         details.append(node('small','결제 고지 버전 '+paymentNoticeVersion));
         const noticeVersion = paymentNoticeVersion;
@@ -1119,7 +1138,7 @@
           checks.forEach(c=>c.disabled=true);
           feedback.textContent='';
           attemptKey ||= crypto.randomUUID();
-          const request = {plan_code:plan.code, cycle:code, mode:mode.input.value,
+          const request = {plan_code:plan.code, cycle:code, mode:recurring?'recurring':'one_time',
             expected_amount:amount, idempotency_key:attemptKey};
           if (recurring) request.auto_renew_consent = {agreed:true, amount, cycle:code, notice_version:noticeVersion};
           try {
@@ -1330,22 +1349,21 @@
     const list=await auth.plans();
     if(!list?.length) throw new Error('등록된 요금제가 없습니다.');
     const beta=auth.betaFree;
-    root.append(heading('PLANS','요금제 안내',beta?'무료 베타 기간에는 분석 한도가 적용되지 않습니다. 문서 보관 한도는 유지됩니다.':'계정별 실제 잔여량은 사용량에서 확인하세요.',link('사용량','usage')));
+    root.append(heading('PLANS','요금제 안내',beta?'무료 베타 기간에는 모든 플랜에서 월 분석 횟수와 글자 수 제한이 없습니다.':'계정별 실제 잔여량은 사용량에서 확인하세요.',link('사용량','usage')));
     const grid=node('div',null,'portal-plan-grid');
     for(const p of list){
-      const box=card(p.name,p.description);
+      const box=card(p.name,p.code==='team'?'현재 팀 협업 기능은 제공하지 않습니다.':p.description);
       const price=value=>Number.isFinite(value)?new Intl.NumberFormat('ko-KR',{style:'currency',currency:p.currency||'KRW'}).format(value):'미정';
       const l=p.limits;
-      add(box,node('span',p.example===false?'등록 가격':'예시 가격','portal-pill'),
-        node('h3','월 '+price(p.prices?.monthly)+' · 연 '+price(p.prices?.yearly)),
-        node('p','문서 보관 '+number(l.maxDocuments)+'개'),
+      add(box,node('span',p.code==='free'?'무료':p.example===false?'부가세 포함':'예시 가격','portal-pill'),
+        node('h3','1개월 '+price(p.prices?.monthly)+' · 1년 '+price(p.prices?.yearly)),
+        node('p','문서는 현재 브라우저에서만 처리됩니다.'),
         node('p',(beta?'베타 중 미적용 · ':'')+'월 '+number(l.monthlyReviews)+'회 / '+number(l.monthlyChars)+'자'),
         node('p',beta||l.generation?'문장 생성 기능은 현재 편집기에서 사용하지 않습니다.':'규칙 제안만 가능'));
       if (['plus','team'].includes(p.code)) {
-        const enabled = canCheckout(p);
-        const buy = button(enabled ? (realProfile()?'결제하기':'로그인 후 결제하기') : '결제 준비 중',()=>paymentCheckout(p),'primary');
-        buy.disabled = !enabled;
-        box.append(buy);
+        box.append(canCheckout(p)
+          ? button(realProfile()?'결제하기':'로그인 후 결제하기',()=>paymentCheckout(p),'primary')
+          : button(p.name+' 자세히 보기',()=>planDetails(p),'primary'));
       }
       grid.append(box);
     }
