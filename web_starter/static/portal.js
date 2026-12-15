@@ -1179,8 +1179,14 @@
       const order = await auth.api('/api/payments/orders/'+encodeURIComponent(oid),null,'GET');
       box.replaceChildren(node('h2',orderLabels[order.status] || '주문 상태 미확인'));
       if (order.reason) box.append(node('p',order.reason));
-      if (!['paid','failed','cancelled','refunded'].includes(order.status)) box.append(retry);
-      else box.append(link('마이페이지 보기','account'));
+      if (order.status === 'paid' && order.name && order.start && order.end) {
+        box.append(paymentRows([['플랜',order.name],['이용 기간',order.start+' ~ '+order.end],
+          ['결제 금액',paymentMoney(order.amount,order.currency)]]));
+      }
+      if (!['paid','failed','cancelled','refunded'].includes(order.status)) {
+        box.append(node('p','아직 결제 완료가 확인되지 않았습니다. 인증을 마쳤다면 다시 결제하지 말고 주문 상태를 확인해 주세요.'),
+          actions(retry,link('고객지원','support')));
+      } else box.append(link('마이페이지 보기','account'));
     } catch(error) {
       box.replaceChildren(node('p',error.detail || '주문 상태를 조회하지 못했습니다.'),retry);
     }
