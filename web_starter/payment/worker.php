@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // Private PHP application. The authenticated gateway supplies identity and route, never the browser.
-if (PHP_SAPI !== 'cli') {
+if (PHP_SAPI !== 'cli' && !defined('FACTAI_STANDARD_RETURN')) {
     http_response_code(404);
     exit;
 }
@@ -100,6 +100,6 @@ function worker(Closure $connect): void
     echo json_encode($response, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 }
 
-if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     worker(welcomeClient(...));
 }

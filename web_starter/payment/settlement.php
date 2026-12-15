@@ -166,7 +166,7 @@ trait Settlement
         return $this->approve($oid, $o, $r['P_TID'], $r['P_TYPE'] ?? '', $cancel);
     }
 
-    public function callback(array $form, bool $mobile): array
+    public function callback(array $form, bool $mobile, bool $standardOnly = false): array
     {
         $oid = $mobile ? (($form['P_NOTI'] ?? '') ?: ($form['P_OID'] ?? '')) : ($form['orderNumber'] ?? '');
         $page = '/pages/billing/#billing?';
@@ -176,9 +176,10 @@ trait Settlement
         $redirect = $page.'payment='.$oid.'&result=';
         try {
             // Both successful and failed callbacks compete for the same pending order.
-            $order = $this->db->atomic(function () use ($oid, $form, $mobile) {
+            $order = $this->db->atomic(function () use ($oid, $form, $mobile, $standardOnly) {
                 $o = $this->db->get('paymentOrders', $oid);
-                if (!$o || ($o['pgMode'] ?? '') !== $this->cfg->mode || $o['kind'] === 'renewal') {
+                if (!$o || ($o['pgMode'] ?? '') !== $this->cfg->mode || $o['kind'] === 'renewal'
+                    || ($standardOnly && ($o['mode'] !== 'one_time' || $o['kind'] !== 'pass'))) {
                     return 'failed';
                 }
                 if ($o['status'] !== 'pending') {
