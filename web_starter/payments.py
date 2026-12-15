@@ -81,6 +81,7 @@ REASONS = {  # user-facing text per internal reason code
     "record_failed": "결제 처리 중 오류가 발생해 결제를 취소했습니다.",
     "approval_unreachable": "결제 결과를 확인하지 못해 결제를 취소했습니다.",
     "unconfirmed": "결제 결과를 확인하고 있습니다. 잠시 후 다시 확인해 주세요.",
+    "reconciliation": "결제대행사의 승인·취소 결과가 확인되지 않았습니다. 결제 내역을 확인한 뒤 고객지원에 문의해 주세요.",
     "first_charge_failed": "카드 등록은 되었지만 첫 결제가 승인되지 않았습니다.",
     "billing_key_failed": "자동 결제용 카드 등록에 실패했습니다.",
     "renewal_failed": "자동 갱신 결제가 승인되지 않았습니다. 남은 기간까지 이용할 수 있습니다.",
@@ -207,7 +208,10 @@ def _http(url, data):
         with urlopen(request, timeout=HTTP_TIMEOUT) as response:
             return response.read(64 * 1024)
     except (URLError, TimeoutError, OSError) as error:
-        raise PaymentError("network:" + type(error).__name__) from None
+        # urllib wraps connection timeouts, DNS and TLS errors. Never log URLs,
+        # approval tokens or the exception message.
+        cause = error.reason if isinstance(error, URLError) and isinstance(error.reason, OSError) else error
+        raise PaymentError("network:" + type(cause).__name__) from None
 
 
 def post_form(url, data):
@@ -557,8 +561,9 @@ def order_view(oid, d):
             "start": iso_day(kst_date(start)), "end": iso_day(kst_date(end) - timedelta(days=1)) if end else None,
             "next": iso_day(kst_date(end)) if end and d.get("mode") == "recurring" else None,
             "reason": REASONS.get(d.get("reason")) if status in ("failed", "cancelled", "confirming") else None}
-    if status == "confirming" and not view["reason"]:
-        view["reason"] = REASONS["unconfirmed"]
+    if status == "confirming":
+        # A failed approval attempt is not proof that the subsequent cancellation succeeded.
+        view["reason"] = REASONS["reconciliation" if d.get("needsReconciliation") else "unconfirmed"]
     return view
 
 

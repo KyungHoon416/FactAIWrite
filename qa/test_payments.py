@@ -30,6 +30,22 @@ class Helpers(unittest.TestCase):
         self.assertEqual(payments.auth_signature("m", "1000007", "o", "9900"),
                          hashlib.sha256(b"TotPrice=9900&mid=m&tstamp=1000007").hexdigest())
 
+    def test_uncertain_payment_never_claims_cancellation(self):
+        for reason in ("approval_unreachable", "record_failed", "verification_failed"):
+            order = {"status": "confirming", "reason": reason, "needsReconciliation": True}
+            self.assertIn("확인되지 않았습니다", payments.order_view("fixture", order)["reason"])
+            order["needsReconciliation"] = False
+            self.assertEqual(payments.order_view("fixture", order)["reason"], payments.REASONS["unconfirmed"])
+            order["status"] = "cancelled"
+            self.assertIn("취소했습니다", payments.order_view("fixture", order)["reason"])
+
+    def test_pg_connection_error_is_specific_without_exposing_the_request(self):
+        wrapped = payments.URLError(TimeoutError("private-error"))
+        with patch.object(payments, "urlopen", side_effect=wrapped) as send:
+            with self.assertRaisesRegex(payments.PaymentError, "^network:TimeoutError$"):
+                payments.post_form("https://example.invalid/private-url", {"authToken": "synthetic-only"})
+            send.assert_called_once()
+
     def test_config_modes_never_mix(self):
         self.assertEqual(payments.PaymentConfig.from_env({}).mode, "off")
         self.assertEqual(payments.PaymentConfig.from_env({"HWT_PAYMENTS": "live"}).mode, "off")
