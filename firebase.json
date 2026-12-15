@@ -37,7 +37,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://apis.google.com https://tstdpay.paywelcome.co.kr https://stdpay.paywelcome.co.kr; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://factaiwrite.firebaseapp.com https://accounts.google.com 'self' https://tstdpay.paywelcome.co.kr https://stdpay.paywelcome.co.kr; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://tmobile.paywelcome.co.kr https://mobile.paywelcome.co.kr https://tstdpay.paywelcome.co.kr https://stdpay.paywelcome.co.kr"
+            "value": "default-src 'self'; script-src 'self' https://apis.google.com https://stdpay.paywelcome.co.kr; style-src 'self'; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://factaiwrite.firebaseapp.com https://accounts.google.com 'self' https://stdpay.paywelcome.co.kr; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://mobile.paywelcome.co.kr https://stdpay.paywelcome.co.kr"
           }
         ]
       },
@@ -64,7 +64,20 @@
         "headers": [
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr; style-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr; img-src 'self' data: https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr; frame-src https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr 'self'; form-action 'self' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr https://mobile.paywelcome.co.kr https://tmobile.paywelcome.co.kr; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            "value": "default-src 'none'; script-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr; style-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr; img-src 'self' data: https://stdpay.paywelcome.co.kr; frame-src https://stdpay.paywelcome.co.kr 'self'; form-action 'self' https://stdpay.paywelcome.co.kr https://mobile.paywelcome.co.kr; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+          }
+        ]
+      },
+      {
+        "source": "/payments/checkout.html",
+        "headers": [
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'none'; script-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr; style-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr; img-src 'self' data: https://stdpay.paywelcome.co.kr; frame-src https://stdpay.paywelcome.co.kr 'self'; form-action 'self' https://stdpay.paywelcome.co.kr https://mobile.paywelcome.co.kr; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
           }
         ]
       },
@@ -77,7 +90,7 @@
           },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'none'; script-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr; style-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr; img-src 'self' data: https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr; frame-src https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr 'self'; form-action 'self' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr https://mobile.paywelcome.co.kr https://tmobile.paywelcome.co.kr; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self' https://stdpay.paywelcome.co.kr https://tstdpay.paywelcome.co.kr"
+            "value": "default-src 'none'; script-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr; style-src 'self' 'unsafe-inline' https://stdpay.paywelcome.co.kr; img-src 'self' data: https://stdpay.paywelcome.co.kr; frame-src https://stdpay.paywelcome.co.kr 'self'; form-action 'self' https://stdpay.paywelcome.co.kr https://mobile.paywelcome.co.kr; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self' https://stdpay.paywelcome.co.kr"
           }
         ]
       }
