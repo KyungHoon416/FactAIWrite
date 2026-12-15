@@ -92,7 +92,7 @@ class FakePG:
 
 @unittest.skipUnless(PHP and EMULATOR and EMULATOR.startswith(("127.0.0.1:", "localhost:"))
                      and PROJECT.startswith("demo-"), "requires local demo Firestore and PHP 8.2+")
-class PaymentFlows(unittest.TestCase):
+class PaymentFixture(unittest.TestCase):
     def setUp(self):
         from google.cloud import firestore
         req = urllib.request.Request(f"http://{EMULATOR}/emulator/v1/projects/{PROJECT}/databases/(default)/documents",
@@ -176,6 +176,9 @@ class PaymentFlows(unittest.TestCase):
     def plan_code(self, who="alice"):
         return self.call("POST", "/api/session", who, {}).json()["plan_code"]
 
+
+
+class PaymentFlows(PaymentFixture):
     # -- orders ------------------------------------------------------------------------------
     def test_order_matrix_and_guards(self):
         for plan in ("plus", "team"):

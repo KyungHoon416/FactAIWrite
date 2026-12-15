@@ -116,7 +116,7 @@ def loopback(test, pg):
     test.addCleanup(server.shutdown)
     entry = folder / "fixture.php"
     entry.write_text("""<?php
-require %s;
+require_once %s;
 function fixtureClient(string $url, bool $standard = false): CurlHandle|Closure {
     if ($standard) {
         welcomeClient($url, true); // enforce the same URL checks before loopback

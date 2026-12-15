@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-// Private CLI client. Never serve this file, print request data or follow redirects.
-if (PHP_SAPI !== 'cli') {
+// Private PG client. Never serve this file, print request data or follow redirects.
+if (PHP_SAPI !== 'cli' && !defined('FACTAI_STANDARD_RETURN')) {
     http_response_code(404);
     exit;
 }
@@ -31,7 +31,7 @@ function welcomeClient(string $url, bool $standard = false): CurlHandle|Closure
     return $ch;
 }
 
-// Standard approvals and network cancellations only. The CLI uses PHP's
+// Standard approvals and network cancellations only. Use PHP's
 // verified TLS defaults. Never replay a POST after a partial write or read.
 function welcomeSocket(string $host)
 {

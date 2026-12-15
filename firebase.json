@@ -101,6 +101,14 @@
     ],
     "rewrites": [
       {
+        "source": "/api/payments/welcome/return",
+        "run": {"serviceId": "factai-pg", "region": "asia-northeast3"}
+      },
+      {
+        "source": "/api/payments/welcome/mobile-return",
+        "run": {"serviceId": "factai-pg", "region": "asia-northeast3"}
+      },
+      {
         "source": "/api/**",
         "run": {
           "serviceId": "hwt-api",
