@@ -93,6 +93,12 @@ def exercise(order, live, screenshot):
                         "/payments/gateway.js", "/payments/overlay.css"}:
                 return r.fulfill(path=STATIC / path[1:], headers=security_headers(path))
         if u.scheme == "https" and u.netloc == "stdpay.paywelcome.co.kr":
+            # V003 on /payMain/pay if the PG cannot identify the merchant origin.
+            # Neither the checkout path nor the order fragment belongs in Referer.
+            if path == START or (not live and path == SDK):
+                if req.all_headers().get("referer") != SITE + "/":
+                    issues.append("missing or excessive PG referrer")
+                    return r.abort()
             if not live and path == SDK and req.method == "GET":
                 return r.fulfill(content_type="application/javascript", body="""
                     window.INIStdPay={pay:id=>{
@@ -134,6 +140,7 @@ def exercise(order, live, screenshot):
             assert page.goto(pricing).status == 200
             if live:
                 page.get_by_role("heading", name="Plus", exact=True).wait_for()
+                page.wait_for_load_state("networkidle")
                 print("Deployed pricing loaded, disabled sales buttons:",
                       page.get_by_role("button", name="결제 준비 중").count())
                 # Component test only. This order is signed locally; there is no
@@ -164,9 +171,27 @@ def exercise(order, live, screenshot):
             frame.locator("#welcome-pay-form").wait_for(state="attached")
             assert not page.evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('welcome-order:'))")
             if live:
-                card = frame.frame_locator("#inicisModalDiv iframe")
-                card.locator('input[type="checkbox"]:visible').nth(2).wait_for()
-                card.locator("body").evaluate("""async () => {
+                # The SDK builds its own frame tree. Inspect the rendered PG frame
+                # by origin and visible controls, independently of the SDK's wrapper IDs.
+                card = None
+                for _ in range(100):
+                    page.wait_for_timeout(150)
+                    if issues or any(method == "POST" for method, _ in blocked):
+                        break
+                    if (CARD, 200) not in responses:
+                        continue
+                    for child in page.frames[1:]:
+                        if not child.url.startswith(PG + "/"):
+                            continue
+                        if child.locator('input[type="checkbox"]:visible').count() < 3:
+                            continue
+                        if child.frame_element().is_visible():
+                            card = child
+                            break
+                    if card:
+                        break
+                assert card, ("PG card selector unavailable", issues, blocked[:5])
+                card.evaluate("""async () => {
                     await document.fonts.ready;
                     await new Promise(requestAnimationFrame);
                 }""")

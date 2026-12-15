@@ -72,6 +72,10 @@
         "source": "/payments/checkout.html",
         "headers": [
           {
+            "key": "Referrer-Policy",
+            "value": "strict-origin"
+          },
+          {
             "key": "X-Frame-Options",
             "value": "SAMEORIGIN"
           },
