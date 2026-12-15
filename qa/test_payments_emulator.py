@@ -56,7 +56,7 @@ class FakePG:
         if url.endswith("/api/payAuth"):
             if m.get("auth") == "unknown":
                 raise TimeoutError("network:TimeoutError")
-            r = {"resultCode": "0000", "tid": self._tid(), "MOID": self.oid, "TotPrice": data["price"], "payMethod": "Card"}
+            r = {"resultCode": "0000", "tid": self._tid(), "MOID": self.oid, "TotPrice": str(self.amount), "payMethod": "Card"}
             r.update(m.get("auth_override", {}))
             r["authSignature"] = expected_signature(CFG["WELCOME_MID"], data["timestamp"], r["MOID"], r["TotPrice"])
             return r
@@ -251,6 +251,9 @@ class PaymentFlows(unittest.TestCase):
             oid = self.order().json()["order_id"]
             self.assertTrue(self.pc_return(oid).headers["location"].endswith("result=failed"))
             self.assertEqual(self.status(oid)["status"], "cancelled")
+            approval, cancel = self.pg.calls[-2:]
+            self.assertEqual(set(approval[1]), {"mid", "authToken", "signature", "timestamp", "charset", "format"})
+            self.assertEqual(approval[1], cancel[1])
         self.pg.mode = {"auth": "unknown", "netcancel": "unknown"}
         oid = self.order().json()["order_id"]
         self.assertTrue(self.pc_return(oid).headers["location"].endswith("result=confirming"))
@@ -400,7 +403,7 @@ class PaymentFlows(unittest.TestCase):
         raw = json.dumps({"plan_code":"plus","mode":"one_time","cycle":"monthly","expected_amount":9900,
                           "idempotency_key":"parallel-key"})
         oid = run("create", uid="alice1", raw=raw, origin=ORIGIN)["body"]["order_id"]
-        self.pg.oid = oid
+        self.pg.oid, self.pg.amount = oid, 9900
         form = urlencode({"resultCode":"0000", "orderNumber":oid, "mid":CFG["WELCOME_MID"],
                           "authToken":AUTH_TOKEN, "authUrl":STD+"/api/payAuth", "netCancelUrl":STD+"/api/netcancel"})
         with ThreadPoolExecutor(max_workers=2) as pool:

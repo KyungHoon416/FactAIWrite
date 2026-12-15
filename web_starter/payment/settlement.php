@@ -105,7 +105,7 @@ trait Settlement
     private function pc(string $oid, array $o, array $f): string
     {
         $ts = milliseconds();
-        $fields = ['mid' => $this->cfg->mid, 'authToken' => $f['authToken'], 'price' => (string)$o['amount'],
+        $fields = ['mid' => $this->cfg->mid, 'authToken' => $f['authToken'],
             'timestamp' => $ts, 'charset' => 'UTF-8', 'format' => 'JSON'];
         $cancel = fn() => ($this->pg->pc($f['netCancelUrl'], $fields)['resultCode'] ?? '') === '0000';
         try {
@@ -120,8 +120,8 @@ trait Settlement
             $this->mark($oid, 'failed', 'pg_declined', ['pgCode' => safeCode($r['resultCode'])]);
             return 'failed';
         }
-        $expected = authSignature($this->cfg->mid, $ts, $oid, $fields['price']);
-        if (($r['MOID'] ?? null) !== $oid || (string)($r['TotPrice'] ?? '') !== $fields['price']
+        $expected = authSignature($this->cfg->mid, $ts, $oid, (string)$o['amount']);
+        if (($r['MOID'] ?? null) !== $oid || (string)($r['TotPrice'] ?? '') !== (string)$o['amount']
             || !validId($r['tid'] ?? null) || !is_string($r['authSignature'] ?? null)
             || !hash_equals($expected, $r['authSignature']) || ($r['mid'] ?? $this->cfg->mid) !== $this->cfg->mid) {
             return $this->undo($oid, 'verification_failed', $cancel);

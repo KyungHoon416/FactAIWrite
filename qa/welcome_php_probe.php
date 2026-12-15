@@ -12,6 +12,23 @@ foreach ([
     'mobile' => 'https://mobile.paywelcome.co.kr/',
     'payapi' => 'https://payapi.paywelcome.co.kr/',
 ] as $name => $url) {
+    $host = parse_url($url, PHP_URL_HOST);
+    $started = hrtime(true);
+    try {
+        $socket = welcomeSocket($host);
+        $result = 'TLS OK';
+        if ($name === 'pc' || $name === 'control') {
+            stream_set_timeout($socket, 5);
+            $path = parse_url($url, PHP_URL_PATH);
+            fwrite($socket, "GET $path HTTP/1.0\r\nHost: $host\r\nConnection: close\r\n\r\n");
+            $result = preg_match('~^HTTP/1\.[01] ([0-9]{3}) ~', (string)fgets($socket, 128), $m)
+                ? 'HTTP '.$m[1] : 'no response';
+        }
+        fclose($socket);
+    } catch (RuntimeException $e) {
+        $result = 'socket error '.$e->getCode();
+    }
+    printf("factai-socket %s %s total=%.3fs\n", $name, $result, (hrtime(true) - $started) / 1e9);
     $start = date('Y-m-d H:i:s');
     if ($name === 'control') {
         $ch = curl_init($url);

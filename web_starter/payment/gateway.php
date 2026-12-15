@@ -7,10 +7,13 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-function welcomeClient(string $url): CurlHandle
+function welcomeClient(string $url, bool $standard = false): CurlHandle|Closure
 {
     if (!preg_match('~\Ahttps://(?:[a-z0-9-]+\.)*paywelcome\.co\.kr(?::443)?(?:[/?][^\x00-\x20\\\\#]*)?\z~iD', $url)) {
         throw new InvalidArgumentException();
+    }
+    if ($standard) {
+        return static fn(string $data): string => welcomeSocketPost($url, $data, welcomeSocket(...));
     }
     $ch = curl_init($url);
     if (!$ch || !curl_setopt_array($ch, [
@@ -28,7 +31,95 @@ function welcomeClient(string $url): CurlHandle
     return $ch;
 }
 
-function welcomePost(CurlHandle $ch, array $fields): string
+// Standard approvals and network cancellations only. The CLI uses PHP's
+// verified TLS defaults. Never replay a POST after a partial write or read.
+function welcomeSocket(string $host)
+{
+    $start = hrtime(true);
+    $socket = @fsockopen('ssl://'.$host, 443, $errno, $message, 5);
+    if (!$socket) {
+        $timeout = in_array($errno, [60, 110, 10060], true) || hrtime(true) - $start >= 5_000_000_000;
+        throw new RuntimeException('', $timeout ? 28 : ($errno === 0 ? 35 : 7));
+    }
+    return $socket;
+}
+
+function welcomeSocketPost(string $url, string $data, Closure $open): string
+{
+    $parts = parse_url($url);
+    $host = $parts['host'];
+    $path = ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
+    $request = "POST $path HTTP/1.0\r\nConnection: close\r\nHost: $host\r\n"
+        ."Content-Type: application/x-www-form-urlencoded\r\nContent-Length: ".strlen($data)
+        ."\r\nAccept: */*\r\n\r\n".$data;
+    $socket = $open($host);
+    try {
+        $deadline = hrtime(true) + 15_000_000_000;
+        $limit = static function () use ($socket, $deadline): void {
+            $us = intdiv($deadline - hrtime(true), 1000);
+            if ($us <= 0 || stream_get_meta_data($socket)['timed_out']) {
+                throw new RuntimeException('', 28);
+            }
+            stream_set_timeout($socket, intdiv($us, 1000000), $us % 1000000);
+        };
+        for ($pos = 0; $pos < strlen($request); $pos += $written) {
+            $limit();
+            $written = @fwrite($socket, substr($request, $pos));
+            if (!$written) {
+                $limit();
+                throw new RuntimeException('', 55);
+            }
+        }
+        $response = '';
+        $length = null;
+        $headers = true;
+        while ($headers || $length === null || strlen($response) < $length) {
+            $limit();
+            $chunk = @fread($socket, 8192);
+            if ($chunk === false || $chunk === '') {
+                $limit();
+                if ($chunk === '' && feof($socket) && !$headers && $length === null) {
+                    break;
+                }
+                throw new RuntimeException('', 56);
+            }
+            $response .= $chunk;
+            if ($headers) {
+                $end = strpos($response, "\r\n\r\n");
+                if (($end === false ? strlen($response) : $end) > 16384) {
+                    throw new RuntimeException('', 23);
+                }
+                if ($end === false) {
+                    continue;
+                }
+                $head = substr($response, 0, $end);
+                $response = substr($response, $end + 4);
+                $headers = false;
+                if (!preg_match('~^HTTP/1\.[01] 2\d\d(?: |\\r|$)~', $head)
+                    || preg_match('/^Transfer-Encoding:/im', $head)) {
+                    throw new RuntimeException('', 22);
+                }
+                if (preg_match_all('/^Content-Length:([^\r\n]*)/im', $head, $matches)) {
+                    if (count($matches[1]) !== 1 || !ctype_digit(trim($matches[1][0]))) {
+                        throw new RuntimeException('', 56);
+                    }
+                    $length = (int)trim($matches[1][0]);
+                }
+            }
+            if (strlen($response) > 65536 || $length > 65536) {
+                throw new RuntimeException('', 23);
+            }
+        }
+        if ($length !== null && strlen($response) !== $length) {
+            throw new RuntimeException('', 56);
+        }
+        return $response;
+    } finally {
+        fclose($socket);
+    }
+}
+
+function welcomePost(CurlHandle|Closure $ch, array $fields): string
 {
     if (array_key_exists('authToken', $fields)) {
         // PC approval and its network cancellation use the same original token + timestamp.
@@ -38,11 +129,15 @@ function welcomePost(CurlHandle $ch, array $fields): string
         }
         $fields['signature'] = hash('sha256', 'authToken='.$fields['authToken'].'&timestamp='.$fields['timestamp']);
     }
+    $data = http_build_query($fields, '', '&', PHP_QUERY_RFC1738);
+    if ($ch instanceof Closure) {
+        return $ch($data);
+    }
     $body = '';
     if (!curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded; charset=UTF-8', 'Expect:'],
-        CURLOPT_POSTFIELDS => http_build_query($fields, '', '&', PHP_QUERY_RFC1738),
+        CURLOPT_POSTFIELDS => $data,
         CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
             if (strlen($body) + strlen($chunk) > 65536) {
                 return 0;
@@ -77,10 +172,10 @@ final class Gateway
         return (bool)preg_match('~\Ahttps://'.$host.'(?::443)?/[^\x00-\x20\\\\#]*\z~iD', $url);
     }
 
-    private function send(string $url, array $data, bool $mobile = false): array
+    private function send(string $url, array $data, bool $mobile = false, bool $standard = false): array
     {
         try {
-            $body = welcomePost(($this->connect)($url), $data);
+            $body = welcomePost(($this->connect)($url, $standard), $data);
             if ($mobile) {
                 if (!preg_match('//u', $body)) {
                     $body = iconv('EUC-KR', 'UTF-8', $body);
@@ -108,7 +203,7 @@ final class Gateway
         if (!$this->accepts($url, 'std')) {
             throw new GatewayFailure();
         }
-        return $this->send($url, $fields);
+        return $this->send($url, $fields, standard: true);
     }
 
     public function mobile(string $url, string $tid, string $mid): array
@@ -116,7 +211,7 @@ final class Gateway
         if (!$this->accepts($url, 'mobile')) {
             throw new GatewayFailure();
         }
-        return $this->send($url, ['P_TID' => $tid, 'P_MID' => $mid], true);
+        return $this->send($url, ['P_TID' => $tid, 'P_MID' => $mid], mobile: true, standard: true);
     }
 
     private function api(string $path, array $fields, bool $billing): array
