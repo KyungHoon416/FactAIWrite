@@ -1,74 +1,114 @@
-"""Welcome Payments helpers and gateway scope. No network, no Firestore (flows: test_payments_emulator)."""
-from datetime import date, datetime, timezone
+"""Payment authentication and PHP domain checks, without a live gateway."""
+import base64
 import hashlib
+from types import SimpleNamespace
+import subprocess
 import unittest
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from qa.php_gateway_fixture import PHP, php_run
 from qa.test_accounts import FakeBackend, HOST, ORIGIN
+from qa.test_payments_emulator import TEST_SIGN_KEY, TEST_BILLING_SIGN_KEY, expected_signature
 from web_starter import app as service
 from web_starter import payments
 from web_starter.accounts import build_router
 from web_starter.config import Deployment
 
-TEST = payments.PaymentConfig.from_env({"HWT_PAYMENTS": "test"})
 
-
+@unittest.skipUnless(PHP, "requires PHP 8.2+ CLI with curl")
 class Helpers(unittest.TestCase):
     def test_pc_signature_matches_manual_example(self):
-        self.assertEqual(payments.signature({"timestamp": "1361252896871", "price": "1004", "mKey": "12345",
-                                             "oid": "welcometst_1361252896871"}),
-                         "083f75c7ebde67b850bd9756659a0b543d7457de38adb2b5b688caec374cead1")
-        self.assertEqual(TEST.mkey(), hashlib.sha256(payments.TEST_SIGN_KEY.encode()).hexdigest())
-        self.assertEqual(TEST.mkey(billing=True), hashlib.sha256(payments.TEST_BILLING_SIGN_KEY.encode()).hexdigest())
+        values = php_run("""
+            $config = new Config(['HWT_PAYMENTS'=>'test']);
+            echo json_encode([digest(['mKey'=>'12345', 'oid'=>'welcometst_1361252896871',
+                'price'=>'1004','timestamp'=>'1361252896871']), $config->mkey(), $config->mkey(true)]);
+        """)
+        self.assertEqual(values, ["083f75c7ebde67b850bd9756659a0b543d7457de38adb2b5b688caec374cead1",
+                                  hashlib.sha256(TEST_SIGN_KEY.encode()).hexdigest(),
+                                  hashlib.sha256(TEST_BILLING_SIGN_KEY.encode()).hexdigest()])
 
     def test_ordered_signatures_keep_documented_order(self):
-        # Mobile: mkey, P_AMT, P_OID, P_TIMESTAMP (manual 1.x, not alphabetical); PAYAPI: mid, mkey, ...
-        self.assertEqual(payments.ordered_signature([("mkey", "k"), ("P_AMT", "1000"), ("P_OID", "o"), ("P_TIMESTAMP", "1")]),
-                         hashlib.sha256(b"mkey=k&P_AMT=1000&P_OID=o&P_TIMESTAMP=1").hexdigest())
-        self.assertEqual(payments.auth_signature("m", "1000007", "o", "9900"),
-                         hashlib.sha256(b"TotPrice=9900&mid=m&tstamp=1000007").hexdigest())
+        actual = php_run("""
+            $results = [digest(['mkey'=>'k','P_AMT'=>'1000','P_OID'=>'o','P_TIMESTAMP'=>'1'])];
+            for ($i=0; $i<10; $i++) $results[] = authSignature('m', '100000'.$i, 'o', '9900');
+            echo json_encode($results);
+        """)
+        self.assertEqual(actual[0], hashlib.sha256(b"mkey=k&P_AMT=1000&P_OID=o&P_TIMESTAMP=1").hexdigest())
+        self.assertEqual(actual[1:], [expected_signature("m", f"100000{i}", "o", "9900") for i in range(10)])
 
     def test_uncertain_payment_never_claims_cancellation(self):
         for reason in ("approval_unreachable", "record_failed", "verification_failed"):
-            order = {"status": "confirming", "reason": reason, "needsReconciliation": True}
-            self.assertIn("확인되지 않았습니다", payments.order_view("fixture", order)["reason"])
-            order["needsReconciliation"] = False
-            self.assertEqual(payments.order_view("fixture", order)["reason"], payments.REASONS["unconfirmed"])
-            order["status"] = "cancelled"
-            self.assertIn("취소했습니다", payments.order_view("fixture", order)["reason"])
+            confirming, pending, cancelled = php_run("""
+                $base = ['planCode'=>'plus','amount'=>9900,'mode'=>'one_time','cycle'=>'monthly'] + $in;
+                $view = fn($status,$flag) => orderView('fixture', $base + ['status'=>$status,
+                    'needsReconciliation'=>$flag])['reason'];
+                echo json_encode([$view('confirming', true), $view('confirming', false), $view('cancelled', false)]);
+            """, {"reason": reason})
+            self.assertIn("확인되지 않았습니다", confirming)
+            self.assertIn("확인하고 있습니다", pending)
+            self.assertIn("취소했습니다", cancelled)
 
     def test_pg_connection_error_is_specific_without_exposing_the_request(self):
-        wrapped = payments.URLError(TimeoutError("private-error"))
-        with patch.object(payments, "urlopen", side_effect=wrapped) as send:
-            with self.assertRaisesRegex(payments.PaymentError, "^network:TimeoutError$"):
-                payments.post_form("https://example.invalid/private-url", {"authToken": "synthetic-only"})
+        timeout = subprocess.TimeoutExpired("php", 85, output=b"private-error")
+        with patch.object(payments.subprocess, "run", side_effect=timeout) as send:
+            with self.assertRaises(HTTPException) as caught:
+                payments.invoke({"WELCOME_SIGN_KEY": "private-error"}, "pc", raw="authToken=synthetic-only")
+            self.assertEqual(caught.exception.status_code, 503)
+            self.assertNotIn("private-error", caught.exception.detail)
             send.assert_called_once()
+            self.assertNotIn("synthetic-only", str(send.call_args.args))
+            self.assertNotIn("private-error", str(send.call_args.args))
+            self.assertEqual(set(send.call_args.kwargs["env"]), {"PATH"})
 
     def test_config_modes_never_mix(self):
-        self.assertEqual(payments.PaymentConfig.from_env({}).mode, "off")
-        self.assertEqual(payments.PaymentConfig.from_env({"HWT_PAYMENTS": "live"}).mode, "off")
-        live = payments.PaymentConfig.from_env({"HWT_PAYMENTS": "live", "WELCOME_MID": "wphaeda200",
-                                                "WELCOME_SIGN_KEY": "s3cret"})
-        self.assertEqual((live.mode, live.recurring_enabled, live.host("std")),
-                         ("live", False, "stdpay.paywelcome.co.kr"))     # no billing MID -> no recurring in live
-        self.assertNotIn("s3cret", repr(live))
-        self.assertTrue(TEST.recurring_enabled)
-        self.assertEqual((TEST.mid, TEST.billing_mid, TEST.host("api")), ("welcometst", "wpaybill01", "tpayapi.paywelcome.co.kr"))
-        with self.assertRaises(ValueError):
-            payments.PaymentConfig.from_env({"HWT_PAYMENTS": "yes"})
+        self.assertEqual(payments.invoke({}, "info")["body"]["mode"], "off")
+        self.assertEqual(payments.invoke({"HWT_PAYMENTS": "live"}, "info")["body"]["mode"], "off")
+        config = {"HWT_PAYMENTS":"live", "WELCOME_MID":"fixture", "WELCOME_SIGN_KEY":"secret"}
+        self.assertEqual(payments.invoke(config, "info")["body"], {"mode":"live","recurring":False})
+        self.assertEqual(php_run("""
+            $cfg = new Config(['HWT_PAYMENTS'=>'test']);
+            echo json_encode([$cfg->mid, $cfg->billingMid, $cfg->host('api'), $cfg->recurring]);
+        """), ["welcometst", "wpaybill01", "tpayapi.paywelcome.co.kr", True])
+        self.assertEqual(payments.invoke({"HWT_PAYMENTS":"yes"}, "info")["status"], 503)
 
     def test_korean_calendar_periods(self):
-        p = payments.period
-        self.assertEqual(p(date(2026, 1, 31), "monthly"), (date(2026, 1, 31), date(2026, 2, 27), date(2026, 2, 28)))
-        self.assertEqual(p(date(2026, 2, 28), "monthly", 31)[2], date(2026, 3, 31))       # anchor day kept
-        self.assertEqual(p(date(2028, 2, 29), "yearly"), (date(2028, 2, 29), date(2029, 2, 27), date(2029, 2, 28)))
-        self.assertEqual(p(date(2026, 12, 15), "monthly")[2], date(2027, 1, 15))
-        # 23:30 UTC on 31 Jan is already 1 Feb in Seoul
-        self.assertEqual(payments.kst_date(datetime(2026, 1, 31, 23, 30, tzinfo=timezone.utc)), date(2026, 2, 1))
-        self.assertEqual(payments.kst_midnight(date(2026, 2, 1)).astimezone(timezone.utc),
-                         datetime(2026, 1, 31, 15, 0, tzinfo=timezone.utc))
+        values = php_run("""
+            $day = fn($s) => new DateTimeImmutable($s, new DateTimeZone('Asia/Seoul'));
+            $next = nextPeriod($day('2026-01-31'), 'monthly');
+            echo json_encode([dayString($next,-1),dayString($next),dayString(nextPeriod($next,'monthly',31)),
+                dayString(nextPeriod($day('2028-02-29'),'yearly')),
+                dayString(nextPeriod($day('2026-12-15'),'monthly')),
+                dayString(new DateTimeImmutable('2026-01-31T23:30:00Z')),
+                dayKst($day('2026-02-01'))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i')]);
+        """)
+        self.assertEqual(values, ["2026-02-27","2026-02-28","2026-03-31","2029-02-28","2027-01-15",
+                                  "2026-02-01","2026-01-31 15:00"])
+
+    def test_pg_urls_and_billkey_sealing(self):
+        urls = ["https://tstdpay.paywelcome.co.kr/api/payAuth", "https://tmobile.paywelcome.co.kr/smart/approve",
+                "http://tstdpay.paywelcome.co.kr/x", "https://paywelcome.co.kr.evil.example/x",
+                "https://evil.example/x", "https://user@tstdpay.paywelcome.co.kr/x",
+                "https://tstdpay.paywelcome.co.kr:8443/x", "", None]
+        key = hashlib.sha256(b"factaiwrite-test-mode-billing-keys-only").digest()
+        old = b"A"*12 + AESGCM(key).encrypt(b"A"*12, b"fixture-only", b"factai-billkey")
+        allowed, recovered, sealed, tamper = php_run("""
+            $cfg = new Config(['HWT_PAYMENTS'=>'test']);
+            $pg = new Gateway($cfg, welcomeClient(...));
+            $allowed = array_map(fn($u) => $pg->accepts($u,'std') || $pg->accepts($u,'mobile'), $in['urls']);
+            $sealed = $cfg->seal('fixture-only');
+            $tamper = false;
+            try { $cfg->open('AAAA'.substr($sealed,4)); } catch (RuntimeException) { $tamper=true; }
+            echo json_encode([$allowed,$cfg->open($in['old']),$sealed,$tamper]);
+        """, {"urls":urls, "old":base64.b64encode(old).decode()})
+        self.assertEqual(allowed, [True,True] + [False]*7)
+        self.assertEqual(recovered, "fixture-only")
+        self.assertTrue(tamper)
+        raw = base64.b64decode(sealed)
+        self.assertEqual(AESGCM(key).decrypt(raw[:12],raw[12:],b"factai-billkey"), b"fixture-only")
 
     def test_site_origin_selection(self):
         from web_starter.config import request_site, site_origins
@@ -80,25 +120,14 @@ class Helpers(unittest.TestCase):
         self.assertEqual(request_site({}, main, sites), main)
         self.assertEqual(site_origins({})[0], "https://factaiwrite.web.app")
 
-    def test_pg_urls_and_billkey_sealing(self):
-        ok = ["https://tstdpay.paywelcome.co.kr/api/payAuth", "https://tmobile.paywelcome.co.kr/smart/approve"]
-        bad = ["http://tstdpay.paywelcome.co.kr/x", "https://paywelcome.co.kr.evil.example/x",
-               "https://evil.example/x", "https://user@tstdpay.paywelcome.co.kr/x",
-               "https://tstdpay.paywelcome.co.kr:8443/x", "", None]
-        self.assertTrue(all(payments.pg_url(u) for u in ok))
-        self.assertFalse(any(payments.pg_url(u) for u in bad))
-        sealed = payments.encrypt_billkey(TEST.billkey_key, "BILLKEY-Q7Z")
-        self.assertNotIn("BILLKEY-Q7Z", sealed)
-        self.assertEqual(payments.decrypt_billkey(TEST.billkey_key, sealed), "BILLKEY-Q7Z")
-        with self.assertRaises(Exception):
-            payments.decrypt_billkey(b"x" * 32, sealed)
 
-
+@unittest.skipUnless(PHP, "requires PHP 8.2+ CLI with curl")
 class GatewayAndAuth(unittest.TestCase):
     def setUp(self):
         self.backend = FakeBackend()
-        cfg = payments.PaymentConfig.from_env({"HWT_PAYMENTS": "test", "PAYMENTS_JOB_AUDIENCE": "aud",
-                                               "PAYMENTS_SCHEDULER_SA": "sched@factaiwrite.iam.gserviceaccount.com"})
+        self.backend._db = SimpleNamespace(project="demo-hwt")
+        cfg = {"HWT_PAYMENTS": "test", "PAYMENTS_JOB_AUDIENCE": "aud",
+                                               "PAYMENTS_SCHEDULER_SA": "sched@factaiwrite.iam.gserviceaccount.com"}
         deployment = Deployment(hosted=True, allowed_hosts=frozenset({HOST}), allowed_origins=frozenset({ORIGIN}),
                                 accounts=True)
         self.app = service.create_app(deployment=deployment,
@@ -125,14 +154,7 @@ class GatewayAndAuth(unittest.TestCase):
             self.assertEqual(call({"authorization": "Bearer t"}).status_code, 401)
         with patch.object(payments, "verify_oidc", return_value={"email": "someone@else", "email_verified": True}):
             self.assertEqual(call({"authorization": "Bearer t"}).status_code, 403)
-        claims = {"email": "sched@factaiwrite.iam.gserviceaccount.com", "email_verified": True}
-        with patch.object(payments, "verify_oidc", return_value=claims) as verify:
-            with patch.object(payments.PaymentStore, "due", return_value=[]):
-                self.backend._db, self.backend.members = None, None
-                r = call({"authorization": "Bearer t"})
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json()["due"], 0)
-        self.assertEqual(verify.call_args.args[1], "aud")
+        # Verified success with an actual query is covered by the emulator suite.
 
 
 if __name__ == "__main__":

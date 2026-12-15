@@ -134,5 +134,7 @@ class HostedModulesPackaged(unittest.TestCase):
     def test_every_service_module_is_in_the_bundle(self):
         # A module missing from the allowlist only fails at Cloud Run startup.
         packaged = set(source_files())
+        for module in (ROOT / "web_starter/payment").glob("*.php"):
+            self.assertIn(f"web_starter/payment/{module.name}", packaged)
         for module in (ROOT / "web_starter").glob("*.py"):
             self.assertIn(f"web_starter/{module.name}", packaged, module.name)

@@ -273,7 +273,24 @@ ID와 Secret이 둘 다 있어야 그 공급자가 켜진다. 하나라도 없�
 
 ## 14. 웰컴페이먼츠 결제 (1회 이용권·정기결제) — 2026-12-11
 
-`web_starter/payments.py`는 웰컴페이먼츠와 직접 연동한다. 중계 서비스(포트원 등)는 쓰지 않는다. 근거 문서는 PC Web 매뉴얼 v1.10.16, Mobile Web 매뉴얼 v1.10.8, PAYAPI 매뉴얼 v5.1.8, Python 샘플이다. 기본값은 `HWT_PAYMENTS=off`다.
+`web_starter/payment/worker.php`가 결제 요청을 처리한다. 기본값은 `HWT_PAYMENTS=off`다. 연동 기준 문서는 PC Web 매뉴얼 v1.10.16, Mobile Web 매뉴얼 v1.10.8, PAYAPI 매뉴얼 v5.1.8이다.
+
+#### PHP 결제 백엔드 실행 구조
+
+- 기존 사이트의 `web_starter/payments.py`가 FastAPI 경로, 공통 회원 인증, 스케줄러 OIDC 검증, 허용된 사이트 주소 선택과 HTTP 응답 전달을 맡는다. 웹 요청 본문은 인증 정보와 분리해 전달한다. PHP 실행 파일을 웹에 공개하지 않는다.
+- PHP가 가격·동의·요청 키 검사, 주문 생성, 승인 서명과 검증, 망취소, 이용 기간·권한 기록, 빌링키 처리, 첫 과금·갱신·해지, 내역 조회를 처리한다. PHP 호출이 시간 초과되면 재전송하지 않는다.
+- `firestore.php`는 Cloud Run 서비스 계정으로 Firestore REST API를 호출한다. 트랜잭션 안의 조회는 [batchGet](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents/batchGet)을 사용한다. 결제와 구독, 이용권, 주문 상태는 한 번의 [commit](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents/commit)으로 기록한다. PG 호출은 트랜잭션 밖에서만 실행한다. 승인 후 저장 결과가 불명확하면 주문을 다시 조회해 대조한다.
+- PHP 8.2 이상 CLI와 cURL, OpenSSL, iconv, CA 인증서가 필요하다. `HWT_PHP_BIN`으로 실행 파일 경로를 지정할 수 있다. 운영 컨테이너에서는 `deploy/cloudrun/Dockerfile`이 설치와 구문 검사를 수행한다.
+- 로컬 통합 시험에서는 loopback의 Firestore 에뮬레이터와 `demo-`로 시작하는 프로젝트만 허용한다. 결제사 요청은 QA에서 생성한 임시 인증서를 쓰는 로컬 HTTPS 서버로 연결한다.
+
+```sh
+export HWT_PHP_BIN="$(command -v php)"
+.venv/bin/python -m unittest qa.test_payments qa.test_php_payments qa.test_release_package
+firebase emulators:exec --only firestore --project demo-hwt ".venv/bin/python -m unittest qa.test_payments_emulator"
+.venv/bin/python -m qa.welcome_live_window
+```
+
+별도의 `"$HWT_PHP_BIN" qa/welcome_php_probe.php`는 실행한 환경에서 공개 PC SDK와 모바일·PAYAPI TLS 연결을 확인한다. 거래 요청은 전송하지 않는다.
 
 ### 14.1 기능과 PG 근거
 
@@ -395,7 +412,7 @@ ID와 Secret이 둘 다 있어야 그 공급자가 켜진다. 하나라도 없�
 - **보호**
   - 빌키는 `billingKeys/{uid}`에 AES-GCM으로 암호화해 둔다. 클라이언트 규칙상 접근할 수 없다.
   - 카드번호·빌키·authToken·signKey는 응답, 로그, 관리자 통계에 나오지 않는다.
-  - 로그는 `payment_failed stage=… reason=<코드>` 한 줄만 남긴다.
+  - 로그는 `payment_failed stage=…` 또는 `payment_failed gateway=…` 형태의 고정 코드만 남긴다.
 
 ### 14.5 설정
 

@@ -503,7 +503,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     from web_starter import social as social_routes
     social_routes.add_routes(router, ctx, social if social is not None else social_routes.SocialConfig.from_env())
     from web_starter import payments as payment_routes
-    payment_routes.add_routes(router, ctx, payments if payments is not None else payment_routes.PaymentConfig.from_env())
+    payment_routes.add_routes(router, ctx, payments)
     router.hwt_quota = member_routes.ReviewQuota(ctx)
     router.hwt_backend = backend
     return router
