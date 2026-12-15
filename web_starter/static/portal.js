@@ -1076,12 +1076,13 @@
   const paymentMoney = (amount, currency) => new Intl.NumberFormat('ko-KR', {style:'currency',currency:currency || 'KRW'}).format(amount);
   const paymentRows = entries => add(node('dl',null,'portal-summary'),entries.flatMap(([key,value])=>[node('dt',key),node('dd',value)]));
   const policyLink = (label,href) => node('a',label,'portal-link',{href,target:'_blank',rel:'noopener'});
+  const canCheckout = plan => auth.paymentMode === 'live' && plan.example === false;
   function paymentCheckout(plan) {
+    if (!canCheckout(plan)) return;
     if (!realProfile()) return navigate('login');
-    if (auth.paymentMode === 'off') return;
     const uid = realProfile().uid;
     const prices = {...plan.prices};
-    openModal(plan.name+' 결제 확인',auth.paymentMode==='test'?'테스트 결제':'결제 조건을 확인한 후 웰컴페이먼츠로 이동합니다.',(body,dialog)=>{
+    openModal(plan.name+' 결제 확인','결제 조건을 확인한 후 웰컴페이먼츠 결제창에서 진행해 주세요.',(body,dialog)=>{
       const mode = selectField('결제 방식','payment-mode',{one_time:'1회 결제 (이용권)',recurring:'자동 갱신 (정기결제)'},'one_time');
       const cycle = selectField('이용 기간','payment-cycle',{monthly:'1개월 (월간)',yearly:'1년 (연간)'},'monthly');
       const feedback = node('p','','portal-form-error',{role:'alert'});
@@ -1341,10 +1342,9 @@
         node('p',(beta?'베타 중 미적용 · ':'')+'월 '+number(l.monthlyReviews)+'회 / '+number(l.monthlyChars)+'자'),
         node('p',beta||l.generation?'문장 생성 기능은 현재 편집기에서 사용하지 않습니다.':'규칙 제안만 가능'));
       if (['plus','team'].includes(p.code)) {
-        const enabled = ['test','live'].includes(auth.paymentMode);
+        const enabled = canCheckout(p);
         const buy = button(enabled ? (realProfile()?'결제하기':'로그인 후 결제하기') : '결제 준비 중',()=>paymentCheckout(p),'primary');
         buy.disabled = !enabled;
-        if (auth.paymentMode === 'test') box.append(node('span','테스트 결제','portal-pill'));
         box.append(buy);
       }
       grid.append(box);
