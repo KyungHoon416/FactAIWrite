@@ -281,10 +281,11 @@
       '초기화하고 전환', 'confirm-account-switch', begin, true);
     else begin();
   }
+  const logoutNotice = '로그아웃하면 현재 작업이 종료돼요.';
   function requestLogout() {
     if (!state.account) return;
     if (localDemo()) { logout(); return; }
-    confirmAction('로그아웃할까요?', '로그아웃하면 작성 중인 글과 이 탭에 보관한 문서가 사라져요. 필요한 결과는 먼저 저장해 주세요.',
+    confirmAction('로그아웃할까요?', logoutNotice,
       '로그아웃', 'confirm-real-logout', async () => {
         try { await window.HWTAuth.signOut(false); navigate('editor'); notify('로그아웃했습니다.'); }
         catch (failure) { notify(failure.message, true); }
@@ -868,7 +869,7 @@
     });
     panels.marketing.append(add(card(),preferences.box,saveMarketing));
     add(panels.security, add(card('로그아웃'),
-      node('p', '로그아웃하면 작성 중인 글과 이 탭에 보관한 문서가 사라져요. 필요한 결과는 먼저 저장해 주세요.', 'portal-muted'),
+      node('p', logoutNotice, 'portal-muted'),
       actions(button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}))));
     panels.security.append(add(card('계정 삭제','탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.'),
       actions(button('회원 탈퇴',()=>leaveAccount(profile.uid),'portal-danger-quiet'))));
