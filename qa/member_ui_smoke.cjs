@@ -36,7 +36,6 @@ const limits={monthlyReviews:1,monthlyChars:20,maxCharsPerReview:15,maxDocuments
 const usage={plan_code:'free',period:'2026-12',reset_at:'2027-01-01',limits_enforced:false,
   review_count:2,chars:30,reserved_count:0,limits};
 const prefs={default_genre:'resume',protected_terms:['서울','부산'],allow_structure:true,generation_mode:'suggest'};
-const consent={granted:true,current_policy_version:'2026-12-07'};
 let doc, session, reviews=0;
 const auth={ready:true,available:true,betaFree:true,user:{uid:'test',getIdToken:async()=>'mock'},
   profile:{uid:'test',username:'user',plan_code:'free'},onChange:fn=>session=fn,
@@ -46,7 +45,6 @@ const auth={ready:true,available:true,betaFree:true,user:{uid:'test',getIdToken:
     if(path==='/api/account')return {deleted:true};
     if(path==='/api/usage')return usage;
     if(path.endsWith('/preferences'))return payload||prefs;
-    if(path.endsWith('/consents'))return {consents:{document_storage:consent,feedback_stats:consent}};
     if(path==='/api/feedback')return {stored:payload.events.length};
     if(path==='/api/support/tickets')return {tickets:[]};
     if(path.startsWith('/api/documents?'))return {documents:doc?[doc]:[]};
@@ -98,9 +96,11 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));
   await route('settings');await byText('이 탭에 적용').emit('click');
   assert(!apiCalls.some(([p,b,m])=>m==='PUT'&&p.includes('preferences')));
-  await route('account');await id('account-tab-privacy').emit('click');await id('consent-document_storage').emit('click');
-  await byText('삭제하고 철회').emit('click');
-  assert(apiCalls.some(([p,b])=>b?.decision==='withdrawn'));
+  await route('account');await id('account-tab-privacy').emit('click');
+  assert(!id('consent-document_storage') && !id('consent-feedback_stats') && !id('account-deletion'));
+  assert(!apiCalls.some(([p])=>p==='/api/account/consents'));
+  assert(!id('account-privacy').nodes().some(n=>/약관 및 동의|마케팅 및 광고 수신 동의/.test(n.textContent)));
+  assert(id('account-privacy').nodes().some(n=>n.textContent==='개인정보 관리'));
   await route('support?delete');assert.equal(id('ticket-subject').value,'개인정보 삭제 요청');
   id('ticket-message').value='테스트';await portal.querySelector('form').emit('submit');
   assert(apiCalls.some(([p,b])=>b?.category==='account'));
@@ -110,6 +110,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   usage.limits_enforced=false;await route('usage');
   assert(!els.review.disabled);
   await route('account');await id('account-tab-security').emit('click');
+  assert(!id('account-security').nodes().some(n=>/작업 공간|보관 문서/.test(n.textContent)));
   await byText('회원 탈퇴').emit('click');
   auth.reauthenticate=async pw=>assert.equal(pw,'mock-password');
   auth.signOut=async()=>{auth.user=null;auth.profile=null;session()};
@@ -125,5 +126,5 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   await flush();
   assert.equal(els.source.value,'');
   assert.equal(els['share-stats'],undefined);
-  console.log('PASS member UI mock: tab preferences, consented review, apply, local history, consents, support, navigation, sign-out');
+  console.log('PASS member UI mock: tab preferences, consented review, apply, local history, privacy, support, navigation, sign-out');
 })().catch(err=>{console.error(err);process.exitCode=1});

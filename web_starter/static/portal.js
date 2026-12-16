@@ -281,7 +281,7 @@
       '초기화하고 전환', 'confirm-account-switch', begin, true);
     else begin();
   }
-  const logoutNotice = '로그아웃하면 현재 작업이 종료돼요.';
+  const logoutNotice = '진행 중인 작업을 마무리한 후 로그아웃해 주세요.';
   function requestLogout() {
     if (!state.account) return;
     if (localDemo()) { logout(); return; }
@@ -602,7 +602,8 @@
   };
   const accountSections = {general:'일반',plan:'구독',billing:'결제',marketing:'알림',
     privacy:'개인정보',security:'계정',support:'고객센터'};
-  const accountDetails = {usage:'사용량',faq:'자주 묻는 질문',inquiry:'1:1 문의',tickets:'문의 내역',deletion:'개인정보 삭제 요청'};
+  const accountDetails = {usage:'사용량',faq:'자주 묻는 질문',inquiry:'1:1 문의',tickets:'문의 내역'};
+  const accountDeletionNotice = '탈퇴 시 계정, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.';
   const narrowAccount = window.matchMedia?.('(max-width: 700px)');
   let accountView = null, pageHash = '', accountTrigger = null;
   document.addEventListener('click',event=>{
@@ -657,14 +658,8 @@
         }
       },
       privacy: panel => {
-        if (!demo) {
-          const consent = node('div');
-          panel.append(sectionLabel('약관 및 동의'),accountJump('마케팅 및 광고 수신 동의',()=>go('marketing')),consent);
-          showPage(root=>accountPrivacy(root,profile.uid),true,consent);
-        }
         panel.append(sectionLabel('개인정보 관리'),policyLink('개인정보 처리방침','/privacy-policy.html'),
           policyLink('서비스 이용약관','/terms.html'),policyLink('개인정보 수집 및 이용 안내',signupNoticeUrl));
-        if (!demo) panel.append(accountJump('개인정보 삭제 요청',()=>go('deletion'),'삭제할 개인정보의 범위를 지정할 수 있어요.'));
       },
       usage: panel => {
         panel.append(sectionLabel('이 탭의 사용량'),accountRow('교정 완료',number(state.reviewCount)+'회'),
@@ -749,7 +744,7 @@
         go('tickets');
       }}),true,target);
     }
-    if (!demo) for (const key of ['inquiry','tickets','deletion']) load[key]=()=>openSupport(key);
+    if (!demo) for (const key of ['inquiry','tickets']) load[key]=()=>openSupport(key);
     if (entry || profile?.must_change_password) trail.splice(0,trail.length,profile?.must_change_password ? 'security' : entry);
     accountView.resize = show;
     const general = panels.general;
@@ -778,7 +773,6 @@
       panels.marketing.append(node('p','체험 계정에서는 알림 수신 설정을 저장하지 않습니다.'));
       panels.security.append(accountRow('체험 계정',state.account.email),button('체험 종료·초기화',logout,'portal-danger-quiet',{id:'logout-session'}));
     } else populateMemberSettings(profile,panels,profileRow,name,provider);
-    panels.security.append(sectionLabel('작업 공간'),accountJump('문체 설정','settings'),accountJump('내 문서','history'));
     show();
   }
   narrowAccount?.addEventListener('change',()=>accountView?.resize(true));
@@ -868,10 +862,9 @@
       saveMarketing.disabled = !Object.keys(initialChoices).some(key=>choices[key] !== initialChoices[key]);
     });
     panels.marketing.append(add(card(),preferences.box,saveMarketing));
-    add(panels.security, add(card('로그아웃'),
-      node('p', logoutNotice, 'portal-muted'),
+    add(panels.security, add(card('로그아웃',logoutNotice),
       actions(button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}))));
-    panels.security.append(add(card('계정 삭제','탈퇴 시 계정과 보관 문서, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.'),
+    panels.security.append(add(card('계정 삭제',accountDeletionNotice),
       actions(button('회원 탈퇴',()=>leaveAccount(profile.uid),'portal-danger-quiet'))));
   }
 
@@ -1515,7 +1508,6 @@
       const cancel = button('취소', () => dialog.close());
       const close = dialog.querySelector('.portal-close');
       add(form, field?.wrap, error, actions(cancel, submit));
-      if (submitId === 'confirm-save') form.append(link('문서 보관 동의 관리', 'account'));
       content.append(form);
       dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
       form.addEventListener('submit', async event => {
@@ -1576,8 +1568,7 @@
         'portal-results-count', {role:'status'}));
       if (!rows.length) {
         results.append(docs.size ? empty('검색 결과가 없습니다.', '조건을 바꾸거나 다음 문서를 불러오세요.') :
-          empty('저장한 문서가 없습니다.', '새 문서는 이 탭에만 보관할 수 있습니다.',
-            link('보관 동의 관리', 'account')));
+          empty('저장한 문서가 없습니다.', '새 문서는 이 탭에만 보관할 수 있습니다.'));
         return;
       }
       const list = node('div', null, 'portal-document-grid');
@@ -1642,44 +1633,13 @@
   }
 
 
-  const consentLabels = {document_storage:'문서 보관', feedback_stats:'편집 선택 통계 제공'};
   function sameMember(uid) {
     return !!uid && realProfile()?.uid === uid && window.HWTAuth.user?.uid === uid;
   }
 
-  function consentDialog(uid, purpose, entry) {
-    const title = consentLabels[purpose], revoke = entry.granted;
-    const scope = purpose === 'document_storage' ? '계정에 저장한 모든 문서' : '이미 보낸 편집 선택 통계';
-    const description = revoke
-      ? scope + '가 삭제되며 복구할 수 없습니다. 동의·철회 이력은 남습니다.'
-      : purpose === 'document_storage'
-        ? '이전에 계정에 저장한 문서에 대한 동의 설정입니다. 현재 편집기는 계정으로 새 문서를 보내지 않습니다. 문서 삭제, 동의 철회 또는 회원 탈퇴 시 삭제됩니다.'
-        : '직접 전송 시 계정 식별자와 규칙, 제안 유형, 선택 여부, 엔진 버전, 시각을 수집합니다. 보관 기한은 365일이며 원문과 편집문은 보내지 않습니다.';
-    openModal(title + (revoke ? ' 동의를 철회할까요?' : '에 동의할까요?'),description,(body,dialog)=>{
-      const error = node('p','','portal-form-error',{role:'alert'});
-      const confirm = runButton(revoke ? '삭제하고 철회' : '동의하기',async()=>{
-        try {
-          if (!sameMember(uid)) throw new Error('로그인 상태를 확인해 주세요.');
-          await memberApi('/api/account/consents', {
-            purpose, policy_version:entry.current_policy_version, decision:revoke?'withdrawn':'granted'
-          });
-          if (!sameMember(uid)) return;
-          dialog.close();
-          if (routeName==='account') renderRoute(false);
-          notify(title + (revoke ? ' 동의를 철회했습니다.' : '에 동의했습니다.'));
-        } catch (failure) {
-          if (dialog.open) error.textContent = failure.message;
-          else notify(failure.message,true);
-        }
-      },revoke?'portal-danger':'');
-      add(body,node('p','안내 버전 '+entry.current_policy_version,'portal-muted'),error,
-        actions(button('취소',()=>dialog.close()),confirm));
-    });
-  }
-
   function leaveAccount(uid) {
-    openModal('계정과 저장 데이터를 삭제할까요?',
-      '계정, 문서, 사용량, 편집 통계와 문의 내역이 삭제되며 복원할 수 없습니다. 동의·철회 이력은 남습니다.',
+    openModal('계정을 삭제할까요?',
+      accountDeletionNotice + ' 삭제한 정보는 복구할 수 없습니다.',
       (body,dialog)=>{
         const form = node('form',null,'portal-form');
         const password = inputField('현재 비밀번호','leave-password',{type:'password',autocomplete:'current-password',attributes:{required:''}});
@@ -1755,35 +1715,8 @@
     await applyOperatorInfo(root);
   }
 
-  async function accountPrivacy(root,uid) {
-    root.append(node('h2','계정 동의 관리','',{id:'account-privacy-heading',tabindex:'-1'}));
-    const grid = node('div',null,'portal-two-columns');
-    root.append(grid);
-    const {consents,history:records=[]} = await memberApi('/api/account/consents');
-    if (!sameMember(uid) || !grid.isConnected) return;
-    for (const [purpose,title] of Object.entries(consentLabels)) {
-      const entry = consents[purpose];
-      const copy = purpose==='document_storage'
-        ? '이전에 계정에 보관한 문서를 확인할 수 있습니다. 철회하면 보관한 문서가 모두 삭제됩니다.'
-        : '확정 후 직접 보낸 선택·제외 통계만 수집합니다. 철회하면 기존 통계도 삭제됩니다.';
-      const panel = card(title,copy);
-      add(panel,actions(node('span',entry.granted?'동의함':entry.decision==='withdrawn'?'철회함':'동의 안 함','portal-pill'),
-        button(entry.granted?'동의 철회':'동의 안내 보기',()=>consentDialog(uid,purpose,entry),
-          entry.granted?'portal-danger-quiet':'secondary',{id:'consent-'+purpose})));
-      grid.append(panel);
-    }
-    if (records.length) {
-      const list = add(node('details'),node('summary','최근 동의 및 철회 이력'));
-      for (const r of records) list.append(node('p',[
-        r.recorded_at ? date(r.recorded_at) : '',consentLabels[r.purpose] || r.purpose,
-        r.decision==='granted'?'동의':'철회',r.policy_version
-      ].join(' · '),'portal-muted'));
-      root.append(add(card(),list));
-    }
-  }
-
   async function supportPage(root, inside) {
-    const uid = realProfile()?.uid, deletion = inside ? inside.key==='deletion' : location.hash === '#support?delete';
+    const uid = realProfile()?.uid, deletion = !inside && location.hash === '#support?delete';
     if (!inside) add(root,heading('SUPPORT',deletion?'개인정보 삭제 요청':'고객 지원',
       deletion?'담당자가 확인할 수 있도록 삭제할 항목을 적어 주세요. 요청 접수 후 처리 상태는 내 문의에서 확인할 수 있습니다.':'문의는 하루 5건까지 접수할 수 있습니다. 답변은 내 문의에서 확인하세요.',link('개인정보 관리','privacy')));
     if (!uid) {

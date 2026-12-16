@@ -52,7 +52,6 @@ async function run() {
         savedChoices={...body};
         return savedChoices;
       }
-      if(url==='/api/account/consents')return {consents:{document_storage:{granted:false},feedback_stats:{granted:false}}};
       throw new Error('Unexpected request '+url);
     }
   };
@@ -137,9 +136,21 @@ async function run() {
   assert.equal($('consent-document_storage'),null);
   assert.equal($('logout-everywhere'),null);
   assert.doesNotMatch($('account-security').textContent,/모든 기기에서 로그아웃/);
+  assert.doesNotMatch($('account-security').textContent,/작업 공간|문체 설정|내 문서|보관 문서|보관한 문서/);
+  assert.equal($('account-security').querySelector('a[href="#settings"],a[href="#history"]'),null);
+  assert.match($('account-security').textContent,/계정 삭제.*탈퇴 시 계정, 사용량.*동의·철회 이력은 유지합니다/);
+  const leave = [...$('account-security').querySelectorAll('button')].find(b=>b.textContent==='회원 탈퇴');
+  leave.click();
+  assert.ok($('leave-confirm') && $('leave-password'));
+  assert.doesNotMatch($('portal-dialog').textContent,/문서/);
+  assert.match($('portal-dialog').textContent,/복구할 수 없습니다/);
+  $('portal-dialog').close();
   assert.equal($('logout-session').textContent,'로그아웃');
+  const logoutNotice='진행 중인 작업을 마무리한 후 로그아웃해 주세요.';
+  assert.equal($('logout-session').closest('.portal-card').querySelector('p').textContent,logoutNotice);
   $('logout-session').click();
   assert.ok($('confirm-real-logout'));
+  assert.equal($('portal-dialog-description').textContent,logoutNotice);
   $('portal-dialog').close();
   assert.equal(signedOut,false);
   assert.ok($('account-dialog').open);
@@ -178,12 +189,26 @@ async function run() {
   option('marketing').click();
   assert.ok(channels().every(channel=>channel.disabled && !channel.checked));
   $('account-tab-privacy').click();await tick();
-  assert.ok($('consent-document_storage') && !$('account-privacy').hidden);
+  const checkPrivacy=()=>{
+    const panel=$('account-privacy');
+    assert.ok(!panel.hidden);
+    assert.doesNotMatch(panel.textContent,/계정 동의 관리|문서 보관|편집 선택 통계 제공|개인정보 삭제 요청|삭제할 개인정보의 범위/);
+    assert.doesNotMatch(panel.textContent,/약관 및 동의|마케팅 및 광고 수신 동의/);
+    assert.equal($('account-deletion'),null);
+    assert.deepEqual([...panel.querySelectorAll('a')].map(a=>a.pathname),
+      ['/privacy-policy.html','/terms.html','/notices/signup.html']);
+    assert.deepEqual([...panel.querySelectorAll('h3')].map(h=>h.textContent),['개인정보 관리']);
+    assert.equal(panel.querySelector('button.account-jump'),null);
+  };
+  checkPrivacy();
+  $('account-tab-marketing').click();
+  assert.ok(!$('account-marketing').hidden);
   $('account-tab-security').click();
   $('account-tab-privacy').click();await tick();
-  assert.deepEqual(calls,['/api/account/marketing','/api/account/marketing','/api/account/consents']);
-  $('account-tab-security').click();
-  await goto(d.querySelector('#account-security a[href="#settings"]'));
+  checkPrivacy();
+  assert.deepEqual(calls,['/api/account/marketing','/api/account/marketing']);
+  await dismiss();
+  await goto(d.querySelector('#workspace-nav a[href="#settings"]'));
   assert.equal($('account-dialog'),null);
   assert.deepEqual([...$('pref-genre').options].map(o=>o.textContent),['일반 문서','블로그','이력서','업무 문서']);
   await goto(d.querySelector('.member-editor'));
@@ -193,6 +218,10 @@ async function run() {
   await goto($('account-link'));
   const menu=d.querySelector('.account-nav'), content=d.querySelector('.account-content');
   assert.ok(!menu.hidden && content.hidden && $('account-title').textContent==='마이페이지');
+  $('account-tab-privacy').click();
+  checkPrivacy();
+  d.querySelector('#account-dialog [aria-label="이전 화면"]').click();
+  assert.ok(!menu.hidden && content.hidden);
   $('account-tab-general').click();
   assert.ok(menu.hidden && !content.hidden && !$('account-general').hidden);
   d.querySelector('#account-dialog [aria-label="이전 화면"]').click();
@@ -206,8 +235,8 @@ async function run() {
   $('account-inquiry').querySelector('button[type=submit]').click();await tick();
   assert.match($('account-tickets').textContent,/테스트 문의/);
   $('account-tab-privacy').click();await tick();
-  $('account-privacy').querySelector('button.account-jump:last-child').click();await tick();
-  assert.equal($('account-deletion-subject').value,'개인정보 삭제 요청');
+  checkPrivacy();
+  assert.ok(!calls.includes('/api/account/consents'));
   assert.equal(tickets.length,1);
   await dismiss();
   assert.equal(w.location.hash,'#editor');
