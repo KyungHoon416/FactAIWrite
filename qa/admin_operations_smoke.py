@@ -32,7 +32,7 @@ def main():
                 if path.startswith('/api/admin/accounts'):
                     return r.fulfill(json={'accounts':[{'uid':'member','username':'fixture','status':'active','payment_status':'unpaid','total_review_count':0,**grant},{'uid':'another','username':'second','status':'active','plan_code':'free'}]})
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
-                    return r.fulfill(json={'currency':'KRW','approved':4000,'refunded':1000,'net':3000})
+                    return r.fulfill(json={'currency':'KRW','approved':4000,'refunded':1000,'net':3000,'paid_count':2,'refund_count':1,'test_records':5})
                 if path.startswith('/api/admin/traffic'):
                     if traffic['response']=='absent': return r.fulfill(status=404,json={})
                     if traffic['response']=='malformed': return r.fulfill(json={'version':1,'sources':[],'pages':[]})
@@ -56,7 +56,8 @@ def main():
         expect(box.locator('.overview-card').first).to_contain_text('연동 대기')
         box.get_by_role('button',name='최근 30일').click()
         expect(box.locator('.hero-number')).to_have_text('3,000원')
-        expect(box.locator('.share-preview')).to_contain_text('한국어 문서 첨삭과 문장 교정')
+        expect(box.get_by_text('매출에서 제외한 테스트 승인').locator('..')).to_contain_text('5건')
+        expect(box.locator('.share-preview')).to_contain_text('AI가 쓴 글도, 내가 쓴 것처럼')
         expect(box.get_by_role('table',name='회원·비회원 이용 통계').get_by_role('row',name='페이지 조회 6 4 10')).to_be_visible()
         expect(box).to_contain_text('네이버 (4세션)')
         box.get_by_text('태그별 실제 값 보기').click()
@@ -90,6 +91,8 @@ def main():
         traffic['response']='absent';box.get_by_role('button',name='다시 조회').click()
         expect(box).to_contain_text('집계 API 연결 전')
         tab('revenue');expect(box).to_contain_text('집계 API 연결 전');box.locator('select').select_option('30');expect(box).to_contain_text('3,000원')
+        expect(box.get_by_text('운영 환불',exact=True).locator('..')).to_contain_text('1건')
+        expect(box.get_by_text('매출에서 제외한 테스트 승인').locator('..')).to_contain_text('5건')
         page.locator('#admin-logout').click();expect(page.locator('#operations')).to_be_hidden();expect(page.locator('#login-view')).to_be_visible()
         browser.close()
         print('PASS admin/guest gates, dashboard, members, policy draft CRUD, traffic, revenue, sign-out')
