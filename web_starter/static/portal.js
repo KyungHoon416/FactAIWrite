@@ -584,7 +584,7 @@
         fields.password.input.value = ''; if (confirmation) confirmation.input.value = '';
       }
     });
-    add(panel, form, !signup && node('p', '비밀번호를 잊었다면 관리자에게 문의해 주세요.', 'portal-muted'));
+    panel.append(form);
     panel.append(socialLoginOptions(window.HWTAuth));
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
