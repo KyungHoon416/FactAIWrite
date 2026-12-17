@@ -6,6 +6,7 @@ engine is the real frozen engine. Only synthetic text is used.
 """
 import importlib
 import os
+import time
 import unittest
 import urllib.request
 import uuid
@@ -54,6 +55,15 @@ class FakeAuth:
             "admin": {"uid": "admin1", "email": "boss@id.factaiwrite.web.app", "role": "admin"},
         }
         self.deleted = []
+
+    class UserNotFoundError(Exception):
+        pass
+
+    def get_user_by_email(self, email):
+        for record in self.tokens.values():
+            if record["email"] == email:
+                return record
+        raise self.UserNotFoundError
 
     def verify_id_token(self, token, check_revoked=True):
         if token not in self.tokens:
@@ -458,6 +468,136 @@ class MemberData(unittest.TestCase):
                 if (d.to_dict() or {}).get("action", "").startswith("policy_")]
         self.assertEqual(sorted(l["action"] for l in logs), ["policy_create", "policy_delete", "policy_update"])
         self.assertTrue(all("body" not in l and l["actorUid"] == "admin1" for l in logs))
+
+    def test_signup_contact_is_separate_from_login_and_only_returns_a_hint(self):
+        self.assertTrue(self.call("GET", "/api/health").json()["account_recovery"])
+        self.auth.tokens["writer"] = {"uid": "writer1", "email": "writer@id.factaiwrite.web.app",
+                                      "firebase": {"sign_in_provider": "password"}}
+        for username, expected in [("writer", False), ("available_id", True)]:
+            response = self.call("POST", "/api/auth/id-availability", body={"username": username})
+            self.assertEqual(response.json(), {"available": expected})
+        body = {**SIGNUP, "display_name": "회원 이름", "contact_email": "Writer@example.test"}
+        signup = self.call("POST", "/api/session", "writer", body)
+        self.assertEqual(signup.status_code, 200, signup.text)
+        self.assertTrue(signup.json()["has_recovery_email"])
+        self.assertIsNone(signup.json()["email"])
+        self.assertFalse(signup.json()["email_verified"])
+        self.assertNotIn("writer@example.test", signup.text.lower())
+        # Login and replay of a signup cannot overwrite the original contact.
+        self.call("POST", "/api/session", "writer", {})
+        self.call("POST", "/api/session", "writer", {**body, "contact_email":"another@example.test"})
+        lookup = self.call("POST", "/api/auth/recovery/id", body={
+            "display_name": "회원 이름", "email": "writer@example.test"})
+        self.assertEqual(lookup.json(), {"masked_username": "wri****"})
+        self.assertEqual(lookup.headers["cache-control"], "no-store")
+        self.assertIsNone(self.db.collection("users").document("writer1").get().get("emailLower"))
+
+    def test_existing_account_registers_contact_only_after_fresh_password_auth(self):
+        path, body = "/api/account/recovery-email", {"contact_email": "alice@example.test"}
+        self.assertEqual(self.call("PUT", path, body=body).status_code, 401)
+        token = self.auth.tokens["alice"]
+        token.update(firebase={"sign_in_provider": "password"}, auth_time=int(time.time()) - 1000)
+        self.assertEqual(self.call("PUT", path, "alice", body).status_code, 403)
+        token["auth_time"] = int(time.time())
+        self.assertEqual(self.call("PUT", path, "alice", {**body, "uid": "bob1"}).status_code, 422)
+        self.assertEqual(self.call("PUT", path, "alice", body).json(), {"has_recovery_email": True})
+        self.assertNotIn("recoveryEmailLower", self.db.collection("users").document("bob1").get().to_dict())
+        self.call("POST", "/api/account/profile", "alice", {"display_name": "현재 이름"})
+        query = {"email": body["contact_email"], "display_name": "현재 이름"}
+        self.assertEqual(self.call("POST", "/api/auth/recovery/id", body=query).json(), {"masked_username":"ali****"})
+        self.assertEqual(self.call("PUT", path, "alice", {"contact_email": "new@example.test"}).status_code, 200)
+        self.assertIsNone(self.call("POST", "/api/auth/recovery/id", body=query).json()["masked_username"])
+        token["firebase"]["sign_in_provider"] = "apple.com"
+        self.assertEqual(self.call("PUT", path, "alice", body).status_code, 403)
+
+    def test_lookup_ignores_inactive_social_admin_and_ambiguous_matches(self):
+        path = "/api/auth/recovery/id"
+        users = self.db.collection("users")
+        query = {"display_name": "회원", "email": "same@example.test"}
+        data = {"displayName": "회원", "recoveryEmailLower": query["email"]}
+        users.document("alice1").update(data)
+        users.document("bob1").update({**data,"username":"bobby"})
+        self.assertIsNone(self.call("POST", path, body=query).json()["masked_username"])
+        users.document("alice1").update({"status":"suspended"})
+        users.document("bob1").update({"username":None})
+        users.document("admin1").update(data)
+        for body in [query, {**query, "display_name":"다른 이름"}, {**query, "email":"other@example.test"}]:
+            self.assertEqual(self.call("POST", path, body=body).json(), {"masked_username":None})
+        self.assertEqual(self.call("POST", path, body={"email":query["email"]}).status_code, 422)
+        for email in ("a..b@example.test", "a@b", "alice@id.factaiwrite.web.app"):
+            self.assertEqual(self.call("POST", path, body={**query, "email":email}).status_code, 422)
+
+    def test_recovery_throttling_and_request_validation(self):
+        path = "/api/auth/recovery/id"
+        query = {"display_name":"회원","email":"nobody@example.test"}
+        for i in range(6):
+            r = self.call("POST", path, body={**query, "display_name": str(i)})
+            self.assertEqual(r.status_code, 200 if i < 5 else 429)
+        self.assertEqual(self.call("POST",path,body=query,headers={"origin":"https://other.test"}).status_code,403)
+        self.assertEqual(self.call("POST","/api/auth/id-availability",body={"username":"aa"}).status_code,422)
+        # Unregistered POST paths fall through to the read-only static mount.
+        self.assertEqual(self.call("POST","/api/auth/recovery/password",body=query).status_code,405)
+
+    def test_admin_inbox_pages_and_keeps_separate_statuses(self):
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+        batch = self.db.batch()
+        for n in range(52):
+            ref = self.db.collection("supportTickets").document(f"item{n:03d}")
+            batch.set(ref, {"status":"closed" if n == 0 else "open", "createdAt":now})
+        batch.commit()
+        path = "/api/admin/support/tickets?status=open"
+        first = self.call("GET", path, "admin").json()
+        self.assertEqual(len(first["tickets"]), 50)
+        more = self.call("GET", path + "&after=" + first["next_cursor"], "admin").json()
+        self.assertNotIn("next_cursor", more)
+        self.assertEqual(len(more["tickets"]), 1)
+        rows = first["tickets"] + more["tickets"]
+        self.assertEqual(len({r["id"] for r in rows}), 51)
+        self.assertTrue(all(r["status"] == "open" for r in rows))
+
+    def test_guest_inquiry_is_not_an_account_action_and_only_admin_can_read_it(self):
+        url, inbox = "/api/support/guest-tickets", "/api/admin/support/tickets"
+        body = {"topic":"password_reset", "contact_email":"reply@example.test",
+                "username":"alice", "message":"로그인 문의입니다."}
+        user = self.db.collection("users").document("alice1")
+        before = user.get().to_dict()
+        res = self.call("POST", url, body=body)
+        self.assertEqual(res.status_code, 201, res.text)
+        self.assertEqual(set(res.json()), {"ticket_id"})
+        ref = res.json()["ticket_id"]
+        self.assertEqual(self.call("POST", url, body=body).json(), {"ticket_id":ref})
+        self.assertEqual(self.call("GET",inbox).status_code,401)
+        self.assertEqual(self.call("GET",inbox,"alice").status_code,403)
+        self.assertEqual(self.call("GET","/api/support/tickets","alice").json(),{"tickets":[]})
+        rows = self.call("GET",inbox+"?status=open","admin").json()["tickets"]
+        self.assertEqual(len(rows),1)
+        self.assertTrue(rows[0]["guest"])
+        self.assertIsNone(rows[0]["uid"])
+        self.assertEqual(rows[0]["subject"],"비밀번호 재설정 문의")
+        for key in body:
+            self.assertEqual(rows[0][key],body[key])
+        endpoint = inbox + "/" + ref
+        self.assertEqual(self.call("POST",endpoint,"alice",{"status":"closed"}).status_code,403)
+        self.assertEqual(self.call("POST",endpoint,"admin",{"status":"answered","reply":"test"}).status_code,422)
+        self.assertEqual(self.call("POST",endpoint,"admin",{"status":"closed"}).status_code,200)
+        saved = self.db.collection("supportTickets").document(ref).get().to_dict()
+        self.assertEqual(saved["status"],"closed")
+        self.assertFalse({"message","username","contactEmail","guestDay"} & saved.keys())
+        self.assertEqual(before,user.get().to_dict())
+
+    def test_guest_inquiry_rejects_authentication_fields_and_never_echoes_input(self):
+        path = "/api/support/guest-tickets"
+        body = {"topic":"find_id", "contact_email":"reply@example.test", "message":"아이디를 잊었어요."}
+        for extra in [{"uid":"alice1"}, {"password":"secret"}, {"status":"closed"}, {"topic":"other"},
+                      {"message":"  "}, {"message":"a"*1001}, {"contact_email":"invalid"}]:
+            response = self.call("POST",path,body={**body,**extra})
+            self.assertEqual(response.status_code,422)
+            self.assertNotIn(body["contact_email"],response.text)
+        self.assertEqual(self.call("POST",path,body=body).status_code,201)
+        self.assertEqual(self.call("POST",path,body={**body,"message":"추가 문의"}).status_code,201)
+        self.assertEqual(self.call("POST",path,body=body).status_code,201)
+        self.assertEqual(self.call("POST",path,body=body).status_code,429)
 
     def test_support_ticket_flow(self):
         r = self.call("POST", "/api/support/tickets", "alice",

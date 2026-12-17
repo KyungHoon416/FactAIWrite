@@ -21,6 +21,8 @@ from fastapi import Depends, HTTPException, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
+from web_starter.accounts import ContactEmail, Username
+
 KST = timezone(timedelta(hours=9))
 POLICY_VERSIONS = {"document_storage": "2026-12-07", "feedback_stats": "2026-12-07"}
 FEEDBACK_RETENTION_DAYS = 365
@@ -355,13 +357,45 @@ class MemberStore:
                  "createdAt": self.fs.SERVER_TIMESTAMP, "updatedAt": self.fs.SERVER_TIMESTAMP})
         return ticket_view(ref.id, ref.get().to_dict() or {})
 
-    def list_tickets(self, uid=None, status=None, limit=50):
+    def create_guest_ticket(self, topic, email, username, message):
+        # No account lookup. The sender's claims must never link the ticket to a UID.
+        tickets = self.db.collection("supportTickets")
+        subject = "비밀번호 재설정 문의" if topic == "password_reset" else "아이디 확인 문의"
+        day = datetime.now(KST).date().isoformat()
+        bucket = hashlib.sha256(f"{day}|{email}".encode()).hexdigest()
+        recent = tickets.where(filter=self._eq("guestDay", bucket)).limit(DAILY_TICKET_LIMIT)
+
+        @self.fs.transactional
+        def save(tx):
+            docs = list(recent.stream(transaction=tx))
+            for doc in docs:
+                data = doc.to_dict()
+                if (data.get("status") == "open" and data.get("topic") == topic
+                        and data.get("username") == username and data.get("message") == message):
+                    return doc.id
+            if len(docs) >= DAILY_TICKET_LIMIT:
+                raise QuotaExceeded("오늘 접수 가능한 문의 수를 초과했습니다.")
+            ref = tickets.document()
+            tx.create(ref, {"guest": True, "guestDay": bucket, "topic": topic, "category": "account",
+                            "username": username, "contactEmail": email, "subject": subject,
+                            "message": message, "status": "open", "replies": [],
+                            "createdAt": self.fs.SERVER_TIMESTAMP, "updatedAt": self.fs.SERVER_TIMESTAMP})
+            return ref.id
+
+        return save(self.db.transaction())
+
+    def list_tickets(self, uid=None, status=None, limit=50, after=None):
         query = self.db.collection("supportTickets")
         if uid:
             query = query.where(filter=self._eq("uid", uid))
         if status:
             query = query.where(filter=self._eq("status", status))
         query = query.order_by("createdAt", direction=self.fs.Query.DESCENDING).limit(limit)
+        if after:
+            cursor = self.db.collection("supportTickets").document(after).get()
+            if not cursor.exists:
+                raise Missing
+            query = query.start_after(cursor)
         return [ticket_view(d.id, d.to_dict() or {}, admin=uid is None) for d in query.stream()]
 
     def answer_ticket(self, actor, ticket_id, status, reply):
@@ -370,6 +404,12 @@ class MemberStore:
         if not snap.exists:
             raise Missing
         changes = {"status": status, "updatedAt": self.fs.SERVER_TIMESTAMP}
+        if (snap.to_dict() or {}).get("guest") is True:
+            if reply or status != "closed":
+                raise HTTPException(422, "비회원 문의는 별도 회신 후 완료 처리만 가능합니다.")
+            # A guest has no signed-in inbox. Discard guest-supplied text and
+            # contact data when the administrator explicitly finishes handling it.
+            changes.update({key: self.fs.DELETE_FIELD for key in ("message", "username", "contactEmail", "guestDay")})
         if reply:
             changes["replies"] = self.fs.ArrayUnion([{"by": "support", "message": reply,
                                                       "at": datetime.now(timezone.utc)}])
@@ -543,6 +583,8 @@ def ticket_view(ticket_id, d, admin=False):
             "created_at": _ts(d.get("createdAt")), "updated_at": _ts(d.get("updatedAt"))}
     if admin:
         view.update(uid=d.get("uid"), username=d.get("username"), contact_email=d.get("contactEmail"))
+        if d.get("guest") is True:
+            view.update(guest=True, topic=d.get("topic"))
     return view
 
 
@@ -637,6 +679,18 @@ class TicketRequest(Strict):
                                                pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
     @field_validator("subject", "message")
+    @classmethod
+    def not_blank(cls, value):
+        return _clean(value)
+
+
+class GuestTicketRequest(Strict):
+    topic: Literal["password_reset", "find_id"]
+    contact_email: ContactEmail
+    username: Optional[Username] = None
+    message: StrictStr = Field(min_length=1, max_length=1000)
+
+    @field_validator("message")
     @classmethod
     def not_blank(cls, value):
         return _clean(value)
@@ -857,6 +911,12 @@ def add_routes(router, ctx):
         return {"counts": await call(store().feedback_summary, token["uid"])}
 
     # -- support --------------------------------------------------------------
+    @router.post("/api/support/guest-tickets", summary="로그인 전 계정 문의", status_code=201)
+    async def guest_ticket(req: GuestTicketRequest):
+        ctx.recovery_limits.check("ticket", req.contact_email)
+        ticket_id = await call(store().create_guest_ticket, req.topic, req.contact_email, req.username, req.message)
+        return {"ticket_id": ticket_id}
+
     @router.post("/api/support/tickets", summary="문의 접수", status_code=201)
     async def create_ticket(req: TicketRequest, token=Depends(member)):
         from web_starter.accounts import split_identity
@@ -870,8 +930,14 @@ def add_routes(router, ctx):
         return {"tickets": await call(store().list_tickets, token["uid"])}
 
     @router.get("/api/admin/support/tickets", summary="문의 목록 (관리자)")
-    async def all_tickets(status: Optional[Literal["open", "answered", "closed"]] = None, token=Depends(ctx.admin)):
-        return {"tickets": await call(store().list_tickets, None, status)}
+    async def all_tickets(status: Optional[Literal["open", "answered", "closed"]] = None,
+                          after: Optional[str] = Query(default=None, pattern=DOC_ID_PATTERN),
+                          token=Depends(ctx.admin)):
+        rows = await call(store().list_tickets, None, status, 51, after)
+        result = {"tickets": rows[:50]}
+        if len(rows) > 50:
+            result["next_cursor"] = rows[49]["id"]
+        return result
 
     @router.post("/api/admin/support/tickets/{ticket_id}", summary="문의 답변·상태 변경 (관리자)")
     async def answer_ticket(req: AnswerRequest, ticket_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(ctx.admin)):

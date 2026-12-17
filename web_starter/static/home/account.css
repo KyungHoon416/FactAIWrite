@@ -109,6 +109,56 @@
 .fa-portal .portal-auth-tabs a{color:#526583;font-size:16px}
 .fa-portal .portal-auth-tabs a[aria-current=page]{color:var(--blue);border-color:var(--blue)}
 .fa-portal .portal-auth-layout .portal-card>.portal-muted{font-size:14px}
+.fa-portal .portal-auth-layout .signup-id-status{font-size:13px;line-height:1.55}
+.fa-portal .signup-id-status[data-state=available]{color:#087451;font-weight:600}
+.fa-portal .signup-id-status[data-state=available]::before{content:"✓";margin-right:5px}
+.fa-portal .signup-id-status[data-state=checking]{color:var(--blue)}
+.fa-portal .signup-id-status:is([data-state=invalid],[data-state=taken],[data-state=error]){color:#af2b38}
+.fa-desk .portal-field .email-typo-hint{color:#445c7e;font-size:14px;line-height:1.5}
+.fa-desk .portal-field .email-typo-hint:empty{display:none}
+#login-dialog .auth-recovery-links{
+  display:flex;justify-content:center;align-items:center;gap:0;flex-wrap:wrap;
+  margin:6px 0 0;font-size:14px;line-height:1.45;color:#465c7c;
+}
+#login-dialog .auth-recovery-links a{
+  display:inline-flex;align-items:center;min-height:44px;font-weight:550;padding:6px 15px;
+  text-decoration:none;position:relative;border-radius:8px;
+}
+#login-dialog .auth-recovery-links a+a::before{
+  content:"";position:absolute;left:0;width:1px;height:13px;background:#cfdaed;
+}
+#login-dialog .auth-recovery-links a:is(:hover,:focus-visible){color:var(--blue);text-decoration:underline;text-underline-offset:4px}
+#login-dialog .auth-recovery-links + .social-login{margin-top:6px}
+#login-dialog .auth-recovery .portal-title{margin:23px 0 8px}
+#login-dialog .auth-recovery .recovery-description{
+  font-size:14px;line-height:1.65;text-align:center;text-wrap:balance;color:#526583;margin:0 0 22px;
+}
+#login-dialog .auth-recovery .portal-link{display:flex;justify-content:center;margin-top:7px;font-size:14px}
+#login-dialog .auth-recovery textarea{
+  width:100%;height:auto;min-height:88px;padding:10px 13px;resize:vertical;font:inherit;font-size:16px;
+  line-height:1.5;letter-spacing:inherit;color:inherit;background:#fbfdff;
+  border:1px solid #d7e2f3;border-radius:12px;
+}
+#login-dialog .auth-recovery textarea:focus{border-color:#6495ff;outline:3px solid #164ff616;background:white}
+#login-dialog .auth-recovery :is(.inquiry-preview,.portal-field-help,.recovery-help){
+  color:#546986;font-size:13px;line-height:1.5;word-break:keep-all;
+}
+#login-dialog :is(.inquiry-preview,.recovery-help){text-align:center;text-wrap:balance}
+#login-dialog .recovery-result{
+  display:grid;gap:3px;margin:16px 0 12px;padding:15px;border-radius:14px;
+  background:#f1f6ff;color:#4b6083;font-size:13px;text-align:center;
+}
+#login-dialog .recovery-result strong{
+  color:#1647da;font-size:21px;letter-spacing:.035em;line-height:1.5;overflow-wrap:anywhere;
+}
+#login-dialog .recovery-done{
+  width:54px;height:54px;border-radius:50%;background:#edf3ff;color:var(--blue);margin:24px auto 0;
+  display:grid;place-items:center;
+}
+#login-dialog .recovery-done svg{width:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+@media(max-width:370px){
+  #login-dialog .auth-recovery-links a{font-size:13px;padding-inline:9px}
+}
 .fa-portal .account-preferences{max-width:780px;margin-inline:auto}
 
 /* Native settings window, shared by the account and local demo. */
