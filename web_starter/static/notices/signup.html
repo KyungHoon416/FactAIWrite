@@ -23,14 +23,14 @@
   <article class="legal-copy">
 <h2>1. 수집·이용 목적과 법적 근거</h2>
 <p><span data-operator="operator">HaeDab</span>은 회원을 식별하고 로그인 상태와 계정 이용 자격을 관리하기 위해 서비스별 계정 식별자와 가입일을 처리합니다. 가입계약에 필요한 정보는 개인정보 보호법 제15조제1항제4호에 따라 처리합니다. 추가 프로필은 항목별 목적을 안내하고 선택에 동의한 경우에만 그 범위에서 이용합니다.</p>
-<h2>2. 로그인 제공사별 수집 항목과 방법</h2>
-<p>아이디·비밀번호 또는 로그인 화면에서 활성화된 SNS 계정으로 가입합니다. 아이디 가입 시 아이디와 표시 이름을 처리합니다. 각 제공사의 서비스별 식별자를 FactAi 회원번호와 연결합니다. 애플 버튼은 웹 서비스 연동 요건을 확인한 뒤 활성화합니다.</p>
-<div class="policy-table policy-records" tabindex="0"><table role="table">
+<h2 id="login-providers">2. 로그인 제공사별 수집 항목과 방법</h2>
+<p>네이버·카카오·구글·애플 중 원하는 계정으로 가입합니다. 각 제공사의 서비스별 식별자를 FactAi 회원번호와 연결합니다. 애플 버튼은 웹 서비스 연동 요건을 확인한 뒤 활성화합니다.</p>
+<div class="policy-table policy-records" tabindex="0"><table class="login-providers" role="table" aria-labelledby="login-providers">
   <thead><tr><th scope="col">로그인 수단</th><th scope="col">요청하는 정보</th><th scope="col">제공 조건 및 이용자 선택</th></tr></thead>
   <tbody>
-    <tr><td data-label="로그인 수단">네이버</td><td data-label="요청하는 정보">서비스별 회원 식별자</td><td data-label="제공 조건 및 이용자 선택">서버는 로그인에 필요한 회원 식별자를 확인합니다.</td></tr>
-    <tr><td data-label="로그인 수단">카카오</td><td data-label="요청하는 정보">서비스별 회원 식별자</td><td data-label="제공 조건 및 이용자 선택">서버는 로그인에 필요한 회원 식별자를 확인합니다.</td></tr>
-    <tr><td data-label="로그인 수단">구글</td><td data-label="요청하는 정보">계정 식별자, 제공되는 이름·이메일</td><td data-label="제공 조건 및 이용자 선택">현재 로그인 시 생년월일과 전화번호를 요청하지 않습니다.</td></tr>
+    <tr><td data-label="로그인 수단">네이버</td><td data-label="요청하는 정보">이름, 생년월일, 전화번호, 이메일</td><td data-label="제공 조건 및 이용자 선택">제공 동의와 승인된 권한에 따라 받습니다. 생년월일에는 생일과 출생연도 항목이 모두 필요합니다.</td></tr>
+    <tr><td data-label="로그인 수단">카카오</td><td data-label="요청하는 정보">이름, 생년월일, 전화번호, 이메일</td><td data-label="제공 조건 및 이용자 선택">동의항목별 권한·이용자 동의·카카오계정에 등록된 값에 따라 받습니다.</td></tr>
+    <tr><td data-label="로그인 수단">구글</td><td data-label="요청하는 정보">기본 로그인은 이름·이메일. 추가 요청 대상은 생년월일·전화번호</td><td data-label="제공 조건 및 이용자 선택">추가 항목은 필요한 기능에서 목적을 알리고 People API 권한을 따로 요청합니다. 회원이 거부하거나 값이 없으면 받지 않습니다.</td></tr>
     <tr><td data-label="로그인 수단">애플(Apple)</td><td data-label="요청하는 정보">이름, 이메일, 서비스별 고유 식별자(sub)</td><td data-label="제공 조건 및 이용자 선택">이름은 최초 승인 때 제공될 수 있습니다. 이메일 가리기를 선택하면 비공개 릴레이 주소를 사용합니다. 생년월일과 전화번호를 요청하지 않습니다.</td></tr>
   </tbody>
 </table></div>
