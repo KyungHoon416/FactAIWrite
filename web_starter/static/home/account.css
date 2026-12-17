@@ -58,6 +58,35 @@
 .fa-portal :is(.portal-table td,.portal-table th,.portal-document-text,.portal-summary dd){font-size:14px;border-color:var(--line)}
 .fa-portal :is(.portal-stats,.portal-two-columns,.portal-document-grid,.portal-plan-grid,.public-feature-grid){gap:18px}
 .fa-portal .portal-plan-card.is-featured{border-color:#9dbcff;background:#f5f9ff}
+.fa-portal .portal-card.review-pack{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
+  align-items:center;gap:clamp(14px,2vw,26px);padding-block:26px;
+  background:linear-gradient(108deg,#f6faff,#fff 55%);border-color:#b1caff;
+}
+.review-pack .pack-icon{
+  display:grid;place-items:center;width:58px;height:58px;border-radius:18px;
+  background:#e3edff;color:var(--blue);
+}
+.pack-icon svg{width:32px;height:32px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.review-pack .pack-title{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:7px}
+.review-pack .pack-title h2{color:var(--ink);margin:0;font-size:22px;font-weight:760;letter-spacing:-.038em}
+.review-pack .pack-copy p{font-size:14px;line-height:1.6;color:#516581;margin:0;word-break:keep-all}
+.review-pack .pack-cost{display:grid;text-align:right;font-size:14px;gap:2px;line-height:1.4;color:#516581}
+.review-pack .pack-cost strong{font-size:25px;font-weight:780;letter-spacing:-.04em;color:var(--ink)}
+.review-pack .pack-cost small{font-size:12px}
+.review-pack button{white-space:nowrap}
+.fa-portal .portal-plan-grid>.portal-card{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:0}
+.fa-portal .portal-plan-grid>.portal-card>button{margin-top:auto}
+@media(max-width:920px){
+  .fa-portal .portal-card.review-pack{grid-template-columns:minmax(0,1fr) auto auto}
+  .review-pack .pack-icon{display:none}
+}
+@media(max-width:720px){
+  .fa-portal .portal-card.review-pack{grid-template-columns:minmax(0,1fr);gap:16px;padding-block:22px}
+  .review-pack .pack-cost{display:flex;align-items:baseline;text-align:left;flex-wrap:wrap;gap:4px 10px}
+  .review-pack .pack-cost small{margin-left:auto}
+  .review-pack .pack-title h2{font-size:21px}
+}
 .fa-portal .portal-billing-switch{background:#f1f6ff;border-color:var(--line);border-radius:14px}
 .fa-portal #portal-view .portal-billing-switch button{background:none;border-color:transparent;color:var(--muted)}
 .fa-portal #portal-view .portal-billing-switch button:is(.is-selected,:hover){background:white;color:var(--blue);border-color:var(--line)}

@@ -382,6 +382,97 @@ test('existing ID members reauthenticate before registering an address from My P
   assert.deepEqual(changes,[['PUT',{contact_email:'typed@example.test'}]]);
 });
 
+async function pricingPreview(t, {guest=false, width=1080, payments='live'}={}) {
+  const view=await open(t,'#login',width);
+  const {page,$}=view;
+  const pack=JSON.parse(readFileSync(new URL('../scripts/review20.json',import.meta.url),'utf8'));
+  const plans=[{code:'plus',name:'Plus',description:'월간 플랜',limits:{monthlyReviews:300,monthlyChars:1500000},
+    prices:{monthly:9900,yearly:94800},currency:'KRW',example:false},{...pack,code:'review20'}];
+  await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',beta_free:true,payments}}));
+  await page.route('**/api/plans',r=>r.fulfill({json:{plans}}));
+  if (!guest) {
+    await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
+      '('+function(){
+        const user={uid:'fixture',getIdToken:async()=>'fixture'};
+        window.firebase={apps:[{}],auth:()=>({currentUser:user,onAuthStateChanged:fn=>fn(user)})};
+      }.toString()+')()'}));
+    await page.route('**/api/session',r=>r.fulfill({json:{uid:'fixture',display_name:'회원',username:'writer',
+      role:'member',status:'active',plan_code:'plus',sign_in_provider:'password'}}));
+  }
+  await page.goto(new URL('/pages/pricing/#pricing',page.url()).href);
+  await $('.review-pack').waitFor();
+  return view;
+}
+
+test('20-review pack fits small screens, sends guests to login and keeps the period options for Plus',async t=>{
+  const {page,$,posts}=await pricingPreview(t,{guest:true,width:320});
+  assert.match(await $('.pack-cost').innerText(),/5,000원[\s\S]*회당 250원/);
+  assert.match(await $('.review-pack').innerText(),/무료 베타 중에는 차감하지 않아요/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  assert.match(await $('.portal-plan-grid').innerText(),/1개월.*9,900/);
+  await $('.review-pack button').click();
+  await $('#auth-id').waitFor();
+  assert.equal(posts.some(p=>p.path==='/api/payments/orders'),false);
+});
+
+test('pack checkout requires consent, reconfirms price changes and opens only the one-time order',async t=>{
+  const {page,$}=await pricingPreview(t);
+  const orders=[];
+  await page.route('**/api/payments/orders',r=>{
+    orders.push(r.request().postDataJSON());
+    if (orders.length===1) return r.fulfill({status:409,json:{code:'price_changed',amount:5400,detail:'가격 변경'}});
+    return r.fulfill({json:{order_id:'pack_001',plan_code:'review20',kind:'review_pack',units:20,mode:'one_time',
+      cycle:'once',amount:5400,pg:{}}});
+  });
+  await page.evaluate(()=>{window.launchPayment=(order,close)=>{window.openedOrder=order.order_id;close();};});
+  await $('.review-pack button').click();
+  const check=$('#portal-dialog input[type=checkbox]'),submit=$('.payment-confirmation button.primary');
+  assert.equal(await $('#portal-dialog select').count(),0);
+  assert.equal(await check.count(),1);
+  assert.ok(await submit.isDisabled());
+  await check.check(); await submit.click();
+  await page.getByText(/20회 · 회당 270원/).waitFor();
+  assert.equal(await check.isChecked(),false);
+  assert.ok(await submit.isDisabled());
+  await check.check(); await submit.click();
+  await page.waitForFunction(()=>window.openedOrder==='pack_001');
+  assert.deepEqual(orders.map(({idempotency_key,...body})=>body),[5000,5400].map(expected_amount=>(
+    {plan_code:'review20',cycle:'once',mode:'one_time',expected_amount})));
+  assert.ok(orders[0].idempotency_key && orders[0].idempotency_key!==orders[1].idempotency_key);
+});
+
+test('web checkout stays closed when payments are disabled',async t=>{
+  const {$,posts}=await pricingPreview(t,{payments:'off'});
+  await $('.review-pack button').click();
+  assert.match(await $('#portal-dialog').innerText(),/온라인 결제를 이용할 수 없습니다/);
+  assert.equal(await $('.payment-confirmation').count(),0);
+  assert.equal(posts.some(p=>p.path==='/api/payments/orders'),false);
+});
+
+test('result uses server approval and shows credits without a subscription period',async t=>{
+  const {page,$}=await pricingPreview(t);
+  let status='confirming';
+  await page.route('**/api/payments/orders/pack_001',r=>r.fulfill({json:{name:'20회 횟수권',kind:'review_pack',
+    status,units:20,amount:5000,currency:'KRW',start:null,end:null}}));
+  await page.route('**/api/usage',r=>r.fulfill({json:{plan_code:'plus',period:'2026-12',reset_at:'2027-01-01',
+    limits_enforced:true,limits:{monthlyReviews:300,monthlyChars:1500000,maxCharsPerReview:20000},
+    review_count:301,chars:2000,credit_reviews:1,credit_chars:200,reserved_count:0,review_credits:19}}));
+  await page.goto(new URL('/pages/billing/#billing?payment=pack_001&result=paid',page.url()).href);
+  await page.getByText('결제 확인 중',{exact:true}).waitFor();
+  assert.equal(await $('.member-page .portal-card h2').innerText(),'결제 확인 중');
+  assert.equal(await $('.member-page .portal-card .portal-summary').count(),0);
+  status='paid';
+  await page.getByRole('button',{name:'주문 상태 다시 확인'}).click();
+  await page.getByText('AI 교정 충전',{exact:true}).waitFor();
+  assert.doesNotMatch(await $('.member-page .portal-card').innerText(),/null|예상 이용 기간/);
+  await page.getByText('남은 횟수 확인').click();
+  await page.getByText('19회',{exact:true}).waitFor();
+  await page.goto(new URL('/pages/account/#account',page.url()).href);
+  await page.getByRole('button',{name:/이번 달 사용량/}).click();
+  await page.getByText('AI 교정 횟수권',{exact:true}).waitFor();
+  assert.match(await $('#account-dialog').innerText(),/사용 가능\s*19회\s*이번 달 사용\s*1회/);
+});
+
 test('admin inbox shows guest inquiries as text, requires confirmation and clears on logout',async t=>{
   const {page,$,tickets} = await open(t,'#login?find=password',390);
   const message='<img src=x onerror=alert(1)> 비밀번호 재설정 요청';

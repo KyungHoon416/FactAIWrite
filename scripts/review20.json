@@ -1,0 +1,13 @@
+{
+  "name": "20회 횟수권",
+  "description": "월 한도를 넘는 AI 교정에 1회씩 사용해요.",
+  "kind": "review_pack",
+  "units": 20,
+  "currency": "KRW",
+  "prices": {"once": 5000},
+  "taxType": "vat_included",
+  "active": true,
+  "example": false,
+  "sortOrder": 3,
+  "version": 1
+}

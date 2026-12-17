@@ -23,7 +23,7 @@ function orderView(string $oid, array $order): array
             default => null,
         };
     }
-    return [
+    return (isset($order['units']) ? ['units' => $order['units']] : []) + [
         'order_id' => $oid, 'status' => $status, 'plan_code' => $order['planCode'],
         'name' => $order['planName'] ?? null, 'cycle' => $order['cycle'], 'mode' => $order['mode'],
         'kind' => $order['kind'] ?? 'pass', 'amount' => $order['amount'], 'currency' => $order['currency'] ?? 'KRW',
@@ -59,8 +59,11 @@ trait Orders
         $cycle = $req['cycle'] ?? null;
         $mode = $req['mode'] ?? null;
         $key = $req['idempotency_key'] ?? null;
+        $pack = $code === 'review20';
         if (array_diff(array_keys($req), ['plan_code','cycle','mode','expected_amount','idempotency_key','auto_renew_consent'])
-            || !in_array($code, ['plus','team'], true) || !in_array($cycle, ['monthly','yearly'], true)
+            || ($pack
+                ? ($cycle !== 'once' || $mode !== 'one_time' || array_key_exists('auto_renew_consent', $req))
+                : (!in_array($code, ['plus','team'], true) || !in_array($cycle, ['monthly','yearly'], true)))
             || !in_array($mode, ['one_time','recurring'], true) || !is_int($req['expected_amount'] ?? null)
             || !is_string($key) || !preg_match('/^[a-zA-Z0-9_-]{8,64}$/D', $key)) {
             invalid();
@@ -81,7 +84,9 @@ trait Orders
         }
         $plan = $this->db->get('plans', $code);
         $amount = $plan['prices'][$cycle] ?? null;
-        if (empty($plan['active']) || !is_int($amount) || $amount <= 0) {
+        if (empty($plan['active']) || !is_int($amount) || $amount <= 0 ||
+            ($pack && (($plan['kind'] ?? '') !== 'review_pack' || ($plan['units'] ?? null) !== 20 ||
+                ($plan['currency'] ?? '') !== 'KRW' || ($plan['taxType'] ?? '') !== 'vat_included'))) {
             throw new HttpFailure(409, '선택한 요금제를 결제할 수 없습니다.');
         }
         if ($this->cfg->mode === 'live' && (!empty($plan['example']) || empty($plan['taxType']))) {
@@ -100,7 +105,7 @@ trait Orders
             throw new HttpFailure(403, '회원 정보를 확인해 주세요.');
         }
         $name = $plan['name'] ?? $code;
-        $product = 'FactAi '.$name.($cycle === 'monthly' ? ' 1개월' : ' 1년').($billing ? ' 자동결제' : ' 이용권');
+        $product = $pack ? 'FactAI '.$name : 'FactAi '.$name.($cycle === 'monthly' ? ' 1개월' : ' 1년').($billing ? ' 자동결제' : ' 이용권');
         $data = [
             'uid' => $uid, 'kind' => $billing ? 'billing_setup' : 'pass', 'planCode' => $code,
             'planName' => $name, 'cycle' => $cycle, 'mode' => $mode, 'amount' => $amount, 'currency' => 'KRW',
@@ -110,10 +115,13 @@ trait Orders
             'consent' => $billing ? ['agreed' => true, 'amount' => $amount, 'cycle' => $cycle,
                 'noticeVersion' => $version, 'recordedAt' => $this->now] : null,
         ];
-        if ($billing) {
+        if ($pack) {
+            $data['kind'] = 'review_pack';
+            $data['units'] = $plan['units'];
+        } elseif ($billing) {
             $data['subscriptionId'] = 'sub'.bin2hex(random_bytes(10));
         }
-        [$oid, $order] = $this->db->atomic(function () use ($uid, $key, $data, $billing) {
+        [$oid, $order] = $this->db->atomic(function () use ($uid, $key, $data, $billing, $pack) {
             $id = $uid.'_'.$key;
             $prior = $this->db->get('paymentOrderKeys', $id);
             if ($prior) {
@@ -125,7 +133,7 @@ trait Orders
                 }
                 return [$prior['orderId'], $existing];
             }
-            $active = $this->subscription($this->db->get('subscriptions', $uid));
+            $active = $pack ? null : $this->subscription($this->db->get('subscriptions', $uid));
             if ($active && $active['mode'] === 'recurring' && !$active['cancelled']) {
                 conflict('already_subscribed', '이미 자동 갱신 구독 중입니다. 플랜 변경은 해지 후 남은 기간이 끝난 뒤 가능합니다.');
             }
@@ -141,11 +149,11 @@ trait Orders
             $this->db->write('paymentOrderKeys', $id, ['uid' => $uid, 'orderId' => $oid, 'createdAt' => $this->now], 'create');
             return [$oid, $data];
         });
-        $next = nextPeriod($this->now, $cycle);
-        return [
+        $next = $pack ? null : nextPeriod($this->now, $cycle);
+        return ($pack ? ['kind' => $order['kind'], 'units' => $order['units']] : []) + [
             'order_id' => $oid, 'status' => $order['status'] === 'expired' ? 'failed' : $order['status'],
             'amount' => $amount, 'currency' => 'KRW', 'mode' => $mode, 'plan_code' => $code, 'name' => $name,
-            'cycle' => $cycle, 'start' => dayString($this->now), 'end' => dayString($next, -1),
+            'cycle' => $cycle, 'start' => $pack ? null : dayString($this->now), 'end' => dayString($next, -1),
             'next' => $billing ? dayString($next) : null, 'notice_version' => $version, 'test' => $this->cfg->mode === 'test',
             'pg' => $order['status'] === 'pending'
                 ? $this->pg->forms($oid, $order, ($user['displayName'] ?? '') ?: 'FactAi 회원', $origin) : null,
@@ -184,7 +192,9 @@ trait Orders
                 }
                 $v = orderView((string)$id, $d);
                 $v['date'] = dayString($d['paidAt'] ?? $d['createdAt']);
-                $v['start'] ??= dayString($d['createdAt']);
+                if ($v['kind'] !== 'review_pack') {
+                    $v['start'] ??= dayString($d['createdAt']);
+                }
                 $v['kind'] = $v['kind'] === 'billing_setup' ? 'first' : $v['kind'];
                 $rows[] = $v;
             }

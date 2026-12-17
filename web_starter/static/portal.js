@@ -823,7 +823,7 @@
   const accountSections = {general:'일반',plan:'구독',billing:'결제',marketing:'알림',
     privacy:'개인정보',security:'계정',support:'고객센터'};
   const accountDetails = {usage:'사용량',faq:'자주 묻는 질문',inquiry:'1:1 문의',tickets:'문의 내역'};
-  const accountDeletionNotice = '탈퇴 시 계정, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 동의·철회 이력은 유지합니다.';
+  const accountDeletionNotice = '탈퇴 시 계정, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 남은 횟수권은 소멸됩니다. 동의·철회 이력은 유지합니다.';
   const narrowAccount = window.matchMedia?.('(max-width: 700px)');
   let accountView = null, pageHash = '', accountTrigger = null;
   document.addEventListener('click',event=>{
@@ -888,7 +888,11 @@
           const month = node('div');
           panel.append(sectionLabel('이번 달 계정 사용량'),month);
           usage.then(data=>{
-            if (data) month.append(accountRow('분석 완료',number(data.review_count)+'회'),accountRow('분석한 글자 수',number(data.chars)+'자'));
+            if (data) {
+              month.append(accountRow('분석 완료',number(data.review_count)+'회'),accountRow('분석한 글자 수',number(data.chars)+'자'));
+              if (Number.isInteger(data.review_credits)) month.append(sectionLabel('AI 교정 횟수권'),
+                accountRow('사용 가능',number(data.review_credits)+'회'),accountRow('이번 달 사용',number(data.credit_reviews || 0)+'회'));
+            }
             else month.append(node('p','이달의 사용량을 불러오지 못했습니다.'));
           });
         }
@@ -1448,19 +1452,25 @@
   const policyLink = (label,href) => node('a',label,'portal-link',{href,target:'_blank',rel:'noopener'});
   // The live merchant is approved for one-time passes only. Billing requires its own MID.
   const offerRecurring = false;
+  const isReviewPack = plan => plan.kind === 'review_pack';
   const canCheckout = plan => auth.paymentMode === 'live' && plan.example === false;
+  const unitPrice = (amount, units) => amount % units === 0 ? '회당 '+money(amount/units) : '회당 약 '+money(Math.round(amount/units));
+  const packTerms = '월 기본 횟수나 글자 수를 초과하면 AI 교정이 완료될 때마다 1회씩 차감됩니다. 남은 횟수는 다음 달에도 사용할 수 있습니다.';
+  const packBeta = '무료 베타 중에는 차감하지 않아요.';
   function planDetails(plan) {
     const {monthly,yearly}=plan.prices || {};
     const format=amount=>Number.isSafeInteger(amount) && amount>0 ? paymentMoney(amount,plan.currency) : '미정';
     const description=plan.example===false ? '현재 온라인 결제를 이용할 수 없습니다.' :
       '표시된 금액은 예시입니다. 판매 가격이 확정되면 이 화면에서 결제할 수 있습니다.';
     openModal(plan.name+' 요금제 상세',description,(body,dialog)=>{
-      const rows=[['1개월',format(monthly)],['1년',format(yearly)]];
+      const rows=isReviewPack(plan) ? [['AI 교정',number(plan.units)+'회'],['1회 결제',format(plan.prices.once)]] :
+        [['1개월',format(monthly)],['1년',format(yearly)]];
       if (Number.isSafeInteger(yearly) && yearly>0) rows.push(['월 환산 금액',format(Math.round(yearly/12))]);
       if (Number.isSafeInteger(monthly) && Number.isSafeInteger(yearly) && yearly>0 && monthly*12>yearly)
         rows.push(['연간 절약액',format(monthly*12-yearly)]);
       body.append(paymentRows(rows));
-      if (auth.betaFree) body.append(node('p','무료 베타 기간에는 월 분석 횟수와 글자 수 제한이 없습니다.'));
+      if (isReviewPack(plan)) body.append(node('p',packTerms));
+      if (auth.betaFree) body.append(node('p',isReviewPack(plan) ? packBeta : '무료 베타 기간에는 월 분석 횟수와 글자 수 제한이 없습니다.'));
       body.append(actions(link('요금제 문의','support'),button('확인',()=>dialog.close(),'primary')));
     });
   }
@@ -1469,24 +1479,28 @@
     if (!realProfile()) return navigate('login');
     const uid = realProfile().uid;
     const prices = {...plan.prices};
+    const pack = isReviewPack(plan);
     openModal(plan.name+' 결제 확인','결제 조건을 확인한 후 웰컴페이먼츠 결제창에서 진행해 주세요.',(body,dialog)=>{
       const mode = selectField('결제 방식','payment-mode',{one_time:'1회 결제 (이용권)',recurring:'자동 갱신 (정기결제)'},'one_time');
       const cycle = selectField('이용 기간','payment-cycle',{monthly:'1개월 (월간)',yearly:'1년 (연간)'},'monthly');
       const feedback = node('p','','portal-form-error',{role:'alert'});
       const details = node('div',null,'portal-form payment-confirmation');
-      add(body,offerRecurring ? mode.wrap : null,cycle.wrap,feedback,details);
+      add(body,offerRecurring && !pack ? mode.wrap : null,pack ? null : cycle.wrap,feedback,details);
       function draw() {
         details.replaceChildren();
-        const recurring = offerRecurring && mode.input.value === 'recurring';
-        const code = cycle.input.value;
+        const recurring = !pack && offerRecurring && mode.input.value === 'recurring';
+        const code = pack ? 'once' : cycle.input.value;
         const amount = prices[code];
         const priced = Number.isSafeInteger(amount) && amount > 0;
         const price = priced ? paymentMoney(amount,plan.currency) : '금액 미정';
-        const {start,end,next} = paymentPeriod(code);
-        const rows = [['플랜',plan.name],['결제 방식',recurring?'자동 갱신':'1회 결제 (이용권)'],['결제 금액 (부가세 포함)',price],['예상 이용 기간',start+' ~ '+end]];
+        const {start,end,next} = pack ? {} : paymentPeriod(code);
+        const rows = pack ? [['상품',plan.name],['결제 방식','1회 결제 · 자동 갱신 없음'],
+          ['결제 금액',price+' (부가세 포함)'],['AI 교정',number(plan.units)+'회'+(priced?' · '+unitPrice(amount,plan.units):'')],
+          ['사용 기한','회원 탈퇴 전까지']] :
+          [['플랜',plan.name],['결제 방식',recurring?'자동 갱신':'1회 결제 (이용권)'],['결제 금액 (부가세 포함)',price],['예상 이용 기간',start+' ~ '+end]];
         if (recurring) rows.push(['첫 결제일',start],['다음 결제일',next],[code==='monthly'?'매월 결제 금액':'매년 결제 금액',price]);
-        add(details,paymentRows(rows),node('p',recurring?'해지할 때까지 자동 결제됩니다. 마이페이지 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 자동 결제 없이 이용권이 만료됩니다.'),
-          auth.betaFree ? node('p','무료 베타 기간에는 모든 플랜에서 월 분석 횟수와 글자 수 제한이 없습니다. 문서 서버 보관과 문장 생성은 제공하지 않습니다.') : null,
+        add(details,paymentRows(rows),node('p',pack ? packTerms : recurring?'해지할 때까지 자동 결제됩니다. 마이페이지 → 결제·구독 → 구독 해지에서 갱신을 중단하면 남은 기간까지 이용할 수 있습니다.':'이용 기간이 끝나면 자동 결제 없이 이용권이 만료됩니다.'),
+          auth.betaFree ? node('p',pack ? packBeta : '무료 베타 기간에는 모든 플랜에서 월 분석 횟수와 글자 수 제한이 없습니다. 문서 서버 보관과 문장 생성은 제공하지 않습니다.') : null,
           plan.code==='team' ? node('p','Team 이용권에는 현재 팀 협업 기능이 포함되지 않습니다.') : null,
           node('p','청약철회·환불은 주문번호와 신청 사유를 적어 고객지원에 요청해 주세요.'),
           actions(policyLink('이용약관','/terms.html'),policyLink('환불 규정','/payment-refund.html')));
@@ -1516,7 +1530,9 @@
             if (!dialog.open || uid !== realProfile()?.uid) return;
             if (order.notice_version) paymentNoticeVersion = order.notice_version;
             if (!order.pg) {dialog.close(); navigate('billing?payment='+encodeURIComponent(order.order_id));return;}
-            if (order.amount !== amount) throw new Error('주문 금액을 확인하지 못했습니다. 요금제를 다시 확인해 주세요.');
+            if (order.amount !== amount || (pack && (order.plan_code !== plan.code || order.units !== plan.units ||
+                order.cycle !== 'once' || order.mode !== 'one_time' || !isReviewPack(order))))
+              throw new Error('주문 정보를 확인하지 못했습니다. 요금제를 다시 확인해 주세요.');
             await window.launchPayment(order,()=>{
               if (!dialog.open || uid !== realProfile()?.uid) throw new Error('결제 요청이 종료되었습니다.');
               dialog.close();
@@ -1549,7 +1565,10 @@
       const order = await auth.api('/api/payments/orders/'+encodeURIComponent(oid),null,'GET');
       box.replaceChildren(node('h2',orderLabels[order.status] || '주문 상태 미확인'));
       if (order.reason) box.append(node('p',order.reason));
-      if (order.status === 'paid' && order.name && order.start && order.end) {
+      if (order.status === 'paid' && isReviewPack(order)) {
+        box.append(paymentRows([['상품',order.name],['AI 교정 충전',number(order.units)+'회'],
+          ['결제 금액',paymentMoney(order.amount,order.currency)]]), link('남은 횟수 확인','usage?account'));
+      } else if (order.status === 'paid' && order.name && order.start && order.end) {
         box.append(paymentRows([['플랜',order.name],['이용 기간',order.start+' ~ '+order.end],
           ['결제 금액',paymentMoney(order.amount,order.currency)]]));
       }
@@ -1573,7 +1592,7 @@
         const path = '/api/payments/history?limit=20'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
         const {data,headers} = await auth.api(path,null,'GET',true);
         if (!cursor && !data.length) more.before(node('p','결제 내역이 없습니다.'));
-        for (const row of data) more.before(paymentRows([['날짜',row.date],['플랜',row.name],
+        for (const row of data) more.before(paymentRows([['날짜',row.date],[isReviewPack(row)?'상품':'플랜',row.name],
           ['금액',paymentMoney(row.amount,row.currency)],['상태',orderLabels[row.status] || '확인 중']]));
         cursor = headers.get('X-Next-Cursor');
         if (!cursor) more.remove();
@@ -1609,7 +1628,7 @@
             if (result.renewal_in_progress) notify('진행 중인 회차 이후 자동 결제가 중단됩니다.');
           } catch(error){notify(error.detail || '구독 해지에 실패했습니다.',true);}
         })));
-      } else box.append(node('p','이용권이나 자동 갱신 구독이 없습니다.'));
+      } else box.append(node('p','이용 중인 기간제 플랜이 없습니다.'));
     } catch(error){box.append(node('p',error.detail || '구독을 조회하지 못했습니다.','portal-form-error'));}
     if (includeHistory) await paymentHistory(box);
     box.append(link('요금제 보기','pricing'));
@@ -1720,13 +1739,29 @@
       '남은 '+number(Math.max(0,limit-used))+suffix+' / 총 '+number(limit)+suffix : '무료 베타 · 제한 없음';
     root.append(heading('MONTHLY USAGE','이번 달 사용량',u.period+' · '+u.plan_code+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
     const stats=node('div',null,'portal-stats');
-    add(stats, stat('분석 완료',number(u.review_count)+'회',remaining(l.monthlyReviews,u.review_count+u.reserved_count,'회')),
-      stat('분석 글자 수',number(u.chars)+'자',remaining(l.monthlyChars,u.chars,'자')),
-      stat('문서 보관 한도',number(l.maxDocuments)+'개','베타 기간에도 적용'));
+    const planReviews = u.review_count + u.reserved_count - (u.credit_reviews || 0) - (u.reserved_credits || 0);
+    add(stats, stat('분석 완료',number(u.review_count)+'회',remaining(l.monthlyReviews,planReviews,'회')),
+      stat('분석 글자 수',number(u.chars)+'자',remaining(l.monthlyChars,u.chars-(u.credit_chars||0),'자')),
+      Number.isInteger(u.review_credits) ? stat('사용 가능한 횟수권',number(u.review_credits)+'회',
+        '이번 달 '+number(u.credit_reviews || 0)+'회 사용 · 월 이월 가능') : null);
     add(root,stats,card('이용 중인 기능',
       (u.limits_enforced?'한 번에 최대 '+number(l.maxCharsPerReview)+'자 · '+(l.generation?'신경망 사용 가능':'규칙 제안만 가능'):'무료 베타 기간에는 분석 횟수와 월 글자 수 제한이 없습니다.')+
       ' 현재 처리 중인 분석 '+u.reserved_count+'회. 처리 중인 글자 수는 완료 후 반영됩니다.'),
       actions(button('새로고침',()=>renderRoute(false)),link('편집실','editor')));
+  }
+  function reviewPackCard(plan) {
+    const amount = plan.prices.once;
+    const box = node('section',null,'portal-card review-pack',{'aria-labelledby':'pack-title'});
+    const icon = lineIcon('M4 5h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6V6a1 1 0 0 1 1-1ZM15 5v2m0 4v2m0 4v2M7 12l1.5 1.5L12 10');
+    const copy = add(node('div',null,'pack-copy'),
+      add(node('div',null,'pack-title'),node('h2',plan.name,'',{id:'pack-title'}),node('span','자동 갱신 없음','portal-pill')),
+      node('p',plan.description),auth.betaFree && node('p',packBeta));
+    const cost = add(node('div',null,'pack-cost'),node('strong',money(amount)),node('span',unitPrice(amount,plan.units)),
+      node('small',plan.example===false?'부가세 포함':'예시 가격'));
+    const action = canCheckout(plan)
+      ? button(realProfile()?'횟수권 구매하기':'로그인 후 구매하기',()=>paymentCheckout(plan),'primary')
+      : button('횟수권 자세히 보기',()=>planDetails(plan),'secondary');
+    return add(box,add(node('div',null,'pack-icon'),icon),copy,cost,action);
   }
   async function catalogue(root){
     const list=await auth.plans();
@@ -1735,6 +1770,11 @@
     root.append(heading('PLANS','요금제 안내',beta?'무료 베타 기간에는 모든 플랜에서 월 분석 횟수와 글자 수 제한이 없습니다.':'계정별 실제 잔여량은 사용량에서 확인하세요.',link('사용량','usage')));
     const grid=node('div',null,'portal-plan-grid');
     for(const p of list){
+      if (isReviewPack(p)) {
+        if (Number.isSafeInteger(p.units) && p.units>0 && Number.isSafeInteger(p.prices?.once) && p.prices.once>0)
+          root.append(reviewPackCard(p));
+        continue;
+      }
       const box=card(p.name,p.code==='team'?'현재 팀 협업 기능은 제공하지 않습니다.':p.description);
       const price=value=>Number.isFinite(value)?new Intl.NumberFormat('ko-KR',{style:'currency',currency:p.currency||'KRW'}).format(value):'미정';
       const l=p.limits;
