@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import os
+from threading import Lock
 import time
 from typing import Literal, Optional
 import uuid
@@ -27,6 +28,8 @@ KST = timezone(timedelta(hours=9))
 POLICY_VERSIONS = {"document_storage": "2026-12-07", "feedback_stats": "2026-12-07"}
 FEEDBACK_RETENTION_DAYS = 365
 RESERVATION_TTL_DAYS = 35
+# Longer than the review timeout. A terminated worker cannot lock a paid use forever.
+CREDIT_HOLD_SECONDS = 600
 DOC_ID_PATTERN = r"^[A-Za-z0-9]{1,40}$"
 UID_PATTERN = r"^[A-Za-z0-9]{1,128}$"
 FREE_LIMITS = {"monthlyReviews": 20, "monthlyChars": 100000, "maxCharsPerReview": 20000,
@@ -72,6 +75,16 @@ def code_points(text):
     return len(text)  # Python str length is the Unicode code point count.
 
 
+def _credit_field():
+    return "testReviewCredits" if os.getenv("HWT_PAYMENTS", "off").strip().lower() == "test" else "reviewCredits"
+
+
+def _credit_state(user, field):
+    now = time.time()
+    holds = {key: end for key, end in user.get(field + "Holds", {}).items() if end > now}
+    return max(0, user.get(field, 0) - len(holds)), holds
+
+
 def _ts(value):
     return value.isoformat() if hasattr(value, "isoformat") else None
 
@@ -85,6 +98,8 @@ class MemberStore:
         self.db = db
         self.fs = firestore
         self._plans = (None, 0.0)
+        # Bound local lock storage. Firestore transactions still serialize changes across workers.
+        self._usage_locks = [Lock() for _ in range(128)]
 
     # -- helpers ---------------------------------------------------------------
     def _user(self, uid):
@@ -137,7 +152,8 @@ class MemberStore:
         return ent
 
     def set_plan(self, actor, uid, plan_code, reason):
-        if not (self.plan(plan_code) or {}).get("active"):
+        plan = self.plan(plan_code) or {}
+        if not plan.get("active") or plan.get("kind") == "review_pack":
             raise Missing
         ref = self._user(uid)
         snap = ref.get()
@@ -154,6 +170,11 @@ class MemberStore:
         return self.write_entitlement(uid)
 
     # -- usage (11, 12) -------------------------------------------------------
+    def _usage_transaction(self, uid, run):
+        # Avoid simultaneous read-to-write lock upgrades on the same member's last credit.
+        with self._usage_locks[hash(uid) % len(self._usage_locks)]:
+            run(self.db.transaction())
+
     def reserve(self, uid, key, chars, limits, period, enforce=True):
         usage_ref = self._user(uid).collection("usage").document(period)
         res_ref = self.db.collection("usageReservations").document(f"{uid}_{key}")
@@ -166,20 +187,33 @@ class MemberStore:
             if res_ref.get(transaction=transaction).exists:
                 raise Duplicate
             use = usage_ref.get(transaction=transaction).to_dict() or {}
-            reviews = use.get("reviewCount", 0) + use.get("reservedCount", 0)
-            used_chars = use.get("chars", 0) + use.get("reservedChars", 0)
-            if enforce and reviews + 1 > limits["monthlyReviews"]:
-                raise QuotaExceeded("이번 달 분석 횟수를 모두 사용했습니다.")
-            if enforce and used_chars + chars > limits["monthlyChars"]:
-                raise QuotaExceeded("이번 달 분석 글자 수를 모두 사용했습니다.")
-            transaction.set(usage_ref, {"reservedCount": inc(1), "reservedChars": inc(chars),
-                                        "periodStart": start, "periodEnd": end,
-                                        "updatedAt": self.fs.SERVER_TIMESTAMP}, merge=True)
-            transaction.set(res_ref, {"uid": uid, "period": period, "status": "reserved", "units": 1,
-                                      "chars": chars, "lengthBucket": length_bucket(chars),
-                                      "createdAt": self.fs.SERVER_TIMESTAMP, "expireAt": expire})
+            reviews = use.get("reviewCount", 0) - use.get("creditReviews", 0)
+            used_chars = use.get("chars", 0) - use.get("creditChars", 0)
+            over_count = reviews + use.get("reservedCount", 0) + 1 > limits["monthlyReviews"]
+            over_chars = used_chars + use.get("reservedChars", 0) + chars > limits["monthlyChars"]
+            reservation = {"uid": uid, "period": period, "status": "reserved", "units": 1,
+                           "chars": chars, "lengthBucket": length_bucket(chars),
+                           "createdAt": self.fs.SERVER_TIMESTAMP, "expireAt": expire}
+            if enforce and (over_count or over_chars):
+                # Another in-flight review might still fail. Don't spend a paid credit on its behalf.
+                if reviews < limits["monthlyReviews"] and used_chars + chars <= limits["monthlyChars"]:
+                    raise QuotaExceeded("진행 중인 분석이 끝난 뒤 다시 시도해 주세요.")
+                ref, field = self._user(uid), _credit_field()
+                user = ref.get(transaction=transaction).to_dict() or {}
+                available, holds = _credit_state(user, field)
+                if not available:
+                    raise QuotaExceeded("이번 달 분석 횟수를 모두 사용했습니다." if over_count else
+                                        "이번 달 분석 글자 수를 모두 사용했습니다.")
+                holds[key] = int(time.time()) + CREDIT_HOLD_SECONDS
+                transaction.update(ref, {field + "Holds": holds})
+                reservation["creditField"] = field
+            else:
+                transaction.set(usage_ref, {"reservedCount": inc(1), "reservedChars": inc(chars),
+                                            "periodStart": start, "periodEnd": end,
+                                            "updatedAt": self.fs.SERVER_TIMESTAMP}, merge=True)
+            transaction.set(res_ref, reservation)
 
-        run(self.db.transaction())
+        self._usage_transaction(uid, run)
 
     def finish(self, uid, key, period, chars, success, duration_ms, category=None):
         usage_ref = self._user(uid).collection("usage").document(period)
@@ -188,22 +222,43 @@ class MemberStore:
 
         @self.fs.transactional
         def run(transaction):
-            res = res_ref.get(transaction=transaction)
-            if not res.exists or (res.to_dict() or {}).get("status") != "reserved":
+            res = res_ref.get(transaction=transaction).to_dict() or {}
+            if res.get("status") != "reserved":
                 return
-            changes = {"reservedCount": inc(-1), "reservedChars": inc(-chars), "updatedAt": self.fs.SERVER_TIMESTAMP}
+            field = res.get("creditField")
+            changes = {"updatedAt": self.fs.SERVER_TIMESTAMP}
+            if field:
+                ref = self._user(uid)
+                user = ref.get(transaction=transaction).to_dict() or {}
+                _, holds = _credit_state(user, field)
+                if key not in holds:
+                    transaction.update(res_ref, {"status": "released", "errorCategory": "hold_expired"})
+                    return
+                del holds[key]
+                update = {field + "Holds": holds}
+                if success:
+                    update[field] = inc(-1)
+                    changes.update(creditReviews=inc(1), creditChars=inc(chars))
+                transaction.update(ref, update)
+            else:
+                changes.update(reservedCount=inc(-1), reservedChars=inc(-chars))
             if success:
                 changes.update(reviewCount=inc(1), chars=inc(chars))
-            transaction.set(usage_ref, changes, merge=True)
+            if success or not field:
+                transaction.set(usage_ref, changes, merge=True)
             transaction.update(res_ref, {"status": "succeeded" if success else "released",
                                          "durationMs": int(duration_ms), "errorCategory": category})
 
-        run(self.db.transaction())
+        self._usage_transaction(uid, run)
 
     def usage(self, uid, period):
-        data = self._user(uid).collection("usage").document(period).get().to_dict() or {}
+        user = self._user(uid)
+        data = user.collection("usage").document(period).get().to_dict() or {}
+        available, holds = _credit_state(user.get().to_dict() or {}, _credit_field())
         return {"review_count": data.get("reviewCount", 0), "chars": data.get("chars", 0),
-                "reserved_count": data.get("reservedCount", 0), "updated_at": _ts(data.get("updatedAt"))}
+                "reserved_count": data.get("reservedCount", 0) + len(holds), "updated_at": _ts(data.get("updatedAt")),
+                "review_credits": available, "reserved_credits": len(holds),
+                "credit_reviews": data.get("creditReviews", 0), "credit_chars": data.get("creditChars", 0)}
 
     # -- consents (15) --------------------------------------------------------
     def consents(self, uid):

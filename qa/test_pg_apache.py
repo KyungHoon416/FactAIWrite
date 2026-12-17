@@ -75,6 +75,20 @@ class StandardReturn(flows.PaymentFixture):
         finally:
             conn.close()
 
+    def test_pack_standard_return_alongside_existing_subscription(self):
+        self.start_http()
+        self.pc_return(self.order().json()["order_id"])
+        sub = self.sub()
+        self.assertEqual(sub["plan_code"], "plus")
+        self.pg.oid = self.order(plan="review20", cycle="once").json()["order_id"]
+        self.pg.amount = 5000
+        form = dict(resultCode="0000", mid=flows.CFG["WELCOME_MID"], orderNumber=self.pg.oid,
+                    authToken=flows.AUTH_TOKEN, authUrl=flows.STD+"/api/payAuth", netCancelUrl=flows.STD+"/api/netcancel")
+        for _ in range(2):
+            self.assertEqual(self.request("POST", PC, form), (303, f"/pages/billing/#billing?payment={self.pg.oid}&result=paid"))
+        self.assertEqual(self.sub(), sub)
+        self.assertEqual(self.call("GET", "/api/usage", "alice").json()["review_credits"], 20)
+
     def test_standard_return_http(self):
         self.start_http()
         self.assertEqual(self.request("GET", PC)[0], 405)

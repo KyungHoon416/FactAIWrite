@@ -1,13 +1,14 @@
 """Write the plan catalogue to Firestore `plans/{code}` via the REST API.
 
-Prices and limits are EXAMPLES (docs/13 decision D1 is still open); every plan
-is stored with `example: true` so the UI keeps showing that. Uses the gcloud
-CLI's access token, so no service-account key file is needed.
+By default this writes EXAMPLE monthly plans, for development only. With
+--review-pack-only, create only plans/review20, never overwrite a price.
+Uses the gcloud CLI's access token, so no service-account key file is needed.
 
     CLOUDSDK_PYTHON=python3.11 .venv/bin/python scripts/seed_plans.py --project factaiwrite
 """
 import argparse
 import json
+from pathlib import Path
 import subprocess
 import urllib.request
 
@@ -41,20 +42,30 @@ def value(v):
     raise TypeError(type(v))
 
 
+def review_pack():
+    return json.loads(Path(__file__).with_name("review20.json").read_text(encoding="utf-8"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True)
+    parser.add_argument("--review-pack-only", action="store_true",
+                        help="Create just the 20-review pack without replacing any existing document")
     args = parser.parse_args()
     token = subprocess.run(["gcloud", "auth", "print-access-token"], check=True,
                            capture_output=True, text=True).stdout.strip()
     base = f"https://firestore.googleapis.com/v1/projects/{args.project}/databases/(default)/documents/plans"
-    for code, plan in PLANS.items():
-        doc = {"name": plan["name"], "description": plan["description"], "currency": "KRW",
-               "prices": {"monthly": plan["monthly"], "yearly": plan["yearly"]},
-               "limits": plan["limits"], "features": plan["features"], "active": True,
-               "example": True, "sortOrder": plan["sortOrder"], "version": 1}
+    catalogue = {"review20": review_pack()} if args.review_pack_only else PLANS
+    for code, plan in catalogue.items():
+        doc = plan if args.review_pack_only else {
+            "name": plan["name"], "description": plan["description"], "currency": "KRW",
+            "prices": {"monthly": plan["monthly"], "yearly": plan["yearly"]},
+            "limits": plan["limits"], "features": plan["features"], "active": True,
+            "example": True, "sortOrder": plan["sortOrder"], "version": 1,
+        }
         body = json.dumps({"fields": {k: value(v) for k, v in doc.items()}}).encode()
-        req = urllib.request.Request(f"{base}/{code}", data=body, method="PATCH", headers={
+        url = f"{base}/{code}" + ("?currentDocument.exists=false" if args.review_pack_only else "")
+        req = urllib.request.Request(url, data=body, method="PATCH", headers={
             "Authorization": f"Bearer {token}", "Content-Type": "application/json",
             "x-goog-user-project": args.project})
         with urllib.request.urlopen(req) as resp:

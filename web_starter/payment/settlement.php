@@ -15,13 +15,32 @@ trait Settlement
     {
         return $this->db->atomic(function () use ($oid, $o, $tid, $method, $sealed) {
             $uid = $o['uid'];
-            $s = $this->db->get('subscriptions', $uid) ?? [];
+            $pack = $o['kind'] === 'review_pack';
+            $s = $pack ? [] : ($this->db->get('subscriptions', $uid) ?? []);
             $user = $this->db->get('users', $uid);
             $plan = $this->db->get('plans', $o['planCode']);
             $current = $this->db->get('paymentOrders', $oid);
             if (!$user || !$plan || ($current['status'] ?? '') !== 'confirming' ||
                 ($user['status'] ?? 'active') !== 'active' || $current['uid'] !== $uid || $current['amount'] !== $o['amount']) {
                 throw new RuntimeException();
+            }
+            $this->db->write('payments', $tid, [
+                'uid' => $uid, 'tid' => $tid, 'orderId' => $oid, 'amount' => $o['amount'], 'currency' => 'KRW',
+                'status' => 'paid', 'planCode' => $o['planCode'], 'cycle' => $o['cycle'], 'mode' => $o['mode'],
+                'kind' => $o['kind'], 'payMethod' => substr(safeCode($method), 0, 20), 'pg' => 'welcomepayments',
+                'pgMode' => $o['pgMode'], 'paidAt' => $this->now, 'createdAt' => $this->now,
+            ], 'create');
+            $paid = ['status' => 'paid', 'tid' => $tid, 'paidAt' => $this->now, 'updatedAt' => $this->now];
+            if ($pack) {
+                // The order fixes the purchased quantity. Never replace a member's subscription.
+                if ($o['planCode'] !== 'review20' || $o['mode'] !== 'one_time' || $o['cycle'] !== 'once'
+                    || ($o['units'] ?? null) !== 20 || ($current['units'] ?? null) !== $o['units']) {
+                    throw new RuntimeException();
+                }
+                $field = $o['pgMode'] === 'test' ? 'testReviewCredits' : 'reviewCredits';
+                $this->db->write('users', $uid, [$field => ($user[$field] ?? 0) + $o['units']], 'update');
+                $this->db->write('paymentOrders', $oid, $paid, 'update');
+                return false;
             }
             $billing = $o['mode'] === 'recurring';
             $renewal = $o['kind'] === 'renewal';
@@ -57,19 +76,12 @@ trait Settlement
             }
             $sub += ['currentPeriodEnd' => $end, 'nextChargeAt' => $auto ? $end : null,
                 'lastPaymentId' => $tid, 'updatedAt' => $this->now, 'renewalInFlight' => null];
-            $this->db->write('payments', $tid, [
-                'uid' => $uid, 'tid' => $tid, 'orderId' => $oid, 'amount' => $o['amount'], 'currency' => 'KRW',
-                'status' => 'paid', 'planCode' => $o['planCode'], 'cycle' => $o['cycle'], 'mode' => $o['mode'],
-                'kind' => $o['kind'], 'payMethod' => substr(safeCode($method), 0, 20), 'pg' => 'welcomepayments',
-                'pgMode' => $o['pgMode'], 'paidAt' => $this->now, 'createdAt' => $this->now,
-            ], 'create');
             $this->db->write('subscriptions', $uid, $sub, $renewal ? 'update' : 'set');
             if ($sealed !== null) {
                 $this->db->write('billingKeys', $uid, ['uid' => $uid, 'sealed' => $sealed,
                     'pgMode' => $o['pgMode'], 'subscriptionId' => $o['subscriptionId'], 'createdAt' => $this->now]);
             }
-            $this->db->write('paymentOrders', $oid, ['status' => 'paid', 'tid' => $tid, 'paidAt' => $this->now,
-                'updatedAt' => $this->now, 'periodStart' => $start, 'periodEnd' => $end], 'update');
+            $this->db->write('paymentOrders', $oid, $paid + ['periodStart' => $start, 'periodEnd' => $end], 'update');
             $this->db->write('entitlements', $uid, ['planCode' => $o['planCode'], 'planVersion' => $plan['version'] ?? 0,
                 'limits' => ($plan['limits'] ?? []) + $this->defaults, 'source' => 'subscription', 'updatedAt' => $this->now]);
             return $auto;
@@ -179,7 +191,7 @@ trait Settlement
             $order = $this->db->atomic(function () use ($oid, $form, $mobile, $standardOnly) {
                 $o = $this->db->get('paymentOrders', $oid);
                 if (!$o || ($o['pgMode'] ?? '') !== $this->cfg->mode || $o['kind'] === 'renewal'
-                    || ($standardOnly && ($o['mode'] !== 'one_time' || $o['kind'] !== 'pass'))) {
+                    || ($standardOnly && ($o['mode'] !== 'one_time' || !in_array($o['kind'], ['pass', 'review_pack'], true)))) {
                     return 'failed';
                 }
                 if ($o['status'] !== 'pending') {

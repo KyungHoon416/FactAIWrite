@@ -629,8 +629,9 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             except Exception:
                 raise HTTPException(503, "요금제 정보를 불러오지 못했습니다.") from None
             cached = sorted((p for p in raw if p.get("active")), key=lambda p: p.get("sortOrder", 0))
-            cached = [{k: p.get(k) for k in ("code", "name", "description", "currency", "prices",
-                                             "limits", "features", "example", "sortOrder")} for p in cached]
+            public_fields = ("code", "name", "description", "currency", "prices", "limits",
+                             "features", "example", "sortOrder", "kind", "units")
+            cached = [{k: p[k] for k in public_fields if k in p} for p in cached]
             with lock:
                 holder["plans"], holder["plans_at"] = cached, now
         return {"plans": cached}

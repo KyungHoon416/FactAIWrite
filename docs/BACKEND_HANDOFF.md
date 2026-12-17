@@ -308,6 +308,15 @@ firebase emulators:exec --only firestore --project demo-hwt ".venv/bin/python -m
 
 ### 14.2 회원 API (Firebase ID 토큰, 본인 것만)
 
+**AI 교정 횟수권**
+
+- `GET /api/plans`의 `code: "review20"` 상품은 `kind: "review_pack"`, `units: 20`, `prices.once: 5000`으로 제공한다. 금액은 부가세 포함 원화다.
+- 주문은 `plan_code: "review20"`, `cycle: "once"`, `mode: "one_time"`과 화면에 표시한 `expected_amount`, `idempotency_key`를 보낸다. 수량은 서버에서 결정한다. 주문과 내역의 `start`, `end`, `next`는 모두 `null`이다.
+- 표준결제 승인 검증을 통과한 주문만 결제 기록과 함께 회원 잔액에 한 번 적립한다. 구독과 플랜은 유지한다. 회원 탈퇴 전까지 잔액은 월을 넘겨 이월한다.
+- 월 횟수 또는 글자 한도를 초과한 AI 교정만 1회씩 예약한다. 성공 시 차감하며, 무료 베타·실패·롤백·신경망 실행 불가 시에는 차감하지 않는다. 한 번에 분석할 수 있는 최대 글자 수는 기존 플랜을 따른다.
+- `GET /api/usage`의 `review_credits`는 사용 가능한 잔액, `reserved_credits`는 처리 중인 횟수다. `credit_reviews`와 `credit_chars`는 이달의 횟수권 사용량이며 전체 분석 집계에도 포함된다.
+- 출시 순서는 PHP 표준결제 콜백, API, 사용자 화면, 상품 등록 순이다. 기존 가격을 유지하려면 `python scripts/seed_plans.py --project <project> --review-pack-only`로 `plans/review20`만 새로 만든다. 이 옵션은 이미 등록된 상품을 덮어쓰지 않는다.
+
 **`POST /api/payments/orders`**
 
 ```json
@@ -347,7 +356,7 @@ firebase emulators:exec --only firestore --project demo-hwt ".venv/bin/python -m
 
 **`GET /api/payments/orders/{order_id}`**
 
-- 응답: `{order_id, status, reason, plan_code, name, cycle, mode, kind:"pass|billing_setup|renewal", amount, currency, paid_at, start, end, next}`
+- 서버는 `{order_id, status, reason, plan_code, name, cycle, mode, kind:"pass|review_pack|billing_setup|renewal", amount, currency, paid_at, start, end, next}`를 반환하고 횟수권에는 `units`를 포함한다.
 - `status`는 `pending | confirming | paid | failed | cancelled | refunded`이다.
 - `reason`은 `failed`, `cancelled`, `confirming`일 때 사용자에게 보여 줄 문구다.
 
@@ -370,7 +379,7 @@ firebase emulators:exec --only firestore --project demo-hwt ".venv/bin/python -m
 **`GET /api/payments/history?limit=20&cursor=<order_id>`**
 - 응답은 배열이다(최신순). 빈 목록은 `[]`이다.
 - 다음 페이지가 있으면 `X-Next-Cursor` 헤더로 알린다.
-- 항목: `{order_id, date, start, end, name, plan_code, cycle, mode, kind:"pass|first|renewal", amount, currency, status, reason}`
+- 각 항목은 `{order_id, date, start, end, name, plan_code, cycle, mode, kind:"pass|review_pack|first|renewal", amount, currency, status, reason}`이며 횟수권에는 `units`가 포함된다.
 - 승인 실패도 목록에 포함한다. 환불은 `status:"refunded"`로 표시한다(관리자 환불 기능은 아직 없음).
 
 ### 14.3 상태 전이

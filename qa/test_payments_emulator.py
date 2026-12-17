@@ -16,8 +16,10 @@ from fastapi.testclient import TestClient
 
 from qa.php_gateway_fixture import PHP, loopback
 from qa.test_members_emulator import SIGNUP, FakeAuth, HOST, ORIGIN, PROJECT
+from scripts.seed_plans import review_pack
 from web_starter import app as service
 from web_starter import payments
+from web_starter.members import FREE_LIMITS, Duplicate, QuotaExceeded, period_of
 from web_starter.accounts import FirebaseBackend, InvalidToken, build_router
 from web_starter.config import Deployment
 
@@ -104,6 +106,7 @@ class PaymentFixture(unittest.TestCase):
                 "version": 3, "prices": {"monthly": monthly, "yearly": yearly}, "limits": {"monthlyReviews": 300}})
         self.db.collection("plans").document("free").set({"name": "Free", "active": True, "version": 1,
                                                           "limits": {"monthlyReviews": 3}})
+        self.db.collection("plans").document("review20").set(review_pack())
         self.auth = FakeAuth()
         self.backend = FirebaseBackend(auth=self.auth, db=self.db)
         self.backend.verify = self._verify
@@ -145,7 +148,8 @@ class PaymentFixture(unittest.TestCase):
         return self.client.request(method, path, json=body, headers=h)
 
     def order(self, who="alice", plan="plus", cycle="monthly", mode="one_time", key=None, **extra):
-        amount = {"plus": {"monthly": 9900, "yearly": 94800}, "team": {"monthly": 29900, "yearly": 286800}}[plan][cycle]
+        amount = {"plus": {"monthly": 9900, "yearly": 94800}, "team": {"monthly": 29900, "yearly": 286800},
+                  "review20": {"once": 5000}}[plan][cycle]
         body = {"plan_code": plan, "cycle": cycle, "mode": mode, "expected_amount": amount,
                 "idempotency_key": key or os.urandom(8).hex()}
         if mode == "recurring":
@@ -176,6 +180,143 @@ class PaymentFixture(unittest.TestCase):
     def plan_code(self, who="alice"):
         return self.call("POST", "/api/session", who, {}).json()["plan_code"]
 
+
+
+class ReviewPack(PaymentFixture):
+    def pack(self, **kw):
+        return self.order(plan="review20", cycle="once", **kw)
+
+    def usage(self, who="alice"):
+        return self.call("GET", "/api/usage", who).json()
+
+    def test_catalogue_terms_and_server_price(self):
+        plans = self.call("GET", "/api/plans").json()["plans"]
+        pack = next(p for p in plans if p["code"] == "review20")
+        self.assertEqual((pack["kind"], pack["name"], pack["units"], pack["prices"]),
+                         ("review_pack", "20회 횟수권", 20, {"once": 5000}))
+        self.assertEqual(self.pack(mode="recurring").status_code, 422)
+        self.assertEqual(self.pack(units=200).status_code, 422)
+        self.assertEqual(self.order(plan_code="review20").status_code, 422)
+        self.assertEqual(self.pack(plan_code="plus").status_code, 422)
+        self.assertEqual(self.call("POST", "/api/admin/accounts/alice1/plan", "admin",
+                                   {"plan_code":"review20", "reason":"test"}).status_code, 404)
+        self.db.collection("plans").document("review20").update({"prices.once": 5300})
+        stale = self.pack()
+        self.assertEqual((stale.status_code, stale.json()["code"], stale.json()["amount"]), (409, "price_changed", 5300))
+        self.assertEqual(self.pack(expected_amount=5300).json()["pg"]["pc"]["form"]["price"], "5300")
+
+    def test_only_verified_approval_grants_credits_once(self):
+        order = self.pack(key="review-pack-001").json()
+        oid = order["order_id"]
+        self.assertEqual(self.pack(key="review-pack-001").json()["order_id"], oid)
+        self.assertEqual(order["pg"]["pc"]["form"]["goodname"], "FactAI 20회 횟수권")
+        self.assertEqual(order["pg"]["mobile"]["form"]["P_AMT"], "5000")
+        self.assertEqual(self.usage()["review_credits"], 0)
+        for _ in range(2):
+            self.assertTrue(self.pc_return(oid, 5000).headers["location"].endswith("result=paid"))
+        self.assertEqual(self.pg.urls(), ["/api/payAuth"])
+        self.assertEqual((self.usage()["review_credits"], self.usage("bob")["review_credits"]), (20, 0))
+        self.assertEqual(self.plan_code(), "free")
+        self.assertIsNone(self.sub())
+        hist = self.call("GET", "/api/payments/history", "alice").json()
+        self.assertEqual([(h["kind"], h["units"], h["start"], h["end"]) for h in hist], [("review_pack", 20, None, None)])
+        with patch.dict(os.environ, {"HWT_PAYMENTS": "live"}):
+            self.assertEqual(self.usage()["review_credits"], 0)
+
+    def test_repeat_topups_preserve_recurring_plan(self):
+        self.mobile_return(self.order(mode="recurring").json()["order_id"], 9900)
+        before = self.sub()
+        self.assertEqual(before["mode"], "recurring")
+        for expected in (20, 40):
+            oid = self.pack().json()["order_id"]
+            self.mobile_return(oid, 5000)
+            self.assertEqual(self.status(oid)["status"], "paid")
+            self.assertEqual(self.usage()["review_credits"], expected)
+            self.assertEqual(self.sub(), before)
+            self.assertEqual(self.plan_code(), "plus")
+
+    def test_no_credits_on_mismatch_decline_or_unknown(self):
+        oid = self.pack().json()["order_id"]
+        self.pc_return(oid, 1)
+        self.assertEqual(self.status(oid)["status"], "cancelled")
+        oid = self.pack().json()["order_id"]
+        self.pc_return(oid, 5000, resultCode="9999")
+        self.assertEqual(self.status(oid)["status"], "failed")
+        oid = self.pack().json()["order_id"]
+        self.pg.mode.update(auth="unknown", netcancel="unknown")
+        self.pc_return(oid, 5000)
+        self.assertEqual(self.status(oid)["status"], "confirming")
+        self.assertEqual(self.usage()["review_credits"], 0)
+
+    def test_monthly_first_beta_failures_rollover_and_exhaustion(self):
+        self.pc_return(self.pack().json()["order_id"], 5000)
+        store, period = self.backend.members, period_of()
+        limits = {**FREE_LIMITS, "monthlyReviews": 1}
+        def use(key, success=True, enforce=True, month=period):
+            store.reserve("alice1", key, 40, limits, month, enforce)
+            for _ in range(2):
+                store.finish("alice1", key, month, 40, success, 1)
+        use("monthly1")
+        use("betafree", enforce=False)
+        use("rollback", success=False)
+        self.assertEqual(self.usage()["review_credits"], 20)
+        for i in range(20):
+            use(f"review{i:03d}")
+        self.assertEqual((self.usage()["review_credits"], self.usage()["credit_reviews"]), (0, 20))
+        with self.assertRaises(QuotaExceeded):
+            use("overflow")
+        self.pc_return(self.pack().json()["order_id"], 5000)
+        use("newmonth", month="2040-02")
+        self.assertEqual(store.usage("alice1", "2040-02")["review_credits"], 20)
+
+    def test_char_limit_excess_does_not_take_remaining_plan_chars(self):
+        self.pc_return(self.pack().json()["order_id"], 5000)
+        store, period = self.backend.members, period_of()
+        limits = {**FREE_LIMITS, "monthlyChars": 50}
+        for key, count in (("included", 40), ("overflow", 15), ("included2", 10)):
+            store.reserve("alice1", key, count, limits, period)
+            store.finish("alice1", key, period, count, True, 3)
+        u = self.usage()
+        self.assertEqual((u["review_count"], u["chars"], u["credit_chars"], u["review_credits"]), (3, 65, 15, 19))
+
+    def test_ai_review_endpoint_uses_only_successful_credits(self):
+        self.pc_return(self.pack().json()["order_id"], 5000)
+        self.db.collection("users").document("alice1").collection("usage").document(period_of()).set({"reviewCount": 3})
+        text = "자료를 확인했습니다."
+        def request(key):
+            return self.client.post("/api/ai-review", json={"text": text}, headers={
+                "authorization":"Bearer alice", "origin":ORIGIN, "X-AI-Consent":"review-once-v1", "Idempotency-Key":key})
+        report = service.review(text, "general", False, [], neural_mode="off")
+        with patch.object(service, "review", return_value={**report, "warnings": ["neural_stage_unavailable:partial"]}):
+            self.assertEqual(request("incomplete").status_code, 200)
+        with patch.object(service, "review", return_value={**report, "status": "rolled_back"}):
+            self.assertEqual(request("reverted").status_code, 200)
+        self.assertEqual(self.usage()["review_credits"], 20)
+        with patch.object(service, "review", return_value=report):
+            self.assertEqual(request("completed").status_code, 200)
+            self.assertEqual(request("completed").status_code, 409)
+        self.assertEqual(self.usage()["review_credits"], 19)
+
+    def test_last_credit_has_one_winner_and_a_failed_review_releases_it(self):
+        self.db.collection("users").document("alice1").update({"testReviewCredits": 1})
+        store, period = self.backend.members, period_of()
+        def reserve(key):
+            try:
+                store.reserve("alice1", key, 40, {**FREE_LIMITS, "monthlyReviews": 0}, period)
+                return key
+            except QuotaExceeded:
+                return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winners = list(filter(None, pool.map(reserve, ("review-1", "review-2"))))
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(self.usage()["reserved_credits"], 1)
+        with self.assertRaises(Duplicate):
+            reserve(winners[0])
+        store.finish("alice1", winners[0], period, 40, False, 1)
+        self.assertEqual(self.usage()["review_credits"], 1)
+        reserve("review-3")
+        with patch("web_starter.members.time.time", return_value=4102444800):
+            self.assertEqual(self.usage()["review_credits"], 1)
 
 
 class PaymentFlows(PaymentFixture):
