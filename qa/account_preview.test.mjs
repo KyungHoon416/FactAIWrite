@@ -1,0 +1,447 @@
+// node --test qa/account_preview.test.mjs (Node 22+, Chromium and Playwright)
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {existsSync, globSync, readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {homedir} from 'node:os';
+import {resolve} from 'node:path';
+import {after, before, test} from 'node:test';
+import {accountPreview} from './account_preview.mjs';
+
+const require = createRequire(import.meta.url);
+const {chromium} = (() => {
+  try { return require('playwright'); }
+  catch { return require(resolve(globSync('.venv/lib/python*/site-packages/playwright/driver/package')[0])); }
+})();
+const shell = globSync(homedir()+'/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell');
+let browser;
+before(async () => {
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
+    (existsSync(chromium.executablePath()) ? undefined : shell.sort().at(-1));
+  browser = await chromium.launch({executablePath});
+});
+after(async () => browser?.close());
+
+// Every case uses its own in-memory accounts. Never touch the interactive preview.
+async function open(t, hash = '#signup', width = 1280) {
+  const tickets = new Map();
+  const server = accountPreview({tickets}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin = 'http://127.0.0.1:'+server.address().port;
+  const page = await browser.newPage({viewport:{width,height:820},hasTouch:width<600,reducedMotion:'reduce'});
+  const errors = [], posts = [];
+  t.after(async () => {
+    await page.close();
+    server.close();
+    assert.deepEqual(errors,[]);
+  });
+  page.setDefaultTimeout(5000);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',request=>{
+    if (request.method()==='POST') posts.push({path:new URL(request.url()).pathname,body:request.postDataJSON()});
+  });
+  await page.route('**/*',route=>{
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin!==origin) {errors.push(url.origin); return route.abort();}
+    return route.continue();
+  });
+  const go = hash=>page.goto(origin+'/'+hash);
+  await go(hash);
+  return {page,posts,go,tickets,$:s=>page.locator(s)};
+}
+
+test('signup accepts a manually typed address without autofill or domain controls',async t=>{
+  const {$} = await open(t);
+  const email = $('#auth-email');
+  await email.pressSequentially('writer+one@');
+  assert.equal(await $('input[type=email]').count(),1);
+  assert.equal(await email.getAttribute('autocomplete'),'off');
+  assert.equal(await email.getAttribute('list'),null);
+  assert.equal(await $('.portal-field:has(#auth-email) :is(button,select,datalist)').count(),0);
+  await email.pressSequentially('my.example.test');
+  await email.press('Tab');
+  assert.ok(await $('#auth-password:focus').isVisible());
+  assert.equal(await email.inputValue(),'writer+one@my.example.test');
+  assert.equal(await $('#auth-email-error').textContent(),'');
+});
+
+test('invalid email feedback clears immediately after correction',async t=>{
+  const {$} = await open(t);
+  for (const value of ['writer','a@@gmail.com','w..w@naver.com','@naver.com','writer@invalid','a@b.c.']) {
+    await $('#auth-email').fill(value);
+    assert.match(await $('#auth-email-error').textContent(),/이메일 형식/);
+    assert.equal(await $('#auth-email').getAttribute('aria-invalid'),'true');
+  }
+  await $('#auth-email').fill('writer@domain.test');
+  assert.equal(await $('#auth-email').getAttribute('aria-invalid'),null);
+});
+
+test('mobile typo hint never changes the address or adds action buttons',async t=>{
+  const {page,$} = await open(t,'#signup',320);
+  for (const width of [320,390]) {
+    await page.setViewportSize({width,height:820});
+    await $('#auth-email').fill('writer@');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(await $('.portal-field:has(#auth-email) button').count(),0);
+    await $('#auth-email').fill('writer@gmial.com');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(await $('#auth-email').inputValue(),'writer@gmial.com');
+    assert.match(await $('#auth-email-hint').textContent(),/gmail\.com/);
+    assert.equal(await $('.portal-field:has(#auth-email) button').count(),0);
+    await $('#auth-email').fill('writer@gmail.com');
+    assert.ok(await $('#auth-email-hint').isHidden());
+  }
+});
+
+test('ID and password recovery also require manual email entry',async t=>{
+  const {$,go} = await open(t,'#login?find=id');
+  for (const kind of ['id','password']) {
+    if (kind==='password') await go('#login?find=password');
+    const email = $('#recovery-email');
+    await email.fill('writer@');
+    assert.equal(await email.getAttribute('autocomplete'),'off');
+    assert.equal(await $('.portal-field:has(#recovery-email) :is(button,select,datalist)').count(),0);
+    await email.fill('writer@gmial.com');
+    await email.blur();
+    assert.equal(await email.inputValue(),'writer@gmial.com');
+    assert.match(await $('#recovery-email-hint').textContent(),/gmail\.com/);
+    assert.equal(await $('.portal-field:has(#recovery-email) button').count(),0);
+  }
+});
+
+async function fillSignup($,id) {
+  await $('#auth-name').fill('테스트 회원');
+  await $('#auth-id').fill(id);
+  await $('#auth-password').fill('local-example-123');
+  await $('#auth-confirm-password').fill('local-example-123');
+  await $('[name=age_15_or_older]').check();
+  await $('[name=terms_agreed]').check();
+}
+
+test('keep original address, sign up with only required consent, then check duplicate',async t=>{
+  const {page,$,posts} = await open(t);
+  await fillSignup($,'writer_test');
+  await $('#auth-submit').click();
+  assert.match(await $('#auth-email-error').textContent(),/입력/);
+  assert.ok(!posts.some(r=>r.path==='/__local/register'));
+  await $('#auth-email').fill('writer@gmial.com');
+  await $('#auth-email').blur();
+  assert.equal(await $('#auth-email').inputValue(),'writer@gmial.com');
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+  assert.equal(posts.find(r=>r.path==='/api/session').body.contact_email,'writer@gmial.com');
+  assert.equal(await page.evaluate(()=>window.HWTAuth.profile.email_verified),false);
+  await page.reload();
+  await page.goto(new URL('/pages/signup/#signup',page.url()).href);
+  await $('#auth-id').fill('WRITER_TEST');
+  await $('#auth-id-help[data-state=taken]').waitFor();
+  assert.match(await $('#auth-id-help').textContent(),/이미 사용/);
+  assert.equal(posts.filter(r=>r.path==='/__local/register').length,1);
+});
+
+test('delayed result cannot overwrite a newer ID and invalid IDs are not sent',async t=>{
+  const {page,$,posts} = await open(t);
+  const path = '/api/auth/id-availability';
+  const held = Promise.withResolvers();
+  await page.route('**'+path,async route=>{
+    if (route.request().postDataJSON().username!=='sampleuser') return route.fallback();
+    await held.promise;
+    await route.fulfill({json:{available:false}});
+  });
+  await $('#auth-id').fill('9');
+  await $('#auth-id-help[data-state=invalid]').waitFor();
+  const started = page.waitForRequest('**'+path);
+  await $('#auth-id').fill('sampleuser');
+  await started;
+  await $('#auth-id').fill('another');
+  await $('#auth-id-help[data-state=available]').waitFor();
+  held.resolve();
+  await $('#auth-id').blur();
+  assert.deepEqual(posts.filter(r=>r.path===path).map(r=>r.body),[{username:'sampleuser'},{username:'another'}]);
+  assert.match(await $('#auth-id-help').textContent(),/사용할 수 있는/);
+});
+
+test('availability failure or duplicate prevents creation',async t=>{
+  const {page,$,posts} = await open(t);
+  await fillSignup($,'sampleuser');
+  await $('#auth-email').fill('sample@example.test');
+  await $('#auth-id-help[data-state=taken]').waitFor();
+  await $('#auth-submit').click();
+  await page.route('**/api/auth/id-availability',route=>route.fulfill({status:503,json:{}}));
+  await $('#auth-id').fill('otheruser');
+  await $('#auth-id-help[data-state=error]').waitFor();
+  await $('#auth-submit').click();
+  await $('#auth-id-help[data-state=error]').waitFor();
+  assert.ok(!posts.some(r=>r.path==='/__local/register'));
+});
+
+test('a registration conflict after a successful availability check keeps the form',async t=>{
+  const {page,$} = await open(t);
+  await fillSignup($,'late_conflict');
+  await $('#auth-email').fill('writer@example.test');
+  await $('#auth-id-help[data-state=available]').waitFor();
+  await page.route('**/__local/register',route=>route.fulfill({status:409,json:{code:'auth/email-already-in-use'}}));
+  await $('#auth-submit').click();
+  await $('#auth-id-help[data-state=taken]').waitFor();
+  assert.equal(await $('#auth-email').inputValue(),'writer@example.test');
+  assert.ok(await $('#auth-submit').isEnabled());
+});
+
+test('existing servers without account recovery keep the existing signup payload',async t=>{
+  const {page,$,posts} = await open(t);
+  await page.route('**/api/health',route=>route.fulfill({json:{accounts:'firebase',status:'ok'}}));
+  await page.route('**/api/session',route=>route.fulfill({json:{uid:'fixture',username:'legacy',plan_code:'free'}}));
+  await page.reload();
+  await fillSignup($,'legacy');
+  assert.equal(await $('#auth-email').count(),0);
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+  assert.equal(posts.filter(r=>r.path.startsWith('/api/auth/')).length,0);
+  assert.deepEqual(Object.keys(posts.find(r=>r.path==='/api/session').body).sort(),['display_name','signup_acknowledgement']);
+});
+
+async function lookup($,name='테스트 회원',email='sample@example.test') {
+  await $('#recovery-name').fill(name);
+  await $('#recovery-email').fill(email);
+  await $('.auth-recovery button[type=submit]').click();
+}
+
+test('ID lookup shows only a masked hint on the site and returns to login',async t=>{
+  const {page,$,posts} = await open(t,'#login');
+  await $('a[href="#login?find=id"]').click();
+  const response = page.waitForResponse('**/api/auth/recovery/id');
+  await lookup($);
+  await $('.recovery-done').waitFor();
+  assert.deepEqual(await (await response).json(),{masked_username:'sam****'});
+  assert.equal(await $('.recovery-result strong').innerText(),'sam****');
+  assert.doesNotMatch(await $('.auth-recovery').innerText(),/sampleuser|sample@/);
+  assert.deepEqual(posts,[{path:'/api/auth/recovery/id',body:{display_name:'테스트 회원',email:'sample@example.test'}}]);
+  assert.equal(new URL(page.url()).hash,'#login?find=id');
+  await $('.auth-recovery .modal-primary').click();
+  await $('#auth-submit').waitFor();
+});
+
+test('missing or incorrect name and incorrect email cannot reveal an ID',async t=>{
+  const {page,$,posts,tickets} = await open(t,'#login?find=id',320);
+  await lookup($,'  ');
+  assert.equal(posts.length,0);
+  for (const [name,email] of [['다른 이름','sample@example.test'],['테스트 회원','none@example.test']]) {
+    const response = page.waitForResponse('**/api/auth/recovery/id');
+    await lookup($,name,email);
+    assert.deepEqual(await (await response).json(),{masked_username:null});
+    await page.getByText(/아이디를 확인할 수 없어요/).waitFor();
+    assert.equal(await $('.recovery-result').count(),0);
+  }
+  await $('a[href="#login?inquiry=id"]').click();
+  await $('#inquiry-message').waitFor();
+  assert.equal(await $('#recovery-id').count(),0);
+  await $('#recovery-email').fill('reply@example.test');
+  await $('.auth-recovery button[type=submit]').click();
+  await $('.recovery-done').waitFor();
+  const ticket = tickets.get(await $('.recovery-result strong').innerText());
+  assert.equal(ticket.topic,'find_id');
+  assert.equal(ticket.contact_email,'reply@example.test');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('newly signed up accounts can find their ID and ambiguous matches get no hint',async t=>{
+  const {page,$,go} = await open(t);
+  for (const id of ['abc1','abc2']) {
+    await fillSignup($,id);
+    await $('#auth-email').fill('author@example.test');
+    await $('#auth-submit').click();
+    await page.waitForURL('**/#editor');
+    await page.reload();
+    await go('#login?find=id');
+    await lookup($,'테스트 회원','Author@example.test');
+    if (id==='abc1') {
+      assert.equal(await $('.recovery-result strong').innerText(),'ab****');
+      await go('#signup');
+    } else {
+      await page.getByText(/아이디를 확인할 수 없어요/).waitFor();
+      assert.equal(await $('.recovery-result').count(),0);
+    }
+  }
+});
+
+test('unexpected unmasked response is never shown and throttling allows retry later', async t=>{
+  const {page,$} = await open(t,'#login?find=id');
+  await page.route('**/api/auth/recovery/id',route=>route.fulfill({json:{masked_username:'sampleuser'}}));
+  await lookup($);
+  await page.getByText(/요청을 처리하지 못했습니다/).waitFor();
+  assert.doesNotMatch(await $('.auth-recovery').innerText(),/sampleuser/);
+  await page.route('**/api/auth/recovery/id',route=>route.fulfill({status:429,json:{}}));
+  await lookup($);
+  await page.getByText(/시도가 많아/).waitFor();
+  assert.ok(await $('.auth-recovery button[type=submit]').isEnabled());
+});
+
+test('password reset opens a guest inquiry, accepts no username and sends no reset or mail',async t=>{
+  const {page,$,posts,tickets} = await open(t,'#login',390);
+  await $('a[href="#login?find=password"]').click();
+  await $('#inquiry-message').waitFor();
+  assert.equal(await $('.auth-recovery .portal-title').innerText(),'비밀번호 재설정 문의');
+  assert.equal(await $('.auth-recovery input[type=password]').count(),0);
+  assert.equal(await $('#inquiry-message').inputValue(),'비밀번호 재설정을 요청합니다.');
+  assert.ok(await $('#login-dialog').evaluate(el=>el.scrollHeight<=el.clientHeight));
+  assert.match(await $('.inquiry-preview').innerText(),/실제 고객센터로 전송되지 않아요/);
+  const submit = $('.auth-recovery button[type=submit]');
+  await submit.click();
+  assert.equal(posts.length,0);
+  await $('#recovery-email').fill('reply@example.test');
+  await $('#inquiry-message').fill('   ');
+  await submit.click();
+  assert.equal(posts.length,0);
+  await $('#inquiry-message').fill('비밀번호 재설정 방법을 안내해 주세요.');
+  await submit.click();
+  await $('.recovery-done').waitFor();
+  const ref = await $('.recovery-result strong').innerText();
+  assert.match(ref,/^TEST-[0-9A-F]{8}$/);
+  const body = {topic:'password_reset',contact_email:'reply@example.test',message:'비밀번호 재설정 방법을 안내해 주세요.'};
+  assert.deepEqual(posts,[{path:'/api/support/guest-tickets',body}]);
+  assert.equal(tickets.size,1);
+  assert.deepEqual(tickets.get(ref),{...body,category:'account',status:'open',subject:'비밀번호 재설정 문의',username:undefined});
+  assert.doesNotMatch(page.url()+await $('.auth-recovery').innerText(),/reply@example.test/);
+  await $('.auth-recovery .modal-primary').click();
+  await $('#auth-submit').waitFor();
+});
+
+test('legacy reset URLs drop tokens, guest ticket errors preserve input and allow a single retry',async t=>{
+  const {page,$,posts,tickets} = await open(t,'#login?reset=synthetic-only',320);
+  await $('#inquiry-message').waitFor();
+  assert.equal(new URL(page.url()).hash,'#login?find=password');
+  assert.equal(await $('input[type=password]').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await $('#recovery-email').fill('guest@example.test');
+  await $('#recovery-id').fill('SAMPLEUSER');
+  await page.route('**/api/support/guest-tickets',route=>route.fulfill({status:503,json:{}}),{times:1});
+  await $('.auth-recovery button[type=submit]').click();
+  await page.getByText(/요청을 처리하지 못했습니다/).waitFor();
+  assert.equal(await $('#recovery-email').inputValue(),'guest@example.test');
+  assert.ok(await $('#inquiry-message').isEnabled());
+  await $('.auth-recovery form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
+  await $('.recovery-done').waitFor();
+  assert.equal(posts.length,2);
+  assert.equal(tickets.size,1);
+  assert.equal(tickets.get(await $('.recovery-result strong').innerText()).username,'sampleuser');
+});
+
+test('asking about a password does not reset it or create a signed-in session',async t=>{
+  const {page,$,go,tickets} = await open(t);
+  await fillSignup($,'original_user');
+  await $('#auth-email').fill('original@example.test');
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+  await page.reload();
+  await go('#login?find=password');
+  await $('#recovery-id').fill('original_user');
+  await $('#recovery-email').fill('another@example.test');
+  await $('.auth-recovery button[type=submit]').click();
+  await $('.recovery-done').waitFor();
+  assert.equal(tickets.size,1);
+  assert.ok(!await page.evaluate(()=>window.HWTAuth.profile));
+  await $('.auth-recovery .modal-primary').click();
+  await $('#auth-id').fill('original_user');
+  await $('#auth-password').fill('local-example-123');
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+});
+
+test('existing ID members reauthenticate before registering an address from My Page',async t=>{
+  const {page,$} = await open(t,'#login');
+  await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',mode:'hosted_demo',account_recovery:true}}));
+  await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
+    '('+function(){
+      const user={uid:'fixture',email:'writer@id.factaiwrite.web.app',getIdToken:async()=>'fixture',
+        async reauthenticateWithCredential(credential){
+          if(credential!=='test-only')throw {code:'auth/wrong-password'};
+        }};
+      function auth(){return {currentUser:user,onAuthStateChanged:fn=>fn(user)};}
+      auth.EmailAuthProvider={credential:(email,password)=>password};
+      window.firebase={apps:[{}],auth};
+    }.toString()+')()'}));
+  await page.route('**/api/session',r=>r.fulfill({json:{uid:'fixture',display_name:'회원',username:'writer',role:'member',
+    status:'active',authenticated:true,sign_in_provider:'password',has_recovery_email:false}}));
+  const changes=[];
+  await page.route('**/api/account/recovery-email',r=>{
+    changes.push([r.request().method(),r.request().postDataJSON()]);
+    return r.fulfill({json:{has_recovery_email:true}});
+  });
+  await page.goto(new URL('/pages/account/#account',page.url()).href);
+  await page.waitForFunction(()=>window.HWTAuth?.ready);
+  assert.equal(await page.evaluate(()=>window.HWTAuth.profile?.uid),'fixture');
+  await page.getByRole('button',{name:'이메일 등록'}).click();
+  await $('#account-recovery-email').fill('typed@example.test');
+  await $('#recovery-current-password').fill('wrong');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('#portal-dialog .portal-form-error:not(:empty)').waitFor();
+  assert.deepEqual(changes,[]);
+  await $('#recovery-current-password').fill('test-only');
+  await $('#portal-dialog button[type=submit]').click();
+  await page.getByRole('button',{name:'이메일 변경'}).waitFor();
+  assert.deepEqual(changes,[['PUT',{contact_email:'typed@example.test'}]]);
+});
+
+test('admin inbox shows guest inquiries as text, requires confirmation and clears on logout',async t=>{
+  const {page,$,tickets} = await open(t,'#login?find=password',390);
+  const message='<img src=x onerror=alert(1)> 비밀번호 재설정 요청';
+  await $('#recovery-email').fill('guest@example.test');
+  await $('#inquiry-message').fill(message);
+  await $('.auth-recovery button[type=submit]').click();
+  const id=await $('.recovery-result strong').innerText();
+  const ticket={...tickets.get(id),id,guest:true,created_at:'2026-12-17T00:00:00Z'};
+  const origin=new URL(page.url()).origin;
+  const reads=[],writes=[];
+  await page.route('**/*',async r=>{
+    const req=r.request(),url=new URL(req.url()),path=url.pathname;
+    if (url.origin!==origin) return r.fulfill({status:404});
+    if (['/index.html','/admin.js','/operations.js','/style.css'].includes(path))
+      return r.fulfill({body:readFileSync('admin_starter/static'+path),contentType:
+        path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':'text/html; charset=utf-8'});
+    if (path==='/__/firebase/init.json') return r.fulfill({json:{apiKey:'preview'}});
+    if (path.includes('/__/firebase/')) return r.fulfill({contentType:'application/javascript',body:
+      '('+function(){
+        let listener;
+        const user={email:'staff@example.test',getIdToken:async()=>'admin-fixture',
+          getIdTokenResult:async()=>({claims:{role:'admin'}})};
+        const auth={currentUser:null,async setPersistence(){},onAuthStateChanged(fn){listener=fn;fn(null);},
+          async signInWithEmailAndPassword(){this.currentUser=user;listener(user);},
+          async signOut(){this.currentUser=null;listener?.(null);}};
+        window.firebase={initializeApp(){},auth:Object.assign(()=>auth,{Auth:{Persistence:{NONE:'none'}}})};
+      }.toString()+')()'});
+    if (path.startsWith('/api/admin/support/tickets')){
+      if (req.headers().authorization!=='Bearer admin-fixture') return r.fulfill({status:403,json:{}});
+      if(req.method()==='POST'){
+        writes.push([path,req.postDataJSON()]);ticket.status='closed';return r.fulfill({json:{}});
+      }
+      reads.push(url.search);
+      return r.fulfill({json:{tickets:url.searchParams.get('status')===ticket.status?[ticket]:[]}});
+    }
+    return r.fulfill({json:{accounts:[]}});
+  });
+  await page.goto(origin+'/index.html');
+  await $('#login-id').fill('staff');
+  await $('#login-password').fill('test-only');
+  await $('#login-submit').click();
+  await $('#ops-nav [data-page=support]').click();
+  await $('.ticket summary').click();
+  assert.match(await $('.ticket').innerText(),/비밀번호 재설정 문의/);
+  assert.match(await $('.ticket').innerText(),/본인 확인 전/);
+  assert.ok((await $('.ticket').innerText()).includes(message));
+  assert.equal(await $('.ticket img').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  page.once('dialog',d=>d.dismiss());
+  await $('.ticket button').click();
+  assert.equal(writes.length,0);
+  page.once('dialog',d=>d.accept());
+  await $('.ticket button').click();
+  await page.getByText('해당하는 문의가 없습니다.').waitFor();
+  assert.deepEqual(writes,[['/api/admin/support/tickets/'+id,{status:'closed'}]]);
+  await $('.ticket-controls select').selectOption('closed');
+  await $('.ticket summary').click();
+  assert.doesNotMatch(await $('.ticket').innerText(),/guest@example/);
+  assert.deepEqual(reads,['?status=open','?status=open','?status=closed']);
+  await $('#admin-logout').click();
+  await $('#login-submit').waitFor();
+  assert.equal(await $('.ticket').count(),0);
+});

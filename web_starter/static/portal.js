@@ -151,6 +151,107 @@
     input.addEventListener('input', () => validate());
     return {wrap, input, validate};
   }
+
+  const knownEmailDomains = new Set(['naver.com','gmail.com','kakao.com','daum.net','hanmail.net','nate.com','icloud.com','outlook.com']);
+  const domainCorrections = new Map([
+    ['gmial.com','gmail.com'],['gamil.com','gmail.com'],['gmai.com','gmail.com'],['gmaill.com','gmail.com'],
+    ['navre.com','naver.com'],['nvaer.com','naver.com'],['naevr.com','naver.com'],['navr.com','naver.com'],
+    ['kako.com','kakao.com'],['kakoa.com','kakao.com'],['kaako.com','kakao.com'],
+    ['duam.net','daum.net'],['hanmial.net','hanmail.net'],['iclodu.com','icloud.com']
+  ]);
+  function suggestedDomain(domain) {
+    if (domainCorrections.has(domain)) return domainCorrections.get(domain);
+    const corrected = domain.replace(/\.(con|cmo|comm|ocm)$/,'.com').replace(/\.(nte|ent)$/,'.net');
+    return corrected !== domain && knownEmailDomains.has(corrected) ? corrected : '';
+  }
+  function contactEmailField(id, label = '이메일') {
+    const field = inputField(label, id, {type:'email', autocomplete:'off', maxLength:254,
+      placeholder:'name@example.com', attributes:{name:'email', required:'', inputmode:'email', autocapitalize:'none',
+        autocorrect:'off', spellcheck:'false'}});
+    const {input, wrap} = field;
+    const error = node('small', '', 'portal-form-error', {id:id+'-error', 'aria-live':'polite'});
+    const hint = node('small','','email-typo-hint',{'aria-live':'polite',id:id+'-hint'});
+    wrap.append(error,hint);
+    input.setAttribute('aria-describedby',error.id+' '+hint.id);
+    function validate(submitting = true) {
+      const value = input.value.trim();
+      const [local, domain = ''] = value.split('@');
+      const validLocal = /^[a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}$/i.test(local) && !/^\.|\.{2}|\.$/.test(local);
+      const invalid = !validLocal || value.length > input.maxLength || input.validity.typeMismatch ||
+        !/\.[a-z]{2,}$/i.test(domain) || /@id\.factaiwrite\.web\.app$/i.test(value);
+      const partial = !submitting && validLocal && value === local + '@';
+      error.textContent = !value ? (submitting ? '이메일을 입력해 주세요.' : '') :
+        invalid && !partial ? '이메일 형식을 확인해 주세요. 예) name@example.com' : '';
+      if (error.textContent) input.setAttribute('aria-invalid','true');
+      else input.removeAttribute('aria-invalid');
+      const better = !invalid && suggestedDomain(domain.toLowerCase());
+      hint.textContent = better ? '이메일 도메인이 ' + better + '인지 확인해 주세요.' : '';
+      return !!value && !invalid;
+    }
+    input.addEventListener('input', () => validate(false));
+    input.addEventListener('blur', () => { if (input.value) validate(); });
+    return {...field, validate};
+  }
+
+  function watchSignupId({input,wrap}) {
+    const status = wrap.querySelector('.portal-field-help');
+    const help = status.textContent;
+    const taken = '이미 사용 중인 아이디입니다.';
+    const value = () => input.value.trim().toLowerCase();
+    let timer, controller, checked = '';
+    status.classList.add('signup-id-status');
+    status.setAttribute('role','status');
+    function show(state, text) {
+      status.textContent = text;
+      status.dataset.state = state;
+      if (state === 'taken' || state === 'invalid') input.setAttribute('aria-invalid','true');
+      else input.removeAttribute('aria-invalid');
+    }
+    function cancel() {
+      clearTimeout(timer);
+      controller?.abort();
+      controller = null;
+    }
+    async function check() {
+      cancel();
+      const username = value();
+      if (!input.isConnected) return false;
+      if (!auth.validId(username)) {
+        show('invalid',username ? '영문 소문자로 시작하는 4~20자의 아이디를 입력해 주세요.' : '아이디를 입력해 주세요.');
+        return false;
+      }
+      if (checked === username && status.dataset.state === 'available') return true;
+      show('checking','아이디 중복 확인 중…');
+      const request = new AbortController();
+      controller = request;
+      const timeout = setTimeout(() => request.abort(),8000);
+      const current = () => controller === request && input.isConnected && value() === username;
+      try {
+        const available = await auth.idAvailable(username,request.signal);
+        if (!current()) return false;
+        checked = username;
+        show(available ? 'available' : 'taken',available ? '사용할 수 있는 아이디입니다.' : taken);
+        return available;
+      } catch {
+        if (current()) show('error','중복 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+        return false;
+      } finally {
+        clearTimeout(timeout);
+        if (controller === request) controller = null;
+      }
+    }
+    input.addEventListener('input', () => {
+      cancel();
+      checked = '';
+      if (!value()) return show('',help);
+      if (!auth.validId(value())) return show('invalid','영문 소문자로 시작해 소문자·숫자·밑줄로 4~20자를 입력해 주세요.');
+      show('checking','아이디 중복 확인 중…');
+      timer = setTimeout(check,350);
+    });
+    input.addEventListener('blur', () => { input.value = value(); });
+    return {check, get taken() { return status.dataset.state === 'taken' && checked === value(); },
+      conflict:() => { checked=value(); show('taken',taken); }};
+  }
   function selectField(label, fieldId, options, selected) {
     const wrap = node('div', null, 'portal-field');
     const select = node('select', null, '', {id:fieldId});
@@ -508,6 +609,94 @@
     panel.append(form);portal.append(panel);
   }
 
+  function recoveryLinks(view) {
+    return add(node('nav',null,'auth-recovery-links',{'aria-label':'계정 찾기'}),
+      view && link('로그인으로 돌아가기','login',''),
+      view === 'id' ? link('아이디 1:1 문의','login?inquiry=id','') : link('아이디 찾기','login?find=id',''),
+      !view && link('비밀번호 재설정 문의','login?find=password',''));
+  }
+
+  function renderRecovery(view) {
+    const lookup = view === 'id', password = view === 'password';
+    const title = lookup ? '아이디 찾기' : password ? '비밀번호 재설정 문의' : '아이디 확인 문의';
+    const description = lookup ? '계정에 등록한 이름과 이메일이 일치하면 아이디 일부를 보여 드려요.' :
+      '로그인 없이 1:1 문의를 남길 수 있어요. 담당자가 본인 확인 절차를 안내해 드립니다.';
+    const panel = card();
+    const heading = node('h1',title,'portal-title',{tabindex:'-1'});
+    const form = node('form',null,'portal-form');
+    form.noValidate = true;
+    const name = lookup && inputField('이름','recovery-name',{maxLength:40,
+      placeholder:'현재 계정에 등록된 이름',attributes:{required:''}});
+    const id = password && inputField('아이디 (선택)','recovery-id',{maxLength:20,
+      placeholder:'기억나지 않으면 비워 두세요',attributes:{autocapitalize:'none',spellcheck:'false'}});
+    const email = contactEmailField('recovery-email',lookup ? '이메일' : '답변받을 이메일');
+    const message = !lookup && node('textarea',null,'',{id:'inquiry-message',required:'',rows:3,
+      maxlength:1000,'aria-describedby':'inquiry-help'});
+    if (message) message.value = password ? '비밀번호 재설정을 요청합니다.' : '가입한 아이디 확인을 요청합니다.';
+    const details = message && add(node('div',null,'portal-field'),
+      node('label','문의 내용','',{for:message.id}),message,
+      node('small','비밀번호나 인증번호는 적지 마세요.','portal-field-help',{id:'inquiry-help'}));
+    const error = node('p','','portal-form-error',{role:'alert'});
+    const submit = node('button',lookup ? '아이디 확인하기' : '1:1 문의 접수하기','portal-full',{type:'submit'});
+    add(form,name?.wrap,id?.wrap,email.wrap,details,error,submit);
+    if (lookup) form.append(node('small','이메일을 등록하지 않으셨다면 아이디 1:1 문의를 이용해 주세요.','recovery-help'));
+    else form.append(node('small','회신 이메일과 문의 내용, 입력한 아이디는 문의 처리에만 사용하고 처리 완료 시 삭제합니다.','recovery-help'));
+    if (!lookup && auth.accountPreview) form.append(node('small','로컬 테스트용이며 실제 고객센터로 전송되지 않아요.','inquiry-preview'));
+    add(panel,heading,node('p',description,'recovery-description'),form,recoveryLinks(view));
+    portal.append(add(node('div',null,'portal-auth-layout auth-recovery'),panel));
+    loginDialog.setAttribute('aria-label',title);
+    requestAnimationFrame(() => { if (heading.isConnected) heading.focus(); });
+    form.addEventListener('input',()=>{ error.textContent=''; });
+    form.addEventListener('submit',async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      error.textContent = '';
+      if (name && !name.input.value.trim()) {
+        error.textContent = '가입할 때 입력한 이름을 적어 주세요.';
+        return name.input.focus();
+      }
+      const username = id ? id.input.value.trim() : '';
+      if (username && !auth.validId(username)) {
+        error.textContent = '가입할 때 사용한 아이디를 확인해 주세요.';
+        return id.input.focus();
+      }
+      if (!email.validate()) return email.input.focus();
+      if (message && !message.value.trim()) {
+        error.textContent = '문의 내용을 입력해 주세요.';
+        return message.focus();
+      }
+      busyForm(form,true);
+      if (message) message.disabled = true;
+      try {
+        const result = lookup ? await auth.findUsername(name.input.value,email.input.value) :
+          await auth.submitAccountInquiry(password ? 'password_reset' : 'find_id',email.input.value,username,message.value);
+        if (!panel.isConnected) return;
+        if (lookup && !result) {
+          error.textContent = '아이디를 확인할 수 없어요. 등록한 이름과 이메일을 확인해 주세요.';
+          return;
+        }
+        const done = node('h1',lookup ? '아이디를 찾았어요' : '1:1 문의를 접수했어요','portal-title',{tabindex:'-1'});
+        const detail = lookup ? '개인정보 보호를 위해 아이디 앞부분만 표시합니다.' :
+          auth.accountPreview ? '로컬 테스트 접수입니다. 실제 문의나 비밀번호 변경은 이루어지지 않아요.' :
+          '담당자가 입력하신 이메일로 본인 확인 절차를 안내해 드립니다.';
+        const resultBox = add(node('div',null,'recovery-result'),
+          node('span',lookup ? '가입 아이디' : '접수 번호'),node('strong',result));
+        panel.replaceChildren(add(node('div',null,'recovery-done'),lineIcon('M4 12l5 5L20 6')),done,resultBox,
+          node('p',detail,'recovery-description'),link('로그인으로 돌아가기','login','modal-primary'));
+        if (lookup) panel.append(link('아이디 1:1 문의','login?inquiry=id'));
+        loginDialog.setAttribute('aria-label',done.textContent);
+        done.focus();
+      } catch (failure) {
+        error.textContent = failure.status === 429 ? failure.message : '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      } finally {
+        if (form.isConnected) {
+          busyForm(form,false);
+          if (message) message.disabled = false;
+        }
+      }
+    });
+  }
+
   function renderRealAuth(signup) {
     if (!window.HWTAuth.ready) { portal.append(empty('로그인 상태를 확인하고 있습니다.', '잠시만 기다려 주세요.')); return; }
     if (realProfile()) {
@@ -516,6 +705,16 @@
       return;
     }
     if (window.HWTAuth.needsAcknowledgement) { finishSocialSignup(); return; }
+    if (!signup && auth.accountRecovery) {
+      const params = new URLSearchParams(location.hash.split('?')[1]);
+      const kind = params.get('find');
+      if (params.has('reset') || kind === 'reset') {
+        history.replaceState(history.state,'',location.pathname + location.search + '#login?find=password');
+        return renderRecovery('password');
+      }
+      if (params.get('inquiry') === 'id') return renderRecovery('inquiry');
+      if (kind === 'id' || kind === 'password') return renderRecovery(kind);
+    }
     const layout = node('div', null, 'portal-auth-layout');
     const story = add(node('aside', null, 'portal-auth-story'),
       node('p', 'YOUR WORDS, YOUR SPACE', 'eyebrow'),
@@ -545,7 +744,10 @@
       attributes:{autocomplete:'username', autocapitalize:'none', spellcheck:'false'}});
     fields.password = inputField('비밀번호', 'auth-password', {type:'password', revealable:signup, maxLength:128,
       placeholder: signup ? '8자 이상' : '', attributes:{autocomplete: signup ? 'new-password' : 'current-password'}});
-    add(form, fields.id.wrap, fields.password.wrap);
+    const availability = signup && auth.accountRecovery && watchSignupId(fields.id);
+    const email = availability && contactEmailField('auth-email');
+    if (email) email.wrap.append(node('small','아이디 찾기에 사용할 이메일을 직접 입력해 주세요.','portal-field-help'));
+    add(form, fields.id.wrap, email?.wrap, fields.password.wrap);
     const confirmation = signup && passwordConfirmation(fields.password.input, '비밀번호 확인', 'auth-confirm-password', 'new-password');
     if (confirmation) form.append(confirmation.wrap);
     const consent = signup && signupConsentFields(true);
@@ -561,30 +763,48 @@
       if (field) { field.input.setAttribute('aria-invalid','true'); field.input.setAttribute('aria-describedby','auth-error'); field.input.focus(); }
     };
     form.addEventListener('submit', async event => {
-      event.preventDefault(); error.textContent = '';
+      event.preventDefault();
+      if (submit.disabled) return;
+      error.textContent = '';
       Object.values(fields).forEach(field => field.input.removeAttribute('aria-invalid'));
       const loginId = fields.id.input.value.trim().toLowerCase();
       const password = fields.password.input.value;
       const name = signup ? fields.name.input.value.trim() : '';
       if (signup && !name) return fail(fields.name, '이름을 입력해 주세요.');
+      if (availability && !auth.validId(loginId)) {
+        await availability.check();
+        return fields.id.input.focus();
+      }
+      if (availability?.taken) return fields.id.input.focus();
       if (!loginId) return fail(fields.id, '아이디를 입력해 주세요.');
       if (signup && !window.HWTAuth.validId(loginId)) return fail(fields.id, '아이디는 영문 소문자로 시작하는 4~20자의 영문 소문자·숫자·밑줄(_)이어야 합니다.');
+      if (email && !email.validate()) return email.input.focus();
       if (!password) return fail(fields.password, '비밀번호를 입력해 주세요.');
       if (signup && Array.from(password).length < 8) return fail(fields.password, '비밀번호를 8자 이상 입력해 주세요.');
       if (confirmation && !confirmation.validate(true)) return confirmation.input.focus();
       if (consent && !consent.validate(error)) return;
       busyForm(form, true);
+      if (availability && !await availability.check()) {
+        busyForm(form,false);
+        return fields.id.input.focus();
+      }
+      if (!form.isConnected) return;
       try {
-        if (signup) await window.HWTAuth.signUp(name, loginId, password, consent.receipt());
+        if (signup) await window.HWTAuth.signUp(name, loginId, password, consent.receipt(),email?.input?.value);
         else await window.HWTAuth.signIn(loginId, password);
         notify(signup ? '가입했습니다. 환영합니다!' : '로그인했습니다.');
       } catch (failure) {
-        busyForm(form, false); fail(null, failure.message);
+        busyForm(form, false);
+        if (availability && failure.code === 'auth/email-already-in-use') {
+          availability.conflict();
+          fields.id.input.focus();
+        } else fail(null, failure.message);
       } finally {
         fields.password.input.value = ''; if (confirmation) confirmation.input.value = '';
       }
     });
     panel.append(form);
+    if (!signup && auth.accountRecovery) panel.append(recoveryLinks());
     panel.append(socialLoginOptions(window.HWTAuth));
     panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
     add(layout, story, panel); portal.append(layout);
@@ -758,6 +978,11 @@
     const profileRow = add(node('div',null,'account-overview'),identity);
     if (profile?.role==='admin') identity.append(node('span','관리자','portal-pill'));
     general.append(node('h3','일반','account-general-title'),profileRow,accountRow('로그인 방식',provider));
+    if (auth.accountRecovery && !auth.accountPreview && profile?.username && profile.role !== 'admin' && !profile.must_change_password) {
+      general.append(accountRow('아이디 찾기용 이메일',
+        button(profile.has_recovery_email ? '이메일 변경' : '이메일 등록', recoveryEmailDialog, 'secondary'),
+        profile.has_recovery_email ? '등록 완료' : '미등록'));
+    }
     const joined = profile?.created_at || auth.user?.metadata?.creationTime;
     if (joined && Number.isFinite(Date.parse(joined))) general.append(accountRow('가입일',
       new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(joined))));
@@ -776,6 +1001,37 @@
     show();
   }
   narrowAccount?.addEventListener('change',()=>accountView?.resize(true));
+  function recoveryEmailDialog() {
+    openModal('아이디 찾기용 이메일', '이메일은 아이디를 찾을 때 이름과 함께 대조합니다. 본인 확인을 위해 현재 비밀번호를 입력해 주세요.', (body,dialog)=>{
+      const email = contactEmailField('account-recovery-email');
+      const password = inputField('현재 비밀번호','recovery-current-password',
+        {type:'password',autocomplete:'current-password',revealable:true,maxLength:128});
+      const error = node('p','','portal-form-error',{role:'alert'});
+      const submit = node('button','저장','',{type:'submit'});
+      const form = add(node('form',null,'portal-form'),email.wrap,password.wrap,error,submit);
+      form.noValidate = true;
+      body.append(form);
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if (submit.disabled) return;
+        if (!email.validate()) return email.input.focus();
+        if (!password.input.value) {
+          error.textContent = '현재 비밀번호를 입력해 주세요.';
+          return password.input.focus();
+        }
+        error.textContent = '';
+        busyForm(form,true);
+        try {
+          await auth.saveRecoveryEmail(email.input.value,password.input.value);
+          dialog.close();
+          notify('아이디 찾기용 이메일을 저장했습니다.');
+        } catch (failure) {
+          error.textContent = failure.message;
+          busyForm(form,false);
+        } finally { password.input.value = ''; }
+      });
+    });
+  }
   function populateMemberSettings(profile,panels,profileRow,name,provider) {
     if (profile.must_change_password) {
       panels.security.append(node('p','관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.','account-warning',
@@ -1884,6 +2140,7 @@
     const previous = routeName;
     routeName=!hash?'home':editorAliases.includes(hash)?'editor':Object.hasOwn(titles,hash)?hash:'error';
     const login = routeName === 'login';
+    if (login) loginDialog.setAttribute('aria-label','로그인');
     if (previous === 'login' && !login) hideLogin();
     if(activeDialog){const old=activeDialog;activeDialog=null;old.dataset.replacing="true";old.close();old.remove();}
     updateHeader();

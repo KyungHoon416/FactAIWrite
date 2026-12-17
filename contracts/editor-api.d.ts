@@ -70,6 +70,7 @@ export interface HealthResponse {
   document_storage: boolean;
   feedback_collection: boolean;
   accounts: "off" | "firebase";
+  account_recovery?: boolean;
   beta_free: boolean;
   neural_mode?: "off" | "standard" | "unavailable";
   traffic_collection?: boolean;

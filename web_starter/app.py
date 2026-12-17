@@ -170,6 +170,7 @@ class HealthResponse(BaseModel):
     document_storage: StrictBool
     feedback_collection: StrictBool
     accounts: Literal["off", "firebase"]
+    account_recovery: StrictBool = False
     beta_free: StrictBool
     neural_mode: Literal["off", "standard", "unavailable"] = "off"
     # Opt-in activity counts; the user site sends events only when true.
@@ -425,6 +426,7 @@ def create_app(limits=None, deployment=None, account_router=None):
         return {"status": "ok", "engine_version": VERSION, "service_version": SERVICE_VERSION,
                 "mode": deployment.mode, "document_storage": False,
                 "feedback_collection": deployment.accounts,
+                "account_recovery": deployment.accounts,
                 "accounts": "firebase" if deployment.accounts else "off", "beta_free": deployment.beta_free,
                 "neural_mode": resolve_neural_mode(),
                 "traffic_collection": deployment.traffic and deployment.accounts, "traffic_version": 1,

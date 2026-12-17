@@ -4,7 +4,7 @@ window.createOperations = function (api) {
   const el = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
   const button = (label, fn) => { const b = el('button',label); b.type='button'; b.onclick=fn; return b; };
   let seq=0, active=false, page='dashboard', drafts=[], days=7;
-  const titles={dashboard:'대시보드', accounts:'회원 목록', settings:'정책·설정', traffic:'유입·전환', revenue:'매출 현황'};
+  const titles={dashboard:'대시보드', accounts:'회원 목록', support:'1:1 문의', settings:'정책·설정', traffic:'유입·전환', revenue:'매출 현황'};
   const add=(...nodes)=>root.append(...nodes);
   const number=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('ko-KR'):'—';
   function cards(rows){
@@ -137,6 +137,96 @@ window.createOperations = function (api) {
     }catch(error){status.textContent='운영 정보를 불러오지 못했습니다.';}
   }
 
+  function supportInbox(epoch,note) {
+    const statuses = {open:'접수',answered:'답변 완료',closed:'처리 완료'};
+    const date = new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'});
+    const controls = el('div'), filter = el('select'), list = el('div');
+    controls.className='ticket-controls';
+    filter.setAttribute('aria-label','문의 상태');
+    for (const [key,label] of Object.entries({...statuses,all:'전체 상태'})) {
+      const option=el('option',label); option.value=key; filter.append(option);
+    }
+    const more=button('더 보기',()=>load(cursor));
+    const refresh=button('새로고침',()=>load());
+    filter.onchange=()=>load();
+    controls.append(filter,refresh);
+    more.hidden=true;
+    add(controls,list,more);
+    note.setAttribute('role','status');
+    let cursor=null, generation=0;
+    function entry(row,current) {
+      const detail=el('details'), summary=el('summary'), body=el('div');
+      detail.className='ticket';
+      const stamp=new Date(row.created_at);
+      summary.append(el('span',statuses[row.status] || '확인 필요'),el('strong',row.subject),
+        el('small',(row.guest?'비회원':'회원')+' · '+(Number.isFinite(+stamp)?date.format(stamp):'일시 미확인')));
+      detail.append(summary,body);
+      const field=(key,value)=>{
+        const text=el('p');
+        text.append(el('strong',key),el('bdi',value || '—'));
+        body.append(text);
+      };
+      field('접수 번호',row.id);
+      if (row.guest && row.status==='closed') {
+        body.append(el('p','처리 완료 후 문의 내용과 연락처가 삭제되었습니다.'));
+        return detail;
+      }
+      if (row.guest) {
+        const warning=el('p','본인 확인 전입니다. 입력된 정보만으로 비밀번호를 변경하거나 임시 비밀번호를 보내지 마세요. 본인 확인 안내는 별도로 회신해 주세요.');
+        warning.className='ticket-warning';
+        body.append(warning);
+      }
+      field(row.guest?'입력한 아이디':'아이디',row.username);
+      field('회신 이메일',row.contact_email);
+      field('문의 내용',row.message);
+      for (const reply of row.replies || []) field('답변',reply.message);
+      if (row.guest && row.status==='open') {
+        const error=el('p');
+        error.setAttribute('role','alert');
+        const finish=button('처리 완료',async()=>{
+          if(epoch!==seq || current!==generation || finish.disabled) return;
+          if(!confirm('회신을 마쳤나요? 완료하면 문의 내용, 아이디, 이메일이 삭제되며 복구할 수 없습니다.')) return;
+          finish.disabled=true;
+          try {
+            await api('/api/admin/support/tickets/'+encodeURIComponent(row.id),
+              {method:'POST',body:JSON.stringify({status:'closed'})});
+            if(epoch===seq && current===generation) {
+              detail.remove();
+              await load();
+            }
+          } catch {
+            error.textContent='완료 처리하지 못했습니다. 새로고침 후 다시 확인해 주세요.';
+            finish.disabled=false;
+          }
+        });
+        body.append(finish,error);
+      }
+      return detail;
+    }
+    async function load(after) {
+      const current=after?generation:++generation;
+      if (!after) { list.replaceChildren(); cursor=null; }
+      more.hidden=true;
+      note.textContent='문의를 불러오고 있습니다.';
+      const params=new URLSearchParams();
+      if(filter.value!=='all') params.set('status',filter.value);
+      if(after) params.set('after',after);
+      try {
+        const data=await api('/api/admin/support/tickets'+(params.size?'?'+params:''));
+        if(epoch!==seq || current!==generation) return;
+        list.append(...data.tickets.map(row=>entry(row,current)));
+        cursor=data.next_cursor;
+        more.hidden=!cursor;
+        note.textContent=list.childElementCount?'최근 접수 순 · 한국 시간 기준입니다. 제목을 눌러 문의 내용을 확인하세요.':'해당하는 문의가 없습니다.';
+      } catch (err) {
+        if(epoch!==seq || current!==generation) return;
+        list.replaceChildren();
+        note.textContent=err.status===403?'관리자 권한이 필요합니다.':'문의를 불러오지 못했습니다. 새로고침해 주세요.';
+      }
+    }
+    return load();
+  }
+
   async function render(next=page){
     if(!active || !Object.hasOwn(titles,next))return;
     page=next;const ticket=++seq;
@@ -148,6 +238,8 @@ window.createOperations = function (api) {
     try{
       if(page==='dashboard'){
         dashboard(ticket,note);
+      }else if(page==='support'){
+        await supportInbox(ticket,note);
       }else if(page==='settings'){
         const operatorPanel=el('section');add(operatorPanel);operatorSettings(ticket,operatorPanel);
         let rows,local=false;

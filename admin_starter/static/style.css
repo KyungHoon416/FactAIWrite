@@ -28,5 +28,19 @@ body:has(#operations:not([hidden])) main{max-width:1350px;padding-top:24px}
 .hero-number{display:block;font-size:34px}.overview-card:first-child{border-top:3px solid #205e47}.overview-card button{background:transparent;color:var(--accent);padding:0 12px;border-color:var(--line)}.share-preview{padding:12px;background:#edf4ed;border-radius:8px;margin-bottom:12px}.share-preview strong{display:block}.overview-card dl{display:grid;grid-template-columns:100px minmax(0,1fr);gap:6px}.overview-card dd{font-size:12px}
 @media(max-width:900px){#operations:not([hidden]){display:block}.ops-rail{position:static;padding:0}.ops-rail>strong,.ops-rail>.eyebrow{display:none}#ops-nav{flex-direction:row}}
 @media(max-width:620px){.overview-grid{grid-template-columns:1fr}.overview-card{padding:16px}#ops-nav button{padding:0 10px}.ops-work{margin-top:16px}}
+.ticket-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.ticket-controls select{width:auto;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+#ops-content .ticket{border:1px solid var(--line);border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+.ticket summary{display:flex;align-items:center;flex-wrap:wrap;gap:10px;cursor:pointer;padding:16px}
+.ticket summary span{padding:2px 9px;border-radius:6px;background:#e8f3ec;color:var(--accent);font-size:12px}
+.ticket summary small{color:var(--muted);margin-left:auto}
+.ticket summary::after{content:'＋';color:var(--accent)}
+.ticket[open] summary::after{content:'−'}
+.ticket>div{padding:0 16px 16px;border-top:1px solid var(--line);font-size:14px}
+.ticket p:has(bdi){display:grid;grid-template-columns:100px minmax(0,1fr);gap:8px}
+.ticket bdi{white-space:pre-wrap}
+.ticket-warning{padding:10px 14px;color:#714911;background:#fff6e6;border-radius:8px;word-break:keep-all}
+.ticket [role=alert]{color:#942d1c}
+@media(max-width:620px){.ticket summary small{order:3;flex-basis:100%}.ticket summary::after{margin-left:auto}.ticket p:has(bdi){grid-template-columns:1fr;gap:0}}
 #accounts-table{min-width:740px}#accounts-table td{vertical-align:middle}.grant-change{margin-inline-start:7px;padding:0 10px}#grant-plan{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px}
 .traffic-table{margin:14px 0}.traffic-table caption{text-align:left;font-weight:700;padding:4px 0 8px}.traffic-table th:not(:first-child),.traffic-table td{text-align:right;font-variant-numeric:tabular-nums}.traffic-table tbody th{color:var(--ink);font-size:13px}.overview-card .traffic-table th,.overview-card .traffic-table td{padding:7px 4px}

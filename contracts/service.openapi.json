@@ -966,6 +966,11 @@
             ],
             "title": "Accounts"
           },
+          "account_recovery": {
+            "type": "boolean",
+            "title": "Account Recovery",
+            "default": false
+          },
           "beta_free": {
             "type": "boolean",
             "title": "Beta Free"

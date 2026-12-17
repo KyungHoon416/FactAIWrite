@@ -18,6 +18,8 @@
   let syncGeneration = 0;
   let paymentMode = 'off';
   let socialProviders = [];
+  let accountRecovery = false, accountPreview = false;
+  let pendingContact = null;
 
   const messages = {
     'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -62,6 +64,19 @@
     try { data = await response.json(); } catch (_) { data = null; }
     if (!response.ok) throw {status: response.status, code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
     return includeHeaders ? {data, headers:response.headers} : data;
+  }
+
+  // These routes are used before sign-in. Keep account details out of URLs and logs.
+  async function publicAccountRequest(path, body, signal) {
+    if (!accountRecovery) throw new Error('계정 서비스를 이용할 수 없습니다.');
+    const response = await fetch(path, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
+      credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer',
+      signal:signal || AbortSignal.timeout(10000)
+    });
+    if (response.status === 429) throw Object.assign(new Error(messages['auth/too-many-requests']),{status:429});
+    if (!response.ok) throw new Error('요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    return response;
   }
 
   async function sync() {
@@ -118,6 +133,9 @@
         ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
       paymentMode = ['test','live'].includes(health?.payments) ? health.payments : 'off';
       betaFree = health?.beta_free === true;
+      // Older session endpoints reject unknown fields. Enable all three features together.
+      accountRecovery = health?.accounts === 'firebase' && health.account_recovery === true;
+      accountPreview = accountRecovery && health.mode === 'account_preview' && location.hostname === '127.0.0.1';
       if (health?.accounts !== 'firebase') return;
       socialProviders = Array.isArray(health.social_login) ? health.social_login.filter(p=>p==='kakao' || p==='naver') : [];
       const config = await fetch('/__/firebase/init.json').then(r => r.ok ? r.json() : null);
@@ -132,6 +150,7 @@
       await new Promise(resolve => {
         auth.onAuthStateChanged(async user => {
           if (signingUp) return;
+          if (pendingContact?.uid !== user?.uid) pendingContact = null;
           if (user) await sync(); else { profile = null; pendingUid = null; }
           if (callbackError) {
             lastError = callbackError;
@@ -144,13 +163,14 @@
     } catch (_) {
       available = false;
     } finally {
-      ready = true; emit();
+      // The initial Firebase observer already notified the active form.
+      if (!ready) { ready = true; emit(); }
     }
   }
 
   async function guarded(task) {
     try { return await task(); }
-    catch (error) { throw new Error(explain(error)); }
+    catch (error) { throw Object.assign(new Error(explain(error)), {code:error?.code}); }
   }
 
   window.HWTAuth = Object.freeze({
@@ -169,8 +189,10 @@
     finishSignup: acknowledgement => guarded(async () => {
       const uid = pendingUid;
       if (!uid || uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
-      const data = await api('/api/session', {signup_acknowledgement:acknowledgement});
+      const data = await api('/api/session', {signup_acknowledgement:acknowledgement,
+        ...(pendingContact?.uid === uid && {contact_email:pendingContact.email, display_name:pendingContact.name})});
       if (uid !== auth.currentUser?.uid) return;
+      pendingContact = null;
       profile = data; pendingUid = null; lastError = ''; emit();
     }),
     supportsSocial: provider => socialProviders.includes(provider),
@@ -182,25 +204,60 @@
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     idPattern: ID_PATTERN,
     validId: id => ID_PATTERN.test(normalizeId(id)),
+    get accountRecovery() { return accountRecovery; },
+    get accountPreview() { return accountPreview; },
+    async idAvailable(id, signal) {
+      const username = normalizeId(id);
+      if (!ID_PATTERN.test(username)) return false;
+      const response = await publicAccountRequest('/api/auth/id-availability', {username}, signal);
+      const result = await response.json();
+      if (typeof result?.available !== 'boolean') throw new Error('아이디를 확인할 수 없습니다.');
+      return result.available;
+    },
+    async findUsername(name, email) {
+      const response = await publicAccountRequest('/api/auth/recovery/id',
+        {display_name:name.trim(), email:email.trim()});
+      const {masked_username} = await response.json();
+      // A lookup may only return a hint. Never render an unmasked identifier.
+      if (masked_username === null) return null;
+      if (typeof masked_username !== 'string' || !/^[a-z][a-z0-9_]{1,2}\*{4}$/.test(masked_username))
+        throw new Error('아이디를 확인할 수 없습니다.');
+      return masked_username;
+    },
+    async submitAccountInquiry(topic, email, id, message) {
+      const username = normalizeId(id);
+      const response = await publicAccountRequest('/api/support/guest-tickets', {
+        topic, contact_email:email.trim(), message:message.trim(), ...(username && {username})
+      });
+      const {ticket_id} = await response.json();
+      if (typeof ticket_id !== 'string' || !/^[A-Za-z0-9-]{6,40}$/.test(ticket_id))
+        throw new Error('문의 접수 결과를 확인할 수 없습니다.');
+      return ticket_id;
+    },
     signIn: (id, password) => guarded(async () => {
       if (!ID_PATTERN.test(normalizeId(id))) throw {code: 'auth/invalid-credential'};
       await auth.signInWithEmailAndPassword(idToEmail(id), password);
     }),
-    signUp: (name, id, password, acknowledgement) => guarded(async () => {
+    signUp: (name, id, password, acknowledgement, contactEmail) => guarded(async () => {
       if (!ID_PATTERN.test(normalizeId(id))) throw {code:'auth/invalid-email'};
+      if (accountRecovery && !contactEmail?.trim()) throw {detail:'이메일을 입력해 주세요.'};
       signingUp = true;
       let user;
       try {
         ({user} = await auth.createUserWithEmailAndPassword(idToEmail(id), password));
+        // An unverified contact must not replace the Firebase sign-in identifier.
+        if (accountRecovery) pendingContact = {uid:user.uid, name, email:contactEmail.trim()};
         await user.updateProfile({displayName:name});
-        const data = await api('/api/session', {display_name:name, signup_acknowledgement:acknowledgement});
+        const data = await api('/api/session', {display_name:name, signup_acknowledgement:acknowledgement,
+          ...(accountRecovery && {contact_email:pendingContact.email})});
         if (user.uid !== auth.currentUser?.uid) return;
-        profile = data; lastError = ''; pendingUid = null;
+        profile = data; lastError = ''; pendingUid = null; pendingContact = null;
       } catch (error) {
         if (user && user.uid === auth.currentUser?.uid) pendingUid = user.uid;
         throw error;
       } finally {
-        signingUp = false; emit();
+        signingUp = false;
+        if (user) emit();
       }
     }),
     signInWithGoogle: () => guarded(async () => {
@@ -224,6 +281,19 @@
       await auth.currentUser?.reload();
       await auth.currentUser?.getIdToken(true);
       await sync(); emit();
+    }),
+    saveRecoveryEmail: (email, password) => guarded(async () => {
+      const user = auth?.currentUser;
+      if (!user || !profile?.username) throw {detail:'아이디로 다시 로그인해 주세요.'};
+      const credential = window.firebase.auth.EmailAuthProvider.credential(user.email, password);
+      await user.reauthenticateWithCredential(credential);
+      await user.getIdToken(true);
+      if (user.uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
+      const result = await api('/api/account/recovery-email', {contact_email:email.trim()}, 'PUT');
+      if (user.uid !== profile?.uid || result?.has_recovery_email !== true)
+        throw {detail:'이메일 등록 상태를 확인해 주세요.'};
+      profile = {...profile, has_recovery_email:true};
+      emit();
     }),
     updateName: name => guarded(async () => {
       profile = await api('/api/account/profile', {display_name: name});
