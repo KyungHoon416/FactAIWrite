@@ -3,6 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id), src = $('source'), preview = $('preview');
   const execution=$('execution');
+  let localR56=null;
   let pending=null, limited=false, resultSummary=null, coverageDetails=null;
   function cancelReview(){
     pending?.abort();
@@ -111,7 +112,8 @@
     return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
   }
   function validation(){
-    if(Array.from(src.value).length>20000)return '한 번에 20,000자까지 교정할 수 있습니다.';
+    if(Array.from(src.value).length>(localR56?1000:20000))return localR56?
+      'R56은 한 번에 1,000자까지 교정할 수 있습니다. 문서를 나눠 주세요.':'한 번에 20,000자까지 교정할 수 있습니다.';
     const p=terms();
     if(p.length>100)return '보호할 표현은 최대 100개까지 입력해 주세요.';
     return '';
@@ -119,9 +121,10 @@
   function buttons(){
     const error=validation(), selected=edits.filter(e=>e.on).length;
     $('input-error').textContent=error; src.setAttribute('aria-invalid',String(!!error));
-    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+' / 20,000자';
+    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(localR56?' / 1,000자':' / 20,000자');
     execution.setAttribute('aria-busy',String(!!pending));
     const member=!!window.HWTPortal?.canReview();
+    localR56?.update(edits,applied);
     const locked=!member||!!sampleDraft;
     if(src.readOnly!==locked)src.readOnly=locked;
     if($('upload').disabled!==locked)$('upload').disabled=locked;
@@ -131,7 +134,7 @@
     $('review').textContent=pending?'분석 중…':composing?'교정하기':'기본 교정 →';
     $('review').setAttribute('aria-label',composing?'교정하기':'기본 교정');
     $('accept').disabled=composing ? $('review').disabled :
-      original===null||applied||!edits.length||(inPlace&&selected===edits.length);
+      original===null||applied||!edits.length||(!localR56&&inPlace&&selected===edits.length);
     if(resultSummary)resultSummary.textContent=applied
       ?'교정 제안 '+edits.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(edits.length-selected)+'개'
       :['교정 제안 '+edits.length+'개',...categoryCounts().filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
@@ -150,6 +153,7 @@
   }
   function insight(state){window.dispatchEvent(new CustomEvent('hwt-insights',{detail:{state}}));}
   function reset(message,keepPanels=false){
+    localR56?.clear();
     inPlace=keepPanels;
     categoryFilter='전체';
     const filters=$('review-filters');
@@ -188,7 +192,7 @@
   }
   function list(){
     const box=$('list');box.replaceChildren();
-    if(!edits.length)box.append(elem('p','이번 문서에는 문체·띄어쓰기 제안이 없습니다.','empty-list'));
+    if(!edits.length)box.append(elem('p',localR56?'검증을 통과한 교정 제안이 없습니다.':'이번 문서에는 문체·띄어쓰기 제안이 없습니다.','empty-list'));
     for(const [i,e] of edits.entries()){
       if(categoryFilter!=='전체'&&categoryFilter!==e.category)continue;
       const row=elem(sampleDraft||applied?'article':'div','','edit-card'), meta=elem('div','','choice-meta');
@@ -294,6 +298,7 @@
     'sharing','keep','reviewing','review_frame','nominal_frame'
   ]);
   function reviewCategory(edit){
+    if(localR56&&edit.edit_type==='spelling')return '맞춤법';
     if(edit.edit_type==='style')return '문체';
     if(edit.edit_type==='spacing')return '띄어쓰기';
     if(edit.edit_type!=null)return null;
@@ -317,6 +322,7 @@
       if(text.slice(start,end)!==e.original)throw Error();
       const sources=e.proposal_sources||e.models||[];
       const names=Array.isArray(sources)?sources.filter(s=>typeof s==='string').map(sourceLabel):[];
+      if(localR56&&e.n)names.push(e.n+'번 문장 · R56');
       if(!names.length)names.push('기본 교정');
       const k=JSON.stringify([start,end,e.replacement]);
       if(index.has(k)){
@@ -326,14 +332,14 @@
       if(occupied.subarray(start,end).some(Boolean))throw Error();
       occupied.fill(1,start,end);
       const row={start,end,from:e.original,to:e.replacement,kind:e.reason||category+' 제안',
-        category,sources:[...new Set(names)],on:true};
+        category,sources:[...new Set(names)],on:true,n:e.n,last:e.last};
       rows.push(row);index.set(k,row);
     }
     return rows.sort((a,b)=>a.start-b.start||a.end-b.end);
   }
   async function runReview(text,genre,required,user){
     // Blog is an editor label. Use the existing general-purpose review profile on the wire.
-    const reviewGenre=genre==='blog'?'general':genre;
+    const reviewGenre=genre==='blog'?'general':(localR56&&genre==='cv'?'resume':genre);
     reset('분석 중입니다. 입력을 변경하면 결과가 취소됩니다.',inPlace);
     preview.textContent='분석 중입니다. 잠시 기다려 주세요.';
     const controller=new AbortController();
@@ -345,27 +351,46 @@
       $('badge').textContent='교정 실패';
     },45000);
     try{
+      if(localR56&&(!window.HWTAuth?.localDemo||user))throw Error();
       const headers={'Content-Type':'application/json','X-AI-Consent':'review-once-v1'};
       if(user)headers.Authorization='Bearer '+await user.getIdToken();
       if(pending!==controller||controller.signal.aborted||user!==window.HWTAuth?.user||src.value!==text)throw Error();
-      const response=await fetch('/api/ai-review',{method:'POST',headers,credentials:'omit',redirect:'error',
+      const response=await fetch(localR56?'/api/rank56':'/api/ai-review',{method:'POST',headers,credentials:'omit',redirect:'error',
         cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,body:JSON.stringify({text,genre:reviewGenre,required})});
       if(!response.ok)throw Object.assign(Error(),{status:response.status});
       const data=await response.json();
       if(pending!==controller||controller.signal.aborted||src.value!==text||user!==window.HWTAuth?.user)throw Error();
-      edits=reviewEdits(data,text);
+      const reviewed=reviewEdits(data,text);
+      localR56?.validate(data,reviewed,text,required);
+      edits=reviewed;
       original=text;
       limited=data.warnings?.some(w=>String(w).startsWith('neural_stage_unavailable'));
-      showExecution(data);filters();
+      if(localR56){
+        const rewrite=data.rewrite && {...data,edits:data.rewrite.edits,preview:data.rewrite.preview};
+        const paragraphs=rewrite && reviewEdits(rewrite,text);
+        if(paragraphs){
+          localR56.validate(rewrite,paragraphs,text,required);
+          edits=paragraphs;
+        }
+        coverageDetails=localR56.render(data,reviewed,paragraphs,(next,message)=>{
+          if(applied || pending || original!==text || src.value!==text)return;
+          categoryFilter='전체';
+          edits=next;
+          filters();list();paint();status(message);
+        });
+        execution.replaceChildren(coverageDetails.cloneNode(true));
+        execution.hidden=false;
+      }else showExecution(data);
+      filters();
       pending=null;
       list();paint();
       window.HWTPortal?.recordReview({characters:Array.from(text).length,genre,suggestions:edits.length});
       const summary=edits.length?'교정 제안 '+edits.length+'개를 미리보기에 반영했습니다. 제안을 누르면 해당 부분을 원문으로 되돌릴 수 있어요.':'문체·띄어쓰기 제안이 없습니다.';
-      status((limited?'일부 모델만 실행되었습니다. ':'기본 교정 완료 · ')+summary);
+      status(localR56?localR56.status(edits):((limited?'일부 모델만 실행되었습니다. ':'기본 교정 완료 · ')+summary));
       insight('reviewed');
     }catch(error){
       if(pending!==controller)return;
-      reset(error.status===429?'요청 한도를 확인하고 잠시 후 다시 시도해 주세요.':
+      reset(error.status===429?(localR56?'다른 로컬 교정이 진행 중입니다. 잠시 후 다시 시도해 주세요.':'요청 한도를 확인하고 잠시 후 다시 시도해 주세요.'):
         error.status===401?'로그인 상태를 확인해 주세요.':
         '교정을 완료하지 못했습니다. 원문은 그대로입니다. 잠시 후 다시 시도해 주세요.',inPlace);
       $('badge').textContent='교정 실패';
@@ -470,6 +495,7 @@
     if(!field.value)field.value='general';
   }
   window.HWTEditor=Object.freeze({
+    get localR56(){return !!localR56;},
     modelCoverage(){return coverageDetails?.cloneNode(true);},
     refreshAccess(){
       if(sampleDraft){
@@ -492,7 +518,15 @@
   window.readServiceHealth=async()=>{
     const res=await fetch('/api/health',{method:'GET',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!res.ok)return null;
-    const data=await res.json();return data?.status==='ok'?data:null;
+    const data=await res.json();
+    if(!localR56 && data?.status==='ok' && data.review_engine==='rank56' &&
+       data.mode==='local_demo' && data.accounts==='off' && location.hostname==='127.0.0.1'){
+      const {mount}=await import('./r56-editor.mjs');
+      localR56=mount();
+      categories.unshift('맞춤법');
+      buttons();
+    }
+    return data?.status==='ok'?data:null;
   };
   window.HWTServiceHealth=window.readServiceHealth().catch(()=>null);
 })();

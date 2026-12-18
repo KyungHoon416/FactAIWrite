@@ -296,12 +296,15 @@
     });
   }
   function confirmReview(run){
-    openModal('기본 교정을 시작할까요?',
-      '동의하면 원문 전체(파일에서 읽은 글 포함), 문서 유형, 보호할 표현이 FactAI로 전송됩니다. 이번 교정에만 사용하며 취소하면 전송되지 않습니다.',
+    const offline=localDemo()&&window.HWTEditor?.localR56;
+    openModal(offline?'이 기기에서 R56 교정을 시작할까요?':'기본 교정을 시작할까요?',
+      offline?'동의하면 원문, 문서 유형, 보호할 표현을 이 컴퓨터의 로컬 교정기로 보냅니다. 파일 자체와 파일명은 보내지 않습니다.':
+        '동의하면 원문 전체(파일에서 읽은 글 포함), 문서 유형, 보호할 표현이 FactAI로 전송됩니다. 이번 교정에만 사용하며 취소하면 전송되지 않습니다.',
       (content,dialog)=>{
         const notice=add(node('p',null,'review-privacy',{id:'review-privacy'}),
           node('strong','교정 데이터는 저장되지 않습니다.'),
-          node('span','원문과 교정 결과는 현재 브라우저 탭의 메모리에만 잠시 보관하며 AI 학습에 사용하지 않습니다.'),
+          node('span',offline?'외부 서버로 보내지 않으며 이번 교정에만 사용합니다.':
+            '원문과 교정 결과는 현재 브라우저 탭의 메모리에만 잠시 보관하며 AI 학습에 사용하지 않습니다.'),
           node('a','자세히 보기','review-privacy-link',{
             href:'/privacy-policy.html#article-2',target:'_blank',rel:'noopener noreferrer',
             'aria-label':'개인정보 처리방침 제2조 자세히 보기 (새 탭)'

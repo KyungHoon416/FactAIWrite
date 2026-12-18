@@ -1,0 +1,56 @@
+#editor-view .r56-label{text-align:center;margin:0 0 20px;color:#49658f;font-size:14px}
+#editor-view[data-stage=compose] .desk-tools{display:block}
+#editor-view[data-stage=compose] .sample-launch{display:none}
+.r56-whole #list,.r56-whole #review-filters,.r56-paragraphs [hidden]{display:none}
+.r56-paragraphs{margin:14px 0 20px;color:var(--ink);overflow-wrap:anywhere}
+.r56-paragraphs header,.r56-block-title{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;color:#526789;font-size:14px}
+.r56-tabs{display:inline-flex;background:#eaf0ff;padding:4px;border-radius:14px}
+.r56-paragraphs button{min-height:40px;border:0;padding:8px 16px;border-radius:11px;background:transparent;color:#405778;font-size:14px;font-weight:650}
+.r56-tabs [aria-pressed=true]{background:#1e50eb;color:white;box-shadow:0 3px 9px #1e50eb25}
+.r56-blocks{display:grid;gap:16px;margin-top:16px}
+.r56-blocks article{background:white;border:1px solid var(--line);border-radius:20px;padding:18px 22px}
+.r56-block-title strong{color:var(--ink);font-size:17px}
+.r56-block-title button{border:1px solid var(--line);border-radius:24px}
+.r56-block-title [aria-pressed=true]{color:#1749dc;border-color:#ccdaff;background:#edf3ff}
+.r56-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:14px}
+.r56-pair b{font-size:13px;color:#5a708e}
+.r56-blocks p{font-size:16px;line-height:1.85;white-space:pre-wrap;word-break:keep-all;margin:7px 0 0;color:#465a77}
+.r56-blocks mark{background:#eff2f7;color:inherit;border-radius:4px}
+.r56-blocks [data-selected=true] .r56-pair div:last-child p{color:#12294e}
+.r56-blocks [data-selected=true] .r56-pair div:last-child b{color:#154ad9}
+.r56-blocks [data-selected=true] .r56-pair div:last-child mark{background:#e4efff;color:#1343bf;font-weight:650}
+@media(max-width:740px){
+  .r56-blocks article{padding:16px}
+  .r56-pair{grid-template-columns:minmax(0,1fr);gap:12px}
+  .r56-blocks p{font-size:15px;line-height:1.75}
+  .r56-tabs button{padding-inline:12px}
+}
+#editor-view .r56-report{margin:18px 0 22px;border:1px solid var(--line);border-radius:20px;padding:20px var(--pad);background:white;overflow-wrap:anywhere}
+.r56-report header{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+.r56-report header strong{font-size:18px}
+.r56-report header span{color:#335ba4;font-size:14px}
+.r56-report dl{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:16px 0}
+.r56-report dl div{background:#f4f7ff;padding:12px 14px;border-radius:12px}
+.r56-report dt{font-size:14px;color:#4a6085}
+.r56-report dd{margin:3px 0 0;font-size:23px;font-weight:730;font-variant-numeric:tabular-nums}
+.r56-report dl div:last-child{color:var(--blue);background:var(--soft)}
+.r56-report details{font-size:14px;line-height:1.6;color:#455d7f;overflow-wrap:anywhere}
+.r56-report summary{cursor:pointer;color:var(--ink);font-weight:650;border-top:1px solid var(--line);padding:12px 0}
+.r56-report details:last-child:not([open]) summary{padding-bottom:0}
+.r56-report ol{padding-left:22px}
+.r56-report li{padding:5px 0}
+.r56-report li strong{margin-left:12px;font-weight:600;color:var(--accent)}
+.r56-intent{margin:12px 0 0;padding:16px 18px;background:#f3f7ff;border:1px solid #d7e5ff;border-radius:16px}
+.r56-intent strong{font-size:15px;color:var(--ink)}
+.r56-intent p{margin:8px 0;color:var(--ink);font-size:16px;line-height:1.65}
+.r56-intent p+p{color:#43597c;font-size:14px}
+.r56-intent button{margin-top:6px;padding:10px 16px;min-height:44px;border:1px solid #174ce0;border-radius:12px;background:#174ce0;color:white;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+.r56-intent button[aria-pressed=true]{color:#1749dc;background:white}
+.r56-intent button:disabled{cursor:default;color:#43597c;border-color:#d7e5ff;background:white}
+@media(max-width:850px){
+  .r56-report dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .r56-report dl div{padding:9px}
+  .r56-report dt{font-size:12px}
+  .r56-report dd{font-size:20px}
+}
+@media(max-width:365px){.r56-report dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
