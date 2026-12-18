@@ -66,6 +66,37 @@ test('only verified R56 output can be returned for a member charge', local, asyn
   assert.throws(() => memberResponse({...input, required:['']}, native));
 });
 
+test('membership checks paragraph subsets and manual choices before charging',local,async()=>{
+  const pair='또한 자료를 검토합니다. 또한 결과를 공유합니다.';
+  const negative='측정값의 차이가 크지 안았다.';
+  const input={text:'📌 회의 자료를 확인햇습니다. '+pair+'\n\n'+negative+'\n\n'+negative,genre:'general'};
+  const [source]=await analyzeBatch([input],{all:true});
+  const result=memberResponse(input,source);
+  assert.equal(result.preview,input.text.replace('확인햇','확인했'));
+  assert.equal(result.rewrite.preview,result.preview.replace('또한 결과','결과'));
+  assert.equal(result.choices.length,2);
+  assert.notEqual(result.choices[0].start,result.choices[1].start);
+  assert.equal(result.rewrite.combinations,2);
+  for(const change of [
+    editor=>{editor.rewrite.combinations++;},
+    editor=>{editor.rewrite.changed++;},
+    editor=>{editor.rewrite.paragraphs++;},
+    editor=>{editor.rewrite.edits.at(-1).state='held';},
+    editor=>{editor.rewrite.alternatives=[structuredClone(editor.rewrite)];},
+    editor=>{editor.rewrite.alternatives=[{...editor.rewrite,preview:'변경',alternatives:[]}];},
+    editor=>{editor.rewrite.alternatives=[{...editor.rewrite,preview:'다른 제안'}];},
+    editor=>{editor.rewrite.alternatives=[{}, {}, {}];},
+    editor=>{editor.rewrite.edits.shift();editor.rewrite.preview=editor.rewrite.preview.replace('확인했','확인햇');},
+    editor=>{editor.rewrite.edits[0].replacement='수정했습니다';editor.rewrite.preview=editor.rewrite.preview.replace('확인했습니다','수정했습니다');},
+    editor=>{const prompts=editor.notes.filter(n=>n.choice);prompts[0].n=prompts[1].n;},
+    editor=>{editor.notes.find(n=>n.choice).choice.replacement='맞았다';}
+  ]){
+    const modified=structuredClone(source);
+    change(modified.integration.editor);
+    assert.throws(()=>memberResponse(input,modified));
+  }
+});
+
 test('restore layout and Unicode offsets without weakening protected spans', local, async () => {
   const text = '😀 목차  \r\n직원은 명단을 사전에 미리 확인했습니다. \n제목\t \n문서를 확인햇습니다  ';
   const required = ['제목\t \n문서를 확인햇습니다  '];

@@ -16,6 +16,17 @@ const repaired='준비되었습니다. 작성했습니다. 진행할 때. 성장
 const bare='되엇습니다\n확인햇습니다\n떄\n성장할수';
 const correctedBare='되었습니다\n확인했습니다\n때\n성장할 수';
 
+test('optional locative contraction does not start a rewrite',async()=>{
+  const original='여기에서 버스를 기다립니다.';
+  const rows=[{candidates:[{id:1,n:1,end:1,target:'여기서 버스를 기다립니다.',nativeIds:[0],state:'selected'}]}];
+  const out=await editorPlan({previewIds:[0],options:[{state:'pass',kind:'구절 교정'}]},rows,
+    [...original],[[0,original.length]],async proposed=>{
+      assert.deepEqual(proposed,[]);
+      return {text:original,ids:[]};
+    });
+  assert.equal(out.preview,original);
+});
+
 test('a majority cannot bypass a strong change warning or Pair33',()=>{
   const labels={sem10:'insufficient',pair33:'equivalent',v1:'equivalent',v2:'equivalent',v3:'equivalent'};
   assert.ok(surfaceAgreement({labels,alerts:[]}));
@@ -364,6 +375,10 @@ test('paragraph overlays retain basic corrections and reversible offsets across 
   const pair='또한 자료를 검토합니다. 또한 결과를 공유합니다.';
   const reduced='또한 자료를 검토합니다. 결과를 공유합니다.';
   const prefix='📌 기록을 확인햇습니다.\r\n\r\n';
+  const launch='새 상품을 판매할 계획입니다. 첫 판매 장소는 시장입니다. 준비 작업을 시작합니다.';
+  const record='조사 결과를 정리했습니다. 현장에서 참여자 명단을 확인했습니다. 담당자가 기록을 보관합니다.';
+  const long='팀원들과 서로 다른 기준으로 업무를 검토하다 보니 판단이 늦어지는 경우가 있어, 현재는 회의를 시작하기 전에 필요한 자료와 목표를 미리 공유하고 있습니다.';
+  const split=long.replace('있어,','있습니다.');
   const intro='저는 관람객의 동선을 관찰하고, 동료의 의견을 반영하는 사람입니다. 매일 안내 자료를 점검하고, 자주 묻는 질문을 따로 모읍니다.';
   const cases=[
     ['repeated discourse cue','general',pair,reduced],
@@ -372,8 +387,57 @@ test('paragraph overlays retain basic corrections and reversible offsets across 
     ['academic pair','academic','그리고 기록을 분석했다. 그리고 자료를 정리했다.','그리고 기록을 분석했다. 자료를 정리했다.'],
     ['length-changing edit before cue','general','친구와 함께 성장할수 있는 모임입니다. '+pair,'친구와 함께 성장할 수 있는 모임입니다. '+reduced],
     ['two blocks','general',prefix+pair,prefix.replace('햇','했')+reduced],
+    ['split before cue','resume',long+'\n\n'+pair,split+'\n\n'+reduced],
+    ['split after cue','resume',pair+'\n\n'+long,reduced+'\n\n'+split],
+    ['protected cue after split','resume',long+'\n\n'+pair,null,['또한 결과를']],
     ['possessive phrase','resume',intro,intro.replace('하고,','하며')],
     ['protected cue','general',pair,null,['또한 결과를']],
+    ['parallel descriptions','business',prefix+launch,
+      prefix.replace('햇','했')+launch.replace('입니다. 첫','이며, 첫')],
+    ['past coordination','resume',prefix+record,
+      prefix.replace('햇','했')+record.replace('했습니다. 현장','했고 현장')],
+    ...(()=>{
+      const draft='문서를 확인햇습니다.\n수업을 시작했습니다. 과정이 끝났습니다. 두 교사가 현장에서 자료를 정리했습니다.';
+      return [
+        ['place the scene before the subject','business',draft,
+          draft.replace('햇','했').replace('두 교사가 현장에서','현장에서 두 교사가')],
+        ['do not relocate a protected subject','business',draft,null,['두 교사가']],
+        ['do not move a negative predicate','business',draft.replace('정리했습니다','정리하지 않았습니다')],
+        ['do not move a conditional clause','business',draft.replace('정리했습니다','정리하면 됩니다')]
+      ];
+    })(),
+    ['separate future intention','resume',prefix+record.replace('확인했습니다','확인할 예정입니다')],
+    ['do not join a negative action','resume',prefix+record.replace('확인했습니다','확인하지 않았습니다')],
+    ['do not join across a protected name','resume',prefix+record,null,['참여자 명단']],
+    ['keep clean input unchanged','resume',prefix.replace('햇','했')+record],
+    ['avoid carrying a shopkeeper over to an implicit narrator','general',
+      prefix+'주인은 봉투를 건네주었습니다. 집에 가는 길에 선물을 샀습니다. 가방을 열지 않았습니다.'],
+    ['keep an animal separate from the next action','general',
+      prefix+'창가에는 새 두 마리가 앉아 있었습니다. 기다리는 동안 책을 읽었습니다. 비가 오지 않았습니다.'],
+    ...(()=>{
+      const lead='내용을 확인햇습니다.\n수업을 시작했습니다. 과정이 끝났습니다. ';
+      const fixed=lead.replace('햇','했');
+      const pace='행사를 보느라 발걸음이 점점 느려졌습니다.';
+      return [
+        ['keep a participant with the activity','resume',lead+'매주 친구들과 작업 내용을 검토하며 의견을 나눕니다.',
+          fixed+'친구들과 매주 작업 내용을 검토하며 의견을 나눕니다.'],
+        ['retain the number of collaborators','resume',lead+'동료 세 명과 함께 주문 내역을 표시하는 화면을 설계했습니다.',
+          fixed+'주문 내역을 표시하는 화면은 동료 세 명과 함께 설계했습니다.'],
+        ['keep the comparison direction','academic',lead+'오전에는 건물의 실내 온도가 다른 공간보다 높았다.',
+          fixed+'오전에는 다른 공간보다 건물의 실내 온도가 높았다.'],
+        ['keep the scope of an adverb','general',lead+pace,fixed+pace.replace('발걸음이 점점','점점 발걸음이')],
+        ['do not move a protected phrase','general',lead+pace,null,['발걸음이 점점']],
+        ['do not split coordinated objects','resume',lead+'매주 사과와 배를 살펴보고 기록을 남깁니다.'],
+        ['keep an explicit denial separate','general',lead+'아이들과 운동장을 걷지 않았습니다.'],
+        ['do not turn an obligation into an action','general',lead+'원본을 읽고 잠시 내용을 확인해야 합니다.'],
+        ['protect a counted study group','academic',lead+'조사 대상은 면적이 비슷한 세 지역이다.',null,['세 지역']],
+        ['do not topicalize a protected result','resume',lead+'동료 두 명과 함께 시간을 표시하는 화면을 만들었습니다.',null,['동료 두 명']],
+        ['do not move frequency over negation','resume',lead+'매주 동료들과 일정을 확인하지 않았습니다.']
+      ];
+    })(),
+    ['keep protected descriptions','business',prefix+launch,null,['판매 장소']],
+    ['leave clean descriptions alone','business',prefix.replace('햇','했')+launch],
+    ['do not join across lines','business',prefix+launch.replace('. 첫','.\n첫')],
     ['paragraph boundary','general',pair.replace('. ','.\n')],
     ['idempotent','general',reduced]
   ];
@@ -392,6 +456,12 @@ test('paragraph overlays retain basic corrections and reversible offsets across 
     assert.equal(replay.join(''),expected);
     for(const base of data.edits)assert.ok(data.rewrite.edits.some(e=>e.id===base.id && e.replacement===base.replacement));
     if(name==='two blocks')assert.equal(data.rewrite.combinations,4);
+    if(name==='split before cue'){
+      assert.equal(data.edits[0].rule,'decoder47_time');
+      assert.equal(data.rewrite.edits.at(-1).n,3);
+      assert.equal(data.rewrite.edits.at(-1).last,3);
+      assert.equal(data.rewrite.combinations,4);
+    }
   });
 });
 

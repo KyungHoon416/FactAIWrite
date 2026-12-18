@@ -479,6 +479,9 @@ export async function editorPlan(audit,rows,chars,spans,compose) {
       const start=spans[c.n-1][0], end=spans[c.end-1][1];
       if (rows.slice(c.n-1,c.end).some(r=>r.locked)) continue;
       const original=chars.slice(start,end).join('');
+      // Contracting a locative alone does not correct a mistake. Keep
+      // the native audit but don't trigger a rewrite of an otherwise clean draft.
+      if (original!==c.target && original.replace(/(어디|여기|거기|저기)에서/gu,'$1서')===c.target) continue;
       const spacing=original.replaceAll(' ','')===c.target.replaceAll(' ','');
       pool.push({id:c.id,n:c.n,last:c.end,start,end,original,replacement:c.target,
         edit_type:spacing?'spacing':option.kind==='표기'?'spelling':'style',

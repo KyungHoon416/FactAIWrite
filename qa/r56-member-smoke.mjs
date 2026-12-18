@@ -36,21 +36,27 @@ const isolation = process.argv.includes('--isolation');
 const examples = process.argv.includes('--examples');
 const texts = process.argv.includes('--texts');
 const latency = process.argv.includes('--latency');
+const hour = process.argv.includes('--hour');
+const selection = process.argv.includes('--selection');
+const compare = process.argv.includes('--compare');
 const serve = process.argv.includes('--serve');
 const idle = process.argv.includes('--idle');
 const session = idle || process.argv.includes('--session');
-assert.ok([authOnly, parallel, isolation, examples, texts, session, serve, latency].filter(Boolean).length <= 1);
+assert.ok([authOnly, parallel, isolation, examples, texts, session, serve, latency, selection, hour, compare].filter(Boolean).length <= 1);
 let passages;
 if(texts){
   // Optional local QA corpus. Avoid putting prose in process arguments or
   // error messages, and keep it out of the fixture's Firestore collections.
   try {
-    passages=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,''));
-    assert.ok(Array.isArray(passages) && passages.length>0 && passages.every(t=>
-      typeof t==='string' && t.trim() && [...t].length<=1000 && t.isWellFormed()));
+    passages=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')).map(entry=>
+      typeof entry==='string'?{text:entry,genre:'general'}:{text:entry.text,genre:entry.genre});
+    assert.ok(passages.length>0 && passages.every(({text,genre})=>
+      typeof text==='string' && text.trim() && [...text].length<=1000 && text.isWellFormed() &&
+      ['general','resume','academic','business'].includes(genre)));
   } catch { throw Error('Expected a UTF-8 JSON array of short test passages on stdin.'); }
 }
-const credits = idle ? 1 : session ? 40 : examples ? 32 : texts ? passages.length-1 : isolation ? 6 : 7;
+const credits = idle ? 1 : hour ? 60 : session ? 40 : examples ? 32 : texts ? passages.length-1 :
+  isolation ? 6 : selection ? 8 : 7;
 const reviewPath = '/api/rank56';
 let stage = 'setup';
 
@@ -157,6 +163,8 @@ async function startService(authHost, firestoreHost) {
     try {
       const result=await runMemberReview(payload,signal,pool);
       mark(result.preview);
+      mark(result.rewrite?.preview);
+      for(const choice of result.choices)mark(choice.sentence);
       return result;
     } finally {
       if(signal.aborted)stats.cancelled++;
@@ -171,7 +179,7 @@ async function startService(authHost, firestoreHost) {
         const snapshot=await collection.get();
         for(const doc of snapshot.docs){
           const value=doc.data();
-          assert.ok(!['text','original','preview','edits','audit56'].some(k=>Object.hasOwn(value,k)));
+          assert.ok(!['text','original','preview','edits','rewrite','choices','audit56'].some(k=>Object.hasOwn(value,k)));
           docs.push(value);
           if(collection.id==='usageReservations')statuses.push(value.status);
           await scan(doc.ref);
@@ -207,7 +215,9 @@ async function startService(authHost, firestoreHost) {
         assert.equal(doc.get('errorCategory'),'hold_expired');
       };
     } else if(command==='fail')inject=true;
-    else if(command==='timeout')timeout=650;
+    // A prewarmed 500-character review can finish within 650 ms. Force an
+    // early abort in this fixture only, while the real worker is still busy.
+    else if(command==='timeout')timeout=25;
     else if(command==='restore')timeout=30000;
     else if(command==='state')return {...stats};
     else if(command==='audit')return audit();
@@ -247,7 +257,7 @@ async function startService(authHost, firestoreHost) {
       const token=req.headers.authorization?.split(' ')[1];
       if(token)markers.add(token);
     });
-    front.listen(0,host);
+    front.listen(serve?Number(process.env.R56_PORT || 0):0,host);
     await once(front,'listening');
     return {origin:'http://'+host+':'+front.address().port,send,close};
   } catch(error) {
@@ -330,7 +340,7 @@ async function reviews(page, {origin,send}, requests, failures) {
   assert.equal(health.payments,'off');
   assert.equal(await $('#rank56-summary').count(),0);
   assert.deepEqual(await $('#genre option').evaluateAll(options=>options.map(o=>[o.value,o.textContent])),
-    [['general','일반 문서'],['blog','블로그'],['cv','이력서'],['business','업무 문서']]);
+    [['general','일반 문서'],['blog','블로그'],['cv','이력서'],['business','업무 문서'],['academic','논문']]);
   // Observe the text given to the Clipboard API without touching the user's clipboard.
   await page.evaluate(()=>{
     navigator.clipboard.writeText = async value => {
@@ -349,7 +359,7 @@ async function reviews(page, {origin,send}, requests, failures) {
     assert.equal(u.reserved_credits,0);
   }
   async function submit(label,text,genre,{required=[],expected,audit,cancel=false,rejection=[],
-                                          upload=false,stay=false,compose=false}={}) {
+                                          upload=false,stay=false,compose=false,checkSelection}={}) {
     stage=label+' input';
     const size=[...text].length, before=requests.length;
     if(compose){
@@ -358,9 +368,6 @@ async function reviews(page, {origin,send}, requests, failures) {
       assert.equal(await $('#source').inputValue(),'');
       await $('#source').fill(text);
       assert.equal(await $('#genre').inputValue(),genre);
-    }else if(genre==='academic'){
-      // Load the document type through HWTEditor. The existing member selector has no academic option.
-      await page.evaluate(original=>window.HWTEditor.load({original,genre:'academic'}),text);
     }else{
       if(upload){
         stage='file picker after settings';
@@ -461,22 +468,36 @@ async function reviews(page, {origin,send}, requests, failures) {
     if(count>1) paidChars+=size;
     await usage();
     stage=label+' choices';
-    if(edits.length){
+    if(checkSelection){
+      await checkSelection(data);
+      await usage();
+    }else if(texts && (edits.length || data.rewrite)){
+      const proposal=data.rewrite?.preview??preview;
+      assert.equal(await $('#r56-whole').textContent(),data.rewrite?'문단 재작성':'문단별 비교');
+      await $('#r56-whole').click();
+      assert.ok(await $('#preview').textContent()===proposal);
+      if(data.rewrite){
+        const {checkCombinations}=await import('./r56-member-selection.mjs');
+        await checkCombinations(page,text,data);
+        console.log('PASS paragraph combinations',data.rewrite.combinations);
+      }
+      await $('#r56-basic').click();
+      assert.ok(await $('#preview').textContent()===preview);
+      await $('#r56-whole').click();
+      await $('#accept').click();
+      await $('#editor-view[data-stage="done"]').waitFor();
+      assert.ok(await $('#preview').textContent()===proposal);
+      await usage();
+    }else if(edits.length){
       const row=$('#list [role=checkbox]').first();
       await row.press('Space');
       assert.ok(await $('#preview').textContent()!==preview);
       await row.press('Enter');
       assert.ok(await $('#preview').textContent()===preview);
-      if(compose){
-        // In the original in-place flow the button becomes inactive when
-        // all approved edits are already reflected in the preview.
-        assert.ok(await $('#accept').isDisabled());
-      }else{
-        await $('#accept').click();
-        await $('#editor-view[data-stage="done"]').waitFor();
-        assert.ok(await $('#preview').textContent()===preview);
-        assert.equal(await $('#list [role=checkbox]').count(),0);
-      }
+      await $('#accept').click();
+      await $('#editor-view[data-stage="done"]').waitFor();
+      assert.ok(await $('#preview').textContent()===preview);
+      assert.equal(await $('#list [role=checkbox]').count(),0);
     }
     stage=label+' copy';
     await page.evaluate(()=>{window.copiedPreview=false;});
@@ -492,15 +513,36 @@ async function reviews(page, {origin,send}, requests, failures) {
     console.log('PASS',label,JSON.stringify({
       size,genre,posts:1,rank56:analysis.rank56Calls,models:analysis.models,
       sentences:a.rows.length,detected:analysis.detected,candidates:analysis.candidates,held:analysis.held,
-      retry:analysis.retry,edits:edits.length,changedSentences:analysis.changed,generated:a.generated56,
+      retry:analysis.retry,edits:edits.length,paragraphs:data.rewrite?.changed||0,choices:data.choices.length,
+      changedSentences:analysis.changed,generated:a.generated56,
       warnings:a.warnings56.length,nativeMatchesEditor:a.preview===preview,engineMs:analysis.elapsed,wallMs:wall
     }));
     return preview;
   }
   stage='starting usage';
   await usage();
+  if(selection || hour || compare){
+    const {checkSelections,checkCorpus,checkRoutes}=await import('./r56-member-selection.mjs');
+    if(selection){
+      stage='member review routing';
+      await checkRoutes({page,origin,requests});
+      await usage();
+    }
+    const result=compare?await checkCorpus({page,submit}):await checkSelections({page,submit,hour,failures});
+    stage='selection final audit';
+    const stats=await send('audit');
+    assert.equal(stats.runs,count);
+    assert.equal(stats.succeeded,count);
+    assert.equal(stats.reservations,count);
+    assert.equal(stats.active+stats.legacy+stats.released+stats.errorsChecked,0);
+    assert.equal(requests.length,count);
+    assert.ok(requests.every(path=>path===reviewPath));
+    assert.deepEqual(failures,[]);
+    console.log('PASS member selection',JSON.stringify({...stats,...result,chars,paidChars,external:0}));
+    return stats;
+  }
   if(examples || texts){
-    const batch=examples?readExamples():passages.map(text=>({text,genre:'general'}));
+    const batch=examples?readExamples():passages;
     let unchanged=0;
     for(const [i,{text,genre,audit}] of batch.entries()){
       const output=await submit((examples?'example-':'text-')+(i+1),text,genre,{audit});
@@ -759,8 +801,10 @@ async function isolatedMembers(first, second, {origin,send}, requests, failures)
   stage='timeout while running the supplied engine';
   await send('timeout');
   await prepare(first,0);
+  const timeoutStart=performance.now();
   const timedOut=await confirm(first);
   await send('restore');
+  console.log('Timeout probe',JSON.stringify({status:timedOut.status(),wallMs:Math.round(performance.now()-timeoutStart)}));
   assert.equal(timedOut.status(),503);
   await failure(first);
   const usage=await readUsage(first);
@@ -890,7 +934,7 @@ async function main() {
     }
   } catch (err) {
     // Playwright errors can contain inputs. Report only step names and numeric diagnostics.
-    const line = err.stack?.match(/r56-member-(?:smoke|latency)\.mjs:(\d+)/)?.[1];
+    const line = err.stack?.match(/r56-member-(?:smoke|latency|selection)\.mjs:(\d+)/)?.[0];
     console.error('FAIL',stage,err.name,'line',line,failures);
     process.exitCode = 1;
   } finally {

@@ -80,13 +80,18 @@ test('the combined review preserves positions, protected input, native holds and
 });
 
 test('parallel outputs feed the original ranker once, with no re-generation after the join', local, async () => {
-  // The frozen profiler filters on "/clre/" and therefore drops every Windows
-  // path. Count actual Python function entries in those workers on Windows.
-  const windows = process.platform === 'win32' && process.env.R56_PLATFORM_QA === '1';
-  const measure = windows ? (await import('../scripts/r56-platform.mjs')).analyzeBatch : analyzeBatch;
+  // cProfile can miss the scoped rank56 copy on CPython 3.12, and the
+  // original path filter misses Windows paths. Use the service's exact
+  // function-entry counters when available. Preserve the 3.11 profiler test.
+  const venv=fileURLToPath(new URL('../.venv/bin/python',import.meta.url));
+  const python=process.env.R56_PYTHON || (existsSync(venv)?venv:'python3');
+  const monitor=process.env.R56_PLATFORM_QA==='1' ||
+    Number(execFileSync(python,['--version'],{encoding:'utf8'}).split('.')[1])>=12;
+  const measure = monitor ? (await import('../scripts/r56-platform.mjs')).analyzeBatch : analyzeBatch;
   const [result] = await measure([sample], {trace:true});
   const {audit56, counts} = result;
-  const trace = windows ? result.observedTrace : result.trace;
+  const trace = monitor ? result.observedTrace : result.trace;
+  if(monitor)assert.equal(counts.rank56Calls,1);
   assert.ok(trace.diagnosis['signals14.margin'] > 0);
   assert.equal(trace.phrases['audit48.generate'], 1);
   assert.equal(trace.structureAndJoin['audit48.generate'], undefined);

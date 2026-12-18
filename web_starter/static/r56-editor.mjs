@@ -1,4 +1,4 @@
-// Loaded only when the local development server advertises the R56 contract.
+// Shared response checks and selection controls for both R56 editors.
 const byId=id=>document.getElementById(id);
 function el(tag,text,cls) {
   const node=document.createElement(tag);
@@ -57,25 +57,18 @@ function authorChoices({choices=[],analysis,original},edits,required=[]) {
   });
 }
 
-function intentPanel(root,data,basic,alternative,select) {
-  const choices=authorChoices(data,alternative||basic);
-  if(!choices.length)return {select};
-  let current=alternative||basic;
-  function show(rows,message){
-    current=rows;
-    select([...rows,...choices.filter(e=>e.on)].sort((a,b)=>a.start-b.start),message);
-  }
+function intentPanel(root,data,choices,refresh) {
   const controls=choices.map((choice,i)=>{
     const box=el('section',null,'r56-intent');
     const heading=el('strong',choice.n+'번 문장 · 뜻을 확인해 주세요');
     const source=el('p',data.choices[i].sentence);
-    const help=el('p','부정하는 뜻일 때만 바꿔 주세요. 직접 선택하기 전까지 원문을 유지합니다.');
+    const help=el('p','부정하는 뜻이라면 ‘'+choice.to+'’로 바꿔 주세요.');
     const button=el('button');
     button.type='button';
     button.addEventListener('click',()=>{
       if(button.disabled || !box.isConnected)return;
       choice.on=!choice.on;
-      show(current,choice.n+'번 문장에 '+(choice.on?'선택한 부정 표현을 반영했어요.':'원문을 복원했어요.'));
+      refresh(choice.n+'번 문장'+(choice.on?'에 선택한 표현을 반영했어요.':'을 원문으로 되돌렸어요.'));
     });
     box.append(heading,source,help,button);
     root.append(box);
@@ -84,65 +77,105 @@ function intentPanel(root,data,basic,alternative,select) {
       button.setAttribute('aria-pressed',String(choice.on));
       button.textContent=choice.on?(applied?'‘'+choice.to+'’ 반영 완료':'‘'+choice.to+'’ 반영 중 · 원문으로 되돌리기'):
         applied?'원문 유지':'‘'+choice.to+'’로 교정';
+      button.setAttribute('aria-label',choice.n+'번 문장 · '+button.textContent);
     };
   });
-  return {select:show,update:applied=>controls.forEach(sync=>sync(applied))};
+  return applied=>controls.forEach(sync=>sync(applied));
 }
 
 // Work in browser offsets only after reviewEdits has validated and converted
 // the model's code-point offsets. Each paragraph is a single user decision.
-function comparison(root,text,basic,alternative,select) {
+function comparison(root,text,basic,alternative,select,{member=false,choices=[],rewrite}={}) {
   const edits=alternative||basic.map(e=>({...e}));
+  if(!edits.length)return null;
   const head=el('header'), tabs=el('div',null,'r56-tabs');
   const normal=el('button','문장 교정'), whole=el('button',alternative?'문단 재작성':'문단별 비교');
   normal.type=whole.type='button';
   whole.id='r56-whole'; normal.id='r56-basic';
+  tabs.setAttribute('role','group');
+  tabs.setAttribute('aria-label','교정 방식');
   tabs.append(normal,whole);
   const count=el('span');
   head.append(tabs,count);
   const cards=el('div',null,'r56-blocks');
+  cards.id='r56-blocks';
+  if(rewrite?.composition_check){
+    const notice=el('div','문단별 검토와 글 전체의 의미 판정이 달랐어요. 원문과 비교해 대상과 시점이 그대로인지 확인한 뒤 적용해 주세요.','r56-composition-check');
+    notice.setAttribute('role','note');
+    cards.append(notice);
+  }
+  whole.setAttribute('aria-controls',cards.id);
   const controls=[];
   let active=false;
   for(const match of text.matchAll(/[^\r\n]+/gu)){
     if(!match[0].trim())continue;
     const start=match.index,end=start+match[0].length;
     const group=edits.filter(e=>e.start>=start && e.end<=end);
+    const manual=choices.filter(e=>e.start>=start && e.end<=end);
     const index=controls.length+1;
     const card=el('article'), title=el('div',null,'r56-block-title');
     const label=el('strong',index+'문단');
     const toggle=el('button');
     toggle.type='button';
     toggle.setAttribute('aria-label',index+'문단 제안 반영');
-    title.append(label,group.length?toggle:el('span','원문 유지'));
+    const kept=el('span','원문 유지');
+    title.append(label,group.length?toggle:kept);
     const pair=el('div',null,'r56-pair');
     const left=el('div'), right=el('div'), before=el('p'), after=el('p');
-    let pos=start;
-    for(const e of group) {
-      before.append(text.slice(pos,e.start),el('mark',e.from));
-      after.append(text.slice(pos,e.start),el('mark',e.to));
-      pos=e.end;
+    // The proposed paragraph is always visible, even if the original is
+    // selected. An author's meaning decision is independent of this group.
+    function draw(){
+      before.replaceChildren();after.replaceChildren();
+      let pos=start;
+      const changes=[...group,...manual.filter(e=>e.on)].sort((a,b)=>a.start-b.start);
+      for(const e of changes){
+        before.append(text.slice(pos,e.start),el('mark',e.from));
+        after.append(text.slice(pos,e.start),el('mark',e.to));
+        pos=e.end;
+      }
+      before.append(text.slice(pos,end));after.append(text.slice(pos,end));
+      if(!group.length)kept.textContent=changes.length?'직접 선택한 표현 반영':'원문 유지';
+      right.hidden=!changes.length;
+      pair.classList.toggle('r56-single',right.hidden);
     }
-    before.append(text.slice(pos,end)); after.append(text.slice(pos,end));
+    draw();
     left.append(el('b','원문'),before);
-    right.append(el('b',alternative?'재작성 제안':'교정 제안'),after);
+    right.append(el('b',!group.length?'직접 선택한 표현':alternative?'재작성 제안':'교정 제안'),after);
     pair.append(left,right);
     card.append(title);
-    if(group.length)card.append(pair);
+    if(rewrite && group.length){
+      const extra=group.filter(e=>!basic.some(b=>b.start===e.start && b.end===e.end && b.to===e.to));
+      const rule=e=>rewrite.edits.find(raw=>raw.n===e.n && raw.original===e.from && raw.replacement===e.to)?.rule;
+      const changes=new Set(extra.map(e=>rule(e)==='clause_topic'?'목적어를 주제로 전환':
+        rule(e)==='clause_subject'?'주어와 서술어 재구성':e.n!==e.last?'문장 연결':
+        e.from.includes('기 위해 ') && e.to.endsWith('위해서였습니다.')?'행동과 목적 분리':
+        e.to.includes('. ') && !e.from.includes('. ')?'문장 분리':
+        e.from.replaceAll(',','')===e.to.replaceAll(',','')?'쉼표 조정':
+        e.from.trim().split(' ').sort().join(' ')===e.to.trim().split(' ').sort().join(' ')?'어순 조정':'표현 다듬기'));
+      if(group.length>extra.length)changes.add('기본 교정');
+      card.append(el('div',[...changes].join(' · '),'r56-change-type'));
+      if(rewrite.inflection_check && extra.some(e=>rule(e)==='clause_steps' ||
+          (/습니다\. /.test(e.from+e.to) && /(?:고|으며),? /.test(e.from+e.to)))){
+        card.append(el('div','과거형 어미가 달라졌어요. 두 행동의 시점과 순서가 원문과 맞는지 확인해 주세요.','r56-tense-check'));
+      }
+    }
+    if(group.length||manual.length)card.append(pair);
     else card.append(before);
     toggle.addEventListener('click',()=>{
       if(!active || toggle.disabled)return;
       const on=!group[0].on;
       for(const e of group)e.on=on;
-      select(edits,index+'문단에 '+(on?'제안을 반영했어요.':'원문을 유지했어요.'));
+      select(edits,index+'문단의 제안을 '+(on?'반영했어요.':'해제했어요.'));
     });
-    controls.push({card,toggle,group});
+    controls.push({card,toggle,group,manual,draw:manual.length?draw:null});
     cards.append(card);
   }
-  if(!edits.length || controls.flatMap(c=>c.group).length!==edits.length){
+  if(controls.flatMap(c=>c.group).length!==edits.length){
     if(alternative)throw Error('문단 경계를 확인해 주세요.');
     return null;
   }
   root.append(head,cards);
+  if(member)byId('editor-view').querySelector('.desk-heading').append(tabs);
   root.hidden=false;
   function mode(value){
     active=value;
@@ -152,38 +185,154 @@ function comparison(root,text,basic,alternative,select) {
     cards.hidden=!active;
     count.hidden=!active;
   }
-  mode(Boolean(alternative));
+  mode(!member && Boolean(alternative));
   for(const [button,value] of [[normal,false],[whole,true]])button.addEventListener('click',()=>{
     if(active===value || button.disabled)return;
     mode(value);
     select(value?edits:basic,value?'문단마다 원문과 제안을 비교해 선택하세요.':'문장별 교정 제안으로 돌아왔어요.');
   });
-  return applied=>{
+  const update=applied=>{
     normal.disabled=whole.disabled=applied;
-    if(!active)return;
+    if(!active){
+      for(const {toggle} of controls)toggle.disabled=true;
+      return;
+    }
     let selected=0;
-    for(const {card,toggle,group} of controls) {
+    let available=0;
+    for(const {card,toggle,group,manual,draw} of controls) {
+      draw?.();
       if(!group.length)continue;
+      available++;
       const on=group.every(e=>e.on);
       if(on)selected++;
       card.dataset.selected=String(on);
       toggle.disabled=applied;
       toggle.setAttribute('aria-pressed',String(on));
-      toggle.textContent=on?(applied?'반영 완료':'✓ 반영 중'):'원문 유지';
+      toggle.textContent=on?(applied?'반영 완료':'✓ 반영 중'):
+        manual.some(e=>e.on)?'직접 선택만 반영':'원문 유지';
     }
-    count.textContent=controls.length+'개 문단 중 '+selected+'개 '+(applied?'반영':'선택');
+    count.textContent='제안이 있는 문단 '+available+'개 중 '+selected+'개 '+(applied?'반영':'선택');
   };
+  return {update,tabs};
 }
 
-export function mount() {
+function loadStyle(){
+  if(document.querySelector('link[href="/r56-editor.css"]'))return;
   const css=el('link');
   css.rel='stylesheet'; css.href='/r56-editor.css';
   document.head.append(css);
+}
+
+// Validate both sets before showing any controls. Only approved, independently
+// verified paragraphs can be toggled. Native audit previews are never options.
+export function validateRewrite(data,basic,alternative,required){
+  const {rewrite,original}=data;
+  validate({...data,edits:rewrite.edits,preview:rewrite.preview},alternative,original,required);
+  const groups=new Set();
+  for(const edit of alternative){
+    if(/[\r\n]/u.test(edit.from+edit.to))throw Error();
+    groups.add(Math.max(original.lastIndexOf('\n',edit.start),original.lastIndexOf('\r',edit.start)));
+  }
+  if(rewrite.paragraphs!==original.split(/[\r\n]+/u).filter(line=>line.trim()).length ||
+     !groups.size || groups.size>5 || groups.size!==rewrite.changed ||
+     rewrite.combinations!==2**groups.size || alternative.length<=basic.length ||
+     !basic.every(b=>alternative.some(a=>a.start===b.start && a.end===b.end &&
+       a.from===b.from && a.to===b.to && a.category===b.category && a.n===b.n && a.last===b.last)))throw Error();
+}
+
+// The member service and browser must agree on every plan. Never expose
+// unverified hybrids assembled from two different document proposals.
+export function reviewPlans(data,basic,required,normalize){
+  if(!data.rewrite)return [];
+  const {alternatives=[],...primary}=data.rewrite;
+  if(!Array.isArray(alternatives)||alternatives.length>2)throw Error();
+  const seen=new Set([data.original,data.preview]);
+  return [primary,...alternatives].map(rewrite=>{
+    if(!rewrite || 'alternatives' in rewrite || seen.has(rewrite.preview))throw Error();
+    seen.add(rewrite.preview);
+    const edits=normalize({...data,edits:rewrite.edits,preview:rewrite.preview});
+    validateRewrite({...data,rewrite},basic,edits,required);
+    return {rewrite,edits};
+  });
+}
+
+// One review response owns both modes. Their checkboxes are independent;
+// explicit decisions about meaning stay shared until this document is cleared.
+export function memberReview(data,basic,plans,required,select){
+  loadStyle();
+  const alternative=plans[0]?.edits;
+  const choices=authorChoices(data,alternative||basic,required);
+  const wrap=el('div',null,'r56-member');
+  const intents=el('div'), paragraphs=el('section',null,'r56-paragraphs');
+  paragraphs.id='r56-paragraphs';
+  paragraphs.setAttribute('aria-label','문단별 원문과 제안 비교');
+  paragraphs.hidden=true;
+  wrap.append(intents,paragraphs);
+  byId('review-filters').before(wrap);
+  let current=basic;
+  function refresh(message){
+    if(wrap.isConnected)select(current,message);
+  }
+  let compare,picker;
+  function clear(){
+    wrap.closest('.edits')?.classList.remove('r56-whole');
+    compare?.tabs.remove();
+    wrap.remove();
+  }
+  try{
+    const updateIntent=intentPanel(intents,data,choices,refresh);
+    function show(index){
+      compare?.tabs.remove();
+      paragraphs.replaceChildren();
+      const plan=plans[index];
+      compare=comparison(paragraphs,data.original,basic,plan?.edits,(rows,message)=>{
+        current=rows;
+        refresh(message);
+      },{member:true,choices,rewrite:plan?.rewrite});
+      if(picker)paragraphs.querySelector('header').prepend(picker);
+    }
+    if(plans.length>1){
+      picker=el('select');
+      picker.id='r56-variants';
+      picker.setAttribute('aria-label','문단 재작성안 선택');
+      plans.forEach(({edits,rewrite},i)=>{
+        const links=edits.filter(e=>e.n!==e.last).map(e=>e.n+'–'+e.last);
+        const split=edits.some(e=>e.from.includes('기 위해 ') && e.to.endsWith('위해서였습니다.'));
+        const move=edits.some(e=>e.from.trim().split(' ').sort().join(' ')===e.to.trim().split(' ').sort().join(' '));
+        const focus=rewrite.edits.some(e=>e.rule==='clause_topic'||e.rule==='clause_subject');
+        const label=focus?'주제와 서술 구조 변경':split?'행동과 목적 분리':links.length?'문장 연결 '+links.join(', '):
+          rewrite.edits.some(e=>e.rule==='clause_steps')?'문장 분리':move?'어순 조정':'표현 조정';
+        picker.add(new Option((i?'대안 '+i:'추천안')+' · '+label+(rewrite.composition_check?' · 의미 확인 필요':''),String(i)));
+      });
+      picker.addEventListener('change',()=>{
+        if(picker.disabled)return;
+        show(picker.selectedIndex);
+        byId('r56-whole').click();
+        picker.focus({preventScroll:true});
+      });
+    }
+    show(0);
+    return {
+      choices,clear,
+      get comparing(){return current!==basic;},
+      get alternativeCount(){return alternative && current===basic?data.rewrite.changed:0;},
+      update(applied){
+        if(picker)picker.disabled=applied;
+        updateIntent(applied);
+        compare?.update(applied);
+      }
+    };
+  }catch(error){clear();throw error;}
+}
+
+export function mount() {
+  loadStyle();
   const genre=byId('genre');
   const resume=new Option('자기소개서','resume');
   genre.add(resume,1);
   genre.add(new Option('학술 문서','academic'));
   const view=byId('editor-view');
+  view.classList.add('r56-demo');
   view.querySelector('.desk-compose-title').textContent='문장 교정 · 문단 재작성';
   view.querySelector('.desk-no-edits').textContent='원문을 유지했어요';
   byId('file-privacy').replaceChildren(byId('before-login'),'동의한 글만 이 기기에서 R56으로 교정합니다.');
@@ -249,9 +398,14 @@ export function mount() {
     details.append(list);
     if(a.limited)details.append(el('p','검사할 수 있는 후보 수에 도달했습니다.'));
     panel.replaceChildren(heading,stats,details);
-    const intent=intentPanel(panel,data,basic,alternative,select);
-    syncIntent=intent.update;
-    syncParagraphs=comparison(paragraphs,original,basic,alternative,intent.select);
+    const choices=authorChoices(data,alternative||basic);
+    let current=alternative||basic;
+    const show=message=>select([...current,...choices.filter(e=>e.on)].sort((a,b)=>a.start-b.start),message);
+    syncIntent=intentPanel(panel,data,choices,show);
+    syncParagraphs=comparison(paragraphs,original,basic,alternative,(rows,message)=>{
+      current=rows;
+      show(message);
+    },{choices,rewrite})?.update;
     const questions=a.notes.filter(note=>note.kind==='question');
     const notes=a.notes.filter(note=>note.kind!=='question' &&
       !(note.kind==='polarity' && data.choices?.some(c=>c.n===note.n)));
@@ -293,5 +447,5 @@ export function mount() {
     const counts=['맞춤법','띄어쓰기','문체'].map(k=>[k,edits.filter(e=>e.category===k).length]);
     return counts.filter(([,n])=>n).map(([k,n])=>k+' '+n+'건').join(' · ')+'을 미리보기에 반영했어요.';
   }
-  return {validate,clear,render,update,status};
+  return {validate,validateRewrite,reviewPlans,clear,render,update,status};
 }

@@ -1,7 +1,7 @@
 # Local-only QA. No credentials, package downloads, or persistent configuration.
 [CmdletBinding()]
 param(
-    [ValidateSet('serve', 'latency', 'parallel', 'smoke', 'auth-only', 'isolation', 'examples', 'session', 'idle', 'modules', 'engine', 'all')]
+    [ValidateSet('serve', 'latency', 'parallel', 'smoke', 'auth-only', 'isolation', 'examples', 'selection', 'hour', 'session', 'idle', 'modules', 'engine', 'all')]
     [string] $Mode = 'parallel',
     [string] $QaHome = (Join-Path $env:USERPROFILE '.local/share/FactAIWrite/r56-member-qa')
 )
@@ -71,7 +71,7 @@ try {
             $env:PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
             (Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe')
         ))
-        $suites = if ($Mode -eq 'all') { 'parallel', 'isolation', 'examples' } else { $Mode }
+        $suites = if ($Mode -eq 'all') { 'parallel', 'selection', 'isolation', 'examples' } else { $Mode }
         foreach ($suite in $suites) {
             $flags = @()
             if ($suite -ne 'smoke') { $flags += "--$suite" }

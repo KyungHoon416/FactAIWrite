@@ -76,6 +76,14 @@ function localHosting({authHost,projectId}) {
   }
   return (req,res)=>{
     const pathname=req.url.split('?')[0];
+    // The emulator serves the SPA at /. Hosting's generated editor page
+    // is absent locally. Keep old editor bookmarks on the member gateway.
+    if ((pathname==='/pages/editor/' || pathname==='/pages/editor') &&
+        (req.method==='GET' || req.method==='HEAD')) {
+      res.writeHead(302,{...secure,location:'/#editor','content-length':0});
+      res.end();
+      return true;
+    }
     if (files.has(pathname) && req.method==='GET') {
       const data=files.get(pathname);
       res.writeHead(200,{...secure,'content-type':pathname.endsWith('.js')?'text/javascript; charset=utf-8':secure['content-type'],

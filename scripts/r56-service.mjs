@@ -3,7 +3,7 @@
 import { analyzeBatch } from './r56-platform.mjs';
 import { editorResponse } from './r56-local.mjs';
 import { validate as validateInput } from './r56-parallel.mjs';
-import { validate as validateEditor } from '../web_starter/static/r56-editor.mjs';
+import { validate as validateEditor, reviewPlans } from '../web_starter/static/r56-editor.mjs';
 
 const categories = new Map([['spelling','맞춤법'], ['spacing','띄어쓰기'], ['style','문체']]);
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -27,7 +27,7 @@ function sentenceRanges(text, rows) {
   return ranges;
 }
 
-function validateEdits(data, text, required, ranges) {
+function normalizedEdits(data, text, required, ranges) {
   if (data.original !== text || data.status === 'rolled_back' || !documentText(data.preview) ||
       !Array.isArray(data.edits)) throw invalid();
   // R56 uses Unicode code points. The editor slices strings in UTF-16 units.
@@ -45,10 +45,22 @@ function validateEdits(data, text, required, ranges) {
         !e.replacement.isWellFormed()) throw invalid();
     return { n:e.n, last:e.last, start, end, from:e.original, to:e.replacement, category };
   });
-  // Reuse the editor's pass-only, non-overlap, protected-span, polarity,
-  // spacing and complete preview reconstruction checks before billing.
-  validateEditor(data, edits, text, required);
   if (required.some(term => text.split(term).length !== data.preview.split(term).length)) throw invalid();
+  return edits;
+}
+
+// Use the same bounds, meaning decisions and paragraph combinations as the
+// browser. Reject any unusable result before committing the reservation.
+function validateResponse(data,text,required,ranges) {
+  const basic=normalizedEdits(data,text,required,ranges);
+  validateEditor(data,basic,text,required);
+  for(const choice of data.choices){
+    const sentence=ranges[choice.n-1];
+    if(!sentence || sentence.locked || text.slice(sentence.start,sentence.end)!==choice.sentence)throw invalid();
+    const start=[...text.slice(0,sentence.start)].length;
+    if(choice.start<start || choice.end>start+[...choice.sentence].length)throw invalid();
+  }
+  reviewPlans(data,basic,required,plan=>normalizedEdits(plan,text,required,ranges));
 }
 
 export function memberResponse(input, result) {
@@ -68,11 +80,7 @@ export function memberResponse(input, result) {
   }
   const ranges = sentenceRanges(text, rows);
   const response = editorResponse(text, result);
-  validateEdits(response, text, required, ranges);
-  if (response.rewrite) {
-    const { edits, preview } = response.rewrite;
-    validateEdits({ ...response, edits, preview }, text, required, ranges);
-  }
+  validateResponse(response, text, required, ranges);
   // The native previews can include review-only options. Only the separate
   // pass-checked top-level result is applied by the existing member editor.
   response.audit56 = { rows, preview, alternative, previewIds, warnings56, generated56, detected56 };
@@ -139,13 +147,15 @@ function restoreLayout(response, {source, kept}, text, required) {
       cursor = edit.end;
     }
     preview += source.slice(cursor).join('');
-    validateEdits({ ...response, original:text, choices, edits, preview }, text, required, ranges);
     return { ...result, edits, preview };
   }
   // The native audit remains the engine's own output. Only the editor payload
   // uses the original offsets, and is independently rechecked before charge.
-  return { ...rebuild(response), original:text, choices,
+  const restored={ ...rebuild(response), original:text, choices,
     rewrite:response.rewrite && rebuild(response.rewrite) };
+  if(response.rewrite?.alternatives)restored.rewrite.alternatives=response.rewrite.alternatives.map(rebuild);
+  validateResponse(restored,text,required,ranges);
+  return restored;
 }
 
 export async function runMemberReview(payload, signal, pool) {

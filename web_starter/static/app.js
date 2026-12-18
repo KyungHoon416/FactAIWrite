@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id), src = $('source'), preview = $('preview');
   const execution=$('execution');
-  let localR56=null, memberR56=false;
+  let localR56=null, memberR56=false, memberReview=null;
   const usesR56=()=>!!localR56||memberR56==='rank56';
   let pending=null, limited=false, resultSummary=null, coverageDetails=null;
   function cancelReview(){
@@ -47,11 +47,12 @@
   }
   function filters(){
     const box=$('review-filters');if(!box)return;
-    box.replaceChildren();box.hidden=!edits.length;
-    if(!edits.length)return;
+    box.replaceChildren();box.hidden=!edits.length||!!memberReview?.comparing;
+    if(box.hidden)return;
     for(const [key,n] of [['전체',edits.length],...categoryCounts()]){
       if(!n)continue;
-      const b=elem('button',key+' '+n);b.type='button';
+      const label=key==='전체' && memberReview?.choices.length?'문장 제안':key;
+      const b=elem('button',label+' '+n);b.type='button';
       b.setAttribute('aria-pressed',String(categoryFilter===key));
       b.addEventListener('click',()=>{
         categoryFilter=key;
@@ -118,44 +119,62 @@
   }
   function status(text){$('status').textContent=text;}
   // Keep document-specific terms for restored work, without a separate editor field.
-  let restoredTerms=[], restoredGenre=null;
-  const currentGenre=()=>restoredGenre||$('genre').value;
+  let restoredTerms=[];
+  const currentGenre=()=>$('genre').value;
   function terms(){
     return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
   }
   function validation(){
+    if(memberR56==='unavailable' && !sampleDraft)
+      return '회원 교정 서버에 연결되지 않았어요. 원문을 전송하지 않았습니다. 연결을 확인한 뒤 다시 열어 주세요.';
     if(Array.from(src.value).length>(usesR56()?1000:20000))return usesR56()?
       'R56은 한 번에 1,000자까지 교정할 수 있습니다. 문서를 나눠 주세요.':'한 번에 20,000자까지 교정할 수 있습니다.';
     const p=terms();
     if(p.length>100)return '보호할 표현은 최대 100개까지 입력해 주세요.';
     return '';
   }
+  function decisions(){
+    const choices=memberReview?.choices;
+    return choices?.length?[...edits,...choices].sort((a,b)=>a.start-b.start):edits;
+  }
   function buttons(){
-    const error=validation(), selected=edits.filter(e=>e.on).length;
+    const rows=decisions(),error=validation(),selected=rows.filter(e=>e.on).length;
     $('input-error').textContent=error; src.setAttribute('aria-invalid',String(!!error));
     $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(usesR56()?' / 1,000자':' / 20,000자');
     execution.setAttribute('aria-busy',String(!!pending));
     const member=!!window.HWTPortal?.canReview();
     localR56?.update(edits,applied);
+    memberReview?.update(applied);
     const locked=!member||!!sampleDraft;
     if(src.readOnly!==locked)src.readOnly=locked;
     if($('upload').disabled!==locked)$('upload').disabled=locked;
-    $('review').disabled=!!pending||original!==null||(member&&!!error);
+    $('review').disabled=!!pending||original!==null||((member||memberR56==='unavailable')&&!!error);
     const composing=inPlace&&original===null&&member&&!sampleDraft;
     $('step-input').classList.toggle('in-place',composing);
     $('review').textContent=pending?'분석 중…':composing?'교정하기':'기본 교정 →';
     $('review').setAttribute('aria-label',composing?'교정하기':'기본 교정');
+    $('accept').textContent=memberReview?(applied?'적용 완료':'선택 적용'):'교정하기';
     $('accept').disabled=composing ? $('review').disabled :
-      original===null||applied||!edits.length||(!localR56&&inPlace&&selected===edits.length);
-    if(resultSummary)resultSummary.textContent=applied
-      ?'교정 제안 '+edits.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(edits.length-selected)+'개'
-      :['교정 제안 '+edits.length+'개',...categoryCounts().filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
+      original===null||applied||(!edits.length&&!selected)||(!usesR56()&&inPlace&&selected===edits.length);
+    const paragraphOnly=!rows.length && memberReview?.alternativeCount;
+    if(resultSummary){
+      const counts=categoryCounts();
+      if(memberReview?.choices.length)counts.push(['뜻 확인',memberReview.choices.length]);
+      resultSummary.textContent=applied
+        ?'교정 제안 '+rows.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(rows.length-selected)+'개'
+        :paragraphOnly?'문단 재작성 제안 '+paragraphOnly+'개':
+          ['교정 제안 '+rows.length+'개',...counts.filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
+    }
     $('preview-heading').textContent=applied?'교정 결과':'교정 미리보기';
     $('clear').disabled=locked||!!pending||src.value.length===0;
     $('copy').disabled=original===null||!!sampleDraft||!!pending;
     $('view-result').hidden=!applied||!!sampleDraft;
-    $('total').textContent=String(edits.length);
+    $('total').textContent=paragraphOnly?'문단 '+paragraphOnly+'개':String(rows.length);
     $('badge').textContent=pending?'분석 중':original===null?'교정 전':sampleDraft?(applied?edits.length+'건 반영':'교정 제안 '+edits.length+'건'):applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
+    if(memberReview && !applied){
+      if(rows.length)$('badge').textContent=selected+' / '+rows.length+'개 반영';
+      else if(paragraphOnly)$('badge').textContent='문단 제안 있음';
+    }
     for(const name of ['input','review','apply']){
       const current=name===(original===null?'input':applied?'apply':'review'), el=$('step-'+name);
       el.classList.toggle('current',current);
@@ -165,6 +184,8 @@
   function insight(state){window.dispatchEvent(new CustomEvent('hwt-insights',{detail:{state}}));}
   function reset(message,keepPanels=false){
     localR56?.clear();
+    memberReview?.clear();
+    memberReview=null;
     inPlace=keepPanels;
     categoryFilter='전체';
     const filters=$('review-filters');
@@ -179,7 +200,7 @@
   }
   function paint(){
     let pos=0;preview.replaceChildren();preview.className='preview';
-    for(const e of edits.filter(e=>e.on)){
+    for(const e of decisions().filter(e=>e.on)){
       preview.append(document.createTextNode(original.slice(pos,e.start)),elem('u',e.to));
       pos=e.end;
     }
@@ -203,7 +224,14 @@
   }
   function list(){
     const box=$('list');box.replaceChildren();
-    if(!edits.length)box.append(elem('p',localR56?'검증을 통과한 교정 제안이 없습니다.':'이번 문서에는 문체·띄어쓰기 제안이 없습니다.','empty-list'));
+    // A paragraph is one validated decision. Never expose individual edits
+    // from that proposal, even while its stylesheet is still loading.
+    if(memberReview?.comparing)return;
+    if(!edits.length){
+      const message=memberReview?.alternativeCount?'문단 재작성을 눌러 문단 전체의 제안을 확인해 보세요.':
+        usesR56()?'검증을 통과한 교정 제안이 없습니다.':'이번 문서에는 문체·띄어쓰기 제안이 없습니다.';
+      if(!memberReview?.choices.length)box.append(elem('p',message,'empty-list'));
+    }
     for(const [i,e] of edits.entries()){
       if(categoryFilter!=='전체'&&categoryFilter!==e.category)continue;
       const row=elem(sampleDraft||applied?'article':'div','','edit-card'), meta=elem('div','','choice-meta');
@@ -333,7 +361,7 @@
       if(text.slice(start,end)!==e.original)throw Error();
       const sources=e.proposal_sources||e.models||[];
       const names=Array.isArray(sources)?sources.filter(s=>typeof s==='string').map(sourceLabel):[];
-      if(localR56&&e.n)names.push(e.n+'번 문장 · R56');
+      if(usesR56()&&e.n)names.push(e.n+'번 문장 · R56');
       if(!names.length)names.push('기본 교정');
       const k=JSON.stringify([start,end,e.replacement]);
       if(index.has(k)){
@@ -381,28 +409,40 @@
       edits=reviewed;
       original=text;
       limited=data.warnings?.some(w=>String(w).startsWith('neural_stage_unavailable'));
-      if(localR56){
-        const rewrite=data.rewrite && {...data,edits:data.rewrite.edits,preview:data.rewrite.preview};
-        const paragraphs=rewrite && reviewEdits(rewrite,text);
-        if(paragraphs){
-          localR56.validate(rewrite,paragraphs,text,required);
-          edits=paragraphs;
+      if(validator){
+        const plans=validator.reviewPlans(data,reviewed,required,plan=>reviewEdits(plan,text));
+        const paragraphs=plans[0]?.edits;
+        const select=(next,message)=>{
+          if(applied || pending || original!==text || src.value!==text || user!==window.HWTAuth?.user)return;
+          if(edits!==next){
+            categoryFilter='전체';
+            edits=next;
+            filters();list();
+          }
+          paint();status(message);
+        };
+        if(localR56){
+          if(paragraphs)edits=paragraphs;
+          coverageDetails=localR56.render(data,reviewed,paragraphs,select);
+          execution.replaceChildren(coverageDetails.cloneNode(true));
+          execution.hidden=false;
+        }else{
+          showExecution(data);
+          memberReview=validator.memberReview(data,reviewed,plans,required,select);
         }
-        coverageDetails=localR56.render(data,reviewed,paragraphs,(next,message)=>{
-          if(applied || pending || original!==text || src.value!==text)return;
-          categoryFilter='전체';
-          edits=next;
-          filters();list();paint();status(message);
-        });
-        execution.replaceChildren(coverageDetails.cloneNode(true));
-        execution.hidden=false;
       }else showExecution(data);
       filters();
       pending=null;
       list();paint();
       window.HWTPortal?.recordReview({characters:Array.from(text).length,genre,suggestions:edits.length});
       const summary=edits.length?'교정 제안 '+edits.length+'개를 미리보기에 반영했습니다. 제안을 누르면 해당 부분을 원문으로 되돌릴 수 있어요.':'문체·띄어쓰기 제안이 없습니다.';
-      status(localR56?localR56.status(edits):((limited?'일부 모델만 실행되었습니다. ':'기본 교정 완료 · ')+summary));
+      if(memberReview){
+        const messages=[];
+        if(edits.length)messages.push('제안을 누르면 원문으로 되돌릴 수 있어요.');
+        if(memberReview.alternativeCount)messages.push('문단 재작성에서 다른 표현도 비교해 보세요.');
+        if(memberReview.choices.length)messages.push('뜻을 확인할 표현이 '+memberReview.choices.length+'개 있어요.');
+        status(messages.join(' ')||'교정을 마쳤어요. 원문을 유지했어요.');
+      }else status(localR56?localR56.status(edits):((limited?'일부 모델만 실행되었습니다. ':'기본 교정 완료 · ')+summary));
       insight('reviewed');
     }catch(error){
       if(pending!==controller)return;
@@ -414,11 +454,12 @@
   }
   $('accept').addEventListener('click',()=>{
     if(inPlace&&original===null){requestReview();return;}
-    if(original===null||src.value!==original||applied||!edits.length)return;
+    const rows=decisions();
+    if(original===null||src.value!==original||applied||!rows.length)return;
     categoryFilter='전체';
     if(!sampleDraft)filters();
     let pos=0;const parts=[];
-    for(const e of edits.filter(e=>e.on)){parts.push(original.slice(pos,e.start),e.to);pos=e.end;}
+    for(const e of rows.filter(e=>e.on)){parts.push(original.slice(pos,e.start),e.to);pos=e.end;}
     output=parts.join('')+original.slice(pos);
     applied=true;
     if(sampleDraft){
@@ -428,7 +469,7 @@
       return;
     }
     list();paint();
-    status('변경 '+edits.filter(e=>e.on).length+'개 · 원본 유지 '+edits.filter(e=>!e.on).length+'개 · 이 브라우저에서 적용했습니다.');insight('confirmed');
+    status('변경 '+rows.filter(e=>e.on).length+'개 · 원본 유지 '+rows.filter(e=>!e.on).length+'개 · 이 브라우저에서 적용했습니다.');insight('confirmed');
   });
   $('copy').addEventListener('click',async()=>{
     if(original===null||pending||sampleDraft||src.value!==original)return;
@@ -443,7 +484,7 @@
   const fileNote=$('file-note'), initialNote=fileNote?.textContent;
   function clearDraft(){
     if(sampleDraft){finishSample();return;}
-    src.value='';restoredTerms=[];restoredGenre=null;
+    src.value='';restoredTerms=[];
     if(fileNote)fileNote.textContent=initialNote;
     reset('원문과 교정 결과를 초기화했습니다.',original!==null||inPlace);
     src.focus({preventScroll:true});
@@ -482,9 +523,8 @@
     location.hash='login';
   });
   $('jump-suggestions').addEventListener('click',()=>$('suggestions-heading').focus());
-  function changed(event){
+  function changed(){
     if(sampleDraft){finishSample();return;}
-    if(event?.target===$('genre')||!src.value)restoredGenre=null;
     modified=true;
     const keepPanels=original!==null||inPlace;
     reset(keepPanels?'입력한 글을 교정할 수 있습니다.':'입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.',keepPanels);
@@ -507,9 +547,6 @@
   src.addEventListener('input',changed);$('genre').addEventListener('change',changed);
   function selectGenre(value){
     const field=$('genre');
-    // Use the existing four labels. An input loaded through HWTEditor can
-    // carry an academic profile, which is not a fifth menu item.
-    restoredGenre=memberR56==='rank56'&&value==='academic'?'academic':null;
     field.value=memberR56==='rank56'&&value==='resume'?'cv':value||'general';
     if(!field.value)field.value='general';
   }
@@ -528,7 +565,7 @@
     preferences(p,apply){if(!apply&&(modified||src.value))return;finishSample();defaults=p.protected_terms||[];selectGenre(p.default_genre);reset();},
     load(doc){finishSample();modified=true;src.value=doc.original;selectGenre(doc.genre);restoredTerms=doc.required||[];reset();location.hash='editor';src.focus();},
     clear(){
-      finishSample();modified=false;defaults=[];src.value='';restoredTerms=[];restoredGenre=null;$('genre').value='general';
+      finishSample();modified=false;defaults=[];src.value='';restoredTerms=[];$('genre').value='general';
       if(fileNote)fileNote.textContent=initialNote;
       reset();
     }
@@ -536,27 +573,39 @@
   reset();
   // This bodyless health request also initializes sign-in and optional non-document analytics.
   window.readServiceHealth=async()=>{
-    const res=await fetch('/api/health',{method:'GET',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000)});
-    if(!res.ok)return null;
-    const data=await res.json();
-    const rank56=data?.accounts==='firebase'?data.review_engine!=='legacy':data?.review_engine==='rank56';
-    if(!usesR56() && data?.status==='ok' && rank56){
+    let data;
+    try{
+      const res=await fetch('/api/health',{method:'GET',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000)});
+      if(res.ok)data=await res.json();
+    }catch{ /* Authentication can retry a failed status check. */ }
+    if(data?.status!=='ok'){
+      if(!localR56){memberR56='unavailable';buttons();}
+      return null;
+    }
+    // A member gateway must explicitly identify its endpoint. A failed R56
+    // request never retries against the old engine.
+    if(data.accounts==='firebase' && data.review_engine!=='rank56'){
+      memberR56=data.review_engine==='legacy' && !usesR56()?false:'unavailable';
+      buttons();
+      return data;
+    }
+    if(!usesR56() && data.review_engine==='rank56'){
       if(data.accounts==='firebase'){
-        // Reuse only the response validator and existing document selector.
-        // Never mount the local-demo panels or replace member controls.
-        // A bare account server has no review endpoint for R56. Do not
-        // submit a document until the gateway has advertised the engine.
-        memberR56=data.review_engine==='rank56'?'rank56':'unavailable';
-        if(!usesR56())return data;
+        memberR56='rank56';
+        if(!$('genre').querySelector('option[value="academic"]'))$('genre').add(new Option('논문','academic'));
+        const view=$('editor-view');
+        view.querySelector('.desk-compose-title').textContent='문장 교정 · 문단 재작성';
+        view.querySelector('.desk-no-edits').textContent='교정 결과를 확인해 보세요';
+        view.querySelector('#guide p').textContent='문장이나 문단별로 제안을 선택하거나 원문으로 되돌릴 수 있어요. ‘선택 적용’으로 확정한 뒤 ‘복사하기’로 결과를 복사하세요.';
       }else if(data.mode==='local_demo' && data.accounts==='off' && location.hostname==='127.0.0.1'){
         const module=await import('./r56-editor.mjs');
         if(usesR56())return data;
         localR56=module.mount();
       }else return null;
-      categories.unshift('맞춤법');
+      if(!categories.includes('맞춤법'))categories.unshift('맞춤법');
       buttons();
     }
-    return data?.status==='ok'?data:null;
+    return data;
   };
   window.HWTServiceHealth=window.readServiceHealth().catch(()=>null);
 })();
