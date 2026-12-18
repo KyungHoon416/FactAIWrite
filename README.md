@@ -1,5 +1,13 @@
 # FactAIwrite 문서 편집실
 
+## R56 회원 교정부터 확인하려면
+
+**[풀받은 뒤 확인할 체크리스트](R56_CHECKLIST.md)** · [Windows 실행 환경 준비](qa/r56-member-README.md) · [로컬 성능 검증 결과](qa/R56_RESULTS.md)
+
+`codex/r56-parallel-editor` 브랜치에서 회원용 R56은 별도 제공된 원본 ZIP과 로컬 에뮬레이터를 사용합니다. 준비가 끝나면 저장소 루트의 PowerShell에서 `.\qa\run-r56-member.ps1 -Mode serve`를 실행하고 표시되는 주소를 여세요. 로그인과 동의 후 `POST /api/rank56`을 사용합니다. 문서 보관 기능은 제공하지 않습니다. 운영 배포는 진행하지 않았습니다.
+
+## 기존 FastAPI 단독 실행 경로
+
 > 기본 교정은 로그인 후 HWT 엔진을 호출합니다. 화면은 응답의 엔진 버전과 실제로 호출된 모델 및 파라미터 합계를 보여 줍니다. 매번 전송에 동의할 때만 원문, 문서 유형, 보호 표현을 `POST /api/ai-review`로 보냅니다. `X-AI-Consent: review-once-v1` 헤더가 없으면 본문을 읽기 전에 거부합니다. 기존 분석·적용·문서 저장 경로의 410 응답은 유지합니다. 선택 적용은 브라우저에서 처리합니다.
 >
 > 공개 저장소에는 추가 신경망 모델 일부가 없습니다. 이 경우 HWT 기본 엔진 결과만 표시합니다. 운영 반영 전에는 기존 모델이 포함된 환경에서 `neural_execution.models_invoked` 및 경고를 확인하고, 동의 안내와 처리방침을 검토하세요. 합성 문장 테스트는 `python -m unittest qa.test_ai_review qa.test_document_intake_retired qa.test_gateway_security`로 실행합니다.
@@ -36,7 +44,7 @@ firebase deploy --only hosting --config firebase.json --project factaiwrite  # �
 3. 미리보기에는 **문체와 띄어쓰기** 제안이 밑줄로 표시됩니다. **교정 제안**에서 각 항목의 **변경하기** 또는 **원본 유지**를 선택하면 미리보기가 바로 바뀝니다.
 4. **선택 결과 적용**을 누르면 변경한 표현과 유지한 표현을 확인할 수 있습니다. **결과 복사**로 필요한 결과를 따로 보관하세요.
 
-원문이나 설정을 바꾸면 이전 제안과 선택이 무효화됩니다. 현재 탭에서 직접 보관한 이력은 새로고침하거나 탭을 닫으면 사라집니다. [교정 제안의 기준과 평가 방법](docs/DOCUMENT_REVIEW.md)을 참고하세요.
+원문이나 설정을 바꾸면 이전 제안과 선택이 무효화됩니다. 문서 이력은 만들지 않습니다. 새로고침하거나 탭을 닫으면 편집 중이던 내용이 사라집니다. [교정 제안의 기준과 평가 방법](docs/DOCUMENT_REVIEW.md)을 참고하세요.
 
 ## 범위
 
@@ -77,7 +85,7 @@ node qa/member_ui_smoke.cjs
 ## 문서
 
 - [Firebase 배포 형태와 데이터 모델 (설계 초안)](docs/13_FIREBASE_ARCHITECTURE.md)
-- [회원·결제·문서 이력·관리자 프론트 확장](docs/12_FRONTEND_EXPANSION.md)
+- [기존 프론트 확장 설계 기록](docs/12_FRONTEND_EXPANSION.md)
 - [생성 모델 연결과 검증](docs/11_GENERATION_INTEGRATION.md)
 - [엔진 규칙·모델 목록](docs/10_ENGINE_INVENTORY.md) — 0.1.0 시점 조사이며, 0.2.0 생성 기능은 위 문서 참조
 - [구현·검증 보고서](docs/09_IMPLEMENTATION_REPORT.md)

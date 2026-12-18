@@ -152,7 +152,7 @@ async function run() {
   $('accept').click();await tick();
   stage('done');
   assert.ok(!$('sample-back-hint').hidden && $('sample-apply-hint').hidden);
-  assert.ok($('save-history').disabled && $('copy').disabled);
+  assert.ok($('save-history')===null && $('copy').disabled);
   w.HWTAuth.user = {uid:'demo', getIdToken:async () => 'fixture'};
   w.HWTAuth.profile = {uid:'demo'};
   sessionChanged();
@@ -219,7 +219,7 @@ async function run() {
   assert.equal(requests,1);
   assert.equal(desk.dataset.pane, 'preview');
   assert.equal($('preview').textContent, original.replace(from, '작성할 때'));
-  assert.ok(!$('copy').disabled && !$('save-history').disabled);
+  assert.ok(!$('copy').disabled && $('save-history')===null);
   $('sample-back').click();
   await tick();
   stage('input');

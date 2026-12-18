@@ -78,15 +78,15 @@ const review=async data=>{
  assert.match($('execution').textContent,/변경 1개 · 원본 유지 3개/);
  assert.equal(cards()[0].dataset.decision,'change');
  assert.equal(cards()[1].dataset.decision,'keep');assert.equal($('accept').disabled,true);
- $('copy').click();$('save-history').click();await tick();
- assert.equal(copied,chosen);assert.equal(saved.output,chosen);assert.equal(saved.original,t);
+ $('copy').click();assert.equal($('save-history'),null);await tick();
+ assert.equal(copied,chosen);assert.equal(saved,undefined);
  assert.equal(requests,1);
  $('clear').click();assert.equal(cards().length,0);assert.equal($('source').value,'');assert.equal($('preview').textContent,'');
  await review({edits:hidden,review_candidates:extra});
  assert.equal(cards().length,0);assert.equal($('total').textContent,'0');assert.equal(stats.suggestions,0);
  assert.equal($('review-filters').hidden,true);assert.equal($('decision-bar'),null);
  assert.equal($('preview').textContent,t);assert.equal($('preview').querySelectorAll('u').length,0);
- for(const key of ['accept','save-history'])assert.equal($(key).disabled,true);
+ assert.equal($('accept').disabled,true);assert.equal($('save-history'),null);
  assert.ok(!$('copy').disabled);$('copy').click();await tick();assert.equal(copied,t);
  assert.match($('badge').textContent,/제안 없음/);assert.equal($('execution').textContent.includes('확인만'),false);
  $('clear').click();assert.equal(cards().length,0);assert.equal($('execution').textContent,'');
@@ -95,5 +95,5 @@ const review=async data=>{
  assert.match($('execution').textContent,/변경 0개 · 원본 유지 1개/);
  await review({edits:[style,{...style,replacement:'겹친 제안'}]});
  assert.match($('badge').textContent,/실패/);assert.equal(cards().length,0);
- w.close();console.log('PASS style and spacing only, legacy edits, filters, Unicode, copy, history, excluded-only, overlap');
+ w.close();console.log('PASS style and spacing only, legacy edits, filters, Unicode, copy, no document history, excluded-only, overlap');
 })().catch(err=>{console.error(err);process.exitCode=1});

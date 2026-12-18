@@ -3,7 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id), src = $('source'), preview = $('preview');
   const execution=$('execution');
-  let localR56=null;
+  let localR56=null, memberR56=false;
+  const usesR56=()=>!!localR56||memberR56==='rank56';
   let pending=null, limited=false, resultSummary=null, coverageDetails=null;
   function cancelReview(){
     pending?.abort();
@@ -72,7 +73,17 @@
     const coverage=stats?.coverage;
     // Keep aggregate candidate diagnostics on the model information page.
     coverageDetails=null;
-    if(coverage){
+    if(memberR56 && data.engine==='rank56'){
+      // Keep document diagnostics in the existing execution details. Never
+      // inject unapproved audit previews or alternatives into the editor.
+      const a=data.audit56, s=data.analysis;
+      coverageDetails=elem('div','');
+      coverageDetails.append(
+        elem('p','분석 문장 '+count(a.rows.length)+'개 · 검출 '+count(s.detected)+'개 · 변경 '+count(s.changed)+'개'),
+        elem('p','후보 '+count(s.candidates)+'개 · 보류 '+count(s.held)+'개 · 재교정 통과 '+count(s.retry)+'개'),
+        elem('p','R56 신규 검출 '+count(a.detected56.length)+'개 · 신규 생성 '+count(a.generated56)+'개 · 선정 후보 '+count(a.previewIds.length)+'개'));
+      if(a.warnings56.length)coverageDetails.append(elem('p','확인이 필요한 문장 번호 '+a.warnings56.join(', ')));
+    }else if(coverage){
       coverageDetails=elem('div','');
       showCoverage(stats,coverageDetails);
     }
@@ -107,12 +118,13 @@
   }
   function status(text){$('status').textContent=text;}
   // Keep document-specific terms for restored work, without a separate editor field.
-  let restoredTerms=[];
+  let restoredTerms=[], restoredGenre=null;
+  const currentGenre=()=>restoredGenre||$('genre').value;
   function terms(){
     return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
   }
   function validation(){
-    if(Array.from(src.value).length>(localR56?1000:20000))return localR56?
+    if(Array.from(src.value).length>(usesR56()?1000:20000))return usesR56()?
       'R56은 한 번에 1,000자까지 교정할 수 있습니다. 문서를 나눠 주세요.':'한 번에 20,000자까지 교정할 수 있습니다.';
     const p=terms();
     if(p.length>100)return '보호할 표현은 최대 100개까지 입력해 주세요.';
@@ -121,7 +133,7 @@
   function buttons(){
     const error=validation(), selected=edits.filter(e=>e.on).length;
     $('input-error').textContent=error; src.setAttribute('aria-invalid',String(!!error));
-    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(localR56?' / 1,000자':' / 20,000자');
+    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(usesR56()?' / 1,000자':' / 20,000자');
     execution.setAttribute('aria-busy',String(!!pending));
     const member=!!window.HWTPortal?.canReview();
     localR56?.update(edits,applied);
@@ -141,7 +153,6 @@
     $('preview-heading').textContent=applied?'교정 결과':'교정 미리보기';
     $('clear').disabled=locked||!!pending||src.value.length===0;
     $('copy').disabled=original===null||!!sampleDraft||!!pending;
-    $('save-history').disabled=!applied||!!sampleDraft;
     $('view-result').hidden=!applied||!!sampleDraft;
     $('total').textContent=String(edits.length);
     $('badge').textContent=pending?'분석 중':original===null?'교정 전':sampleDraft?(applied?edits.length+'건 반영':'교정 제안 '+edits.length+'건'):applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
@@ -276,10 +287,10 @@
       $('input-error').textContent=inPlace?'교정할 글을 입력해 주세요.':'교정할 글을 입력하거나 파일을 열어 주세요.';
       src.focus();return;
     }
-    const text=src.value, genre=$('genre').value, required=terms(), user=window.HWTAuth?.user;
+    const text=src.value, genre=currentGenre(), required=terms(), user=window.HWTAuth?.user;
     window.HWTPortal.confirmReview(()=>{
       if(pending||!window.HWTPortal.canReview()||user!==window.HWTAuth?.user||src.value!==text||
-         genre!==$('genre').value||JSON.stringify(terms())!==JSON.stringify(required))return;
+         genre!==currentGenre()||JSON.stringify(terms())!==JSON.stringify(required))return;
       runReview(text,genre,required,user);
     });
   }
@@ -298,7 +309,7 @@
     'sharing','keep','reviewing','review_frame','nominal_frame'
   ]);
   function reviewCategory(edit){
-    if(localR56&&edit.edit_type==='spelling')return '맞춤법';
+    if(usesR56()&&edit.edit_type==='spelling')return '맞춤법';
     if(edit.edit_type==='style')return '문체';
     if(edit.edit_type==='spacing')return '띄어쓰기';
     if(edit.edit_type!=null)return null;
@@ -339,7 +350,7 @@
   }
   async function runReview(text,genre,required,user){
     // Blog is an editor label. Use the existing general-purpose review profile on the wire.
-    const reviewGenre=genre==='blog'?'general':(localR56&&genre==='cv'?'resume':genre);
+    const reviewGenre=genre==='blog'?'general':(usesR56()&&genre==='cv'?'resume':genre);
     reset('분석 중입니다. 입력을 변경하면 결과가 취소됩니다.',inPlace);
     preview.textContent='분석 중입니다. 잠시 기다려 주세요.';
     const controller=new AbortController();
@@ -352,16 +363,21 @@
     },45000);
     try{
       if(localR56&&(!window.HWTAuth?.localDemo||user))throw Error();
+      if(memberR56&&(memberR56!=='rank56'||!user||window.HWTAuth.localDemo))throw Error();
+      // Load the validator before sending a paid request. If the asset is
+      // unavailable the member can still sign in and use account functions.
+      const validator=memberR56?await import('./r56-editor.mjs'):localR56;
       const headers={'Content-Type':'application/json','X-AI-Consent':'review-once-v1'};
       if(user)headers.Authorization='Bearer '+await user.getIdToken();
+      if(memberR56)headers['Idempotency-Key']=crypto.randomUUID();
       if(pending!==controller||controller.signal.aborted||user!==window.HWTAuth?.user||src.value!==text)throw Error();
-      const response=await fetch(localR56?'/api/rank56':'/api/ai-review',{method:'POST',headers,credentials:'omit',redirect:'error',
+      const response=await fetch(usesR56()?'/api/rank56':'/api/ai-review',{method:'POST',headers,credentials:'omit',redirect:'error',
         cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,body:JSON.stringify({text,genre:reviewGenre,required})});
       if(!response.ok)throw Object.assign(Error(),{status:response.status});
       const data=await response.json();
       if(pending!==controller||controller.signal.aborted||src.value!==text||user!==window.HWTAuth?.user)throw Error();
       const reviewed=reviewEdits(data,text);
-      localR56?.validate(data,reviewed,text,required);
+      validator?.validate(data,reviewed,text,required);
       edits=reviewed;
       original=text;
       limited=data.warnings?.some(w=>String(w).startsWith('neural_stage_unavailable'));
@@ -424,11 +440,10 @@
       if(current===edits)status('복사 권한이 없습니다. 미리보기의 문장을 선택해 복사해 주세요.');
     }
   });
-  $('save-history').addEventListener('click',()=>{if(applied)window.HWTPortal?.saveDocument({original,output,genre:$('genre').value,required:terms()});});
   const fileNote=$('file-note'), initialNote=fileNote?.textContent;
   function clearDraft(){
     if(sampleDraft){finishSample();return;}
-    src.value='';restoredTerms=[];
+    src.value='';restoredTerms=[];restoredGenre=null;
     if(fileNote)fileNote.textContent=initialNote;
     reset('원문과 교정 결과를 초기화했습니다.',original!==null||inPlace);
     src.focus({preventScroll:true});
@@ -467,8 +482,9 @@
     location.hash='login';
   });
   $('jump-suggestions').addEventListener('click',()=>$('suggestions-heading').focus());
-  function changed(){
+  function changed(event){
     if(sampleDraft){finishSample();return;}
+    if(event?.target===$('genre')||!src.value)restoredGenre=null;
     modified=true;
     const keepPanels=original!==null||inPlace;
     reset(keepPanels?'입력한 글을 교정할 수 있습니다.':'입력이 바뀌었습니다. 기본 교정을 다시 실행해 주세요.',keepPanels);
@@ -491,11 +507,15 @@
   src.addEventListener('input',changed);$('genre').addEventListener('change',changed);
   function selectGenre(value){
     const field=$('genre');
-    field.value=value||'general';
+    // Use the existing four labels. An input loaded through HWTEditor can
+    // carry an academic profile, which is not a fifth menu item.
+    restoredGenre=memberR56==='rank56'&&value==='academic'?'academic':null;
+    field.value=memberR56==='rank56'&&value==='resume'?'cv':value||'general';
     if(!field.value)field.value='general';
   }
   window.HWTEditor=Object.freeze({
     get localR56(){return !!localR56;},
+    get usesR56(){return usesR56();},
     modelCoverage(){return coverageDetails?.cloneNode(true);},
     refreshAccess(){
       if(sampleDraft){
@@ -508,7 +528,7 @@
     preferences(p,apply){if(!apply&&(modified||src.value))return;finishSample();defaults=p.protected_terms||[];selectGenre(p.default_genre);reset();},
     load(doc){finishSample();modified=true;src.value=doc.original;selectGenre(doc.genre);restoredTerms=doc.required||[];reset();location.hash='editor';src.focus();},
     clear(){
-      finishSample();modified=false;defaults=[];src.value='';restoredTerms=[];$('genre').value='general';
+      finishSample();modified=false;defaults=[];src.value='';restoredTerms=[];restoredGenre=null;$('genre').value='general';
       if(fileNote)fileNote.textContent=initialNote;
       reset();
     }
@@ -519,10 +539,20 @@
     const res=await fetch('/api/health',{method:'GET',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(15000)});
     if(!res.ok)return null;
     const data=await res.json();
-    if(!localR56 && data?.status==='ok' && data.review_engine==='rank56' &&
-       data.mode==='local_demo' && data.accounts==='off' && location.hostname==='127.0.0.1'){
-      const {mount}=await import('./r56-editor.mjs');
-      localR56=mount();
+    const rank56=data?.accounts==='firebase'?data.review_engine!=='legacy':data?.review_engine==='rank56';
+    if(!usesR56() && data?.status==='ok' && rank56){
+      if(data.accounts==='firebase'){
+        // Reuse only the response validator and existing document selector.
+        // Never mount the local-demo panels or replace member controls.
+        // A bare account server has no review endpoint for R56. Do not
+        // submit a document until the gateway has advertised the engine.
+        memberR56=data.review_engine==='rank56'?'rank56':'unavailable';
+        if(!usesR56())return data;
+      }else if(data.mode==='local_demo' && data.accounts==='off' && location.hostname==='127.0.0.1'){
+        const module=await import('./r56-editor.mjs');
+        if(usesR56())return data;
+        localR56=module.mount();
+      }else return null;
       categories.unshift('맞춤법');
       buttons();
     }

@@ -80,7 +80,13 @@ test('the combined review preserves positions, protected input, native holds and
 });
 
 test('parallel outputs feed the original ranker once, with no re-generation after the join', local, async () => {
-  const [{trace, audit56, counts}] = await analyzeBatch([sample], {trace:true});
+  // The frozen profiler filters on "/clre/" and therefore drops every Windows
+  // path. Count actual Python function entries in those workers on Windows.
+  const windows = process.platform === 'win32' && process.env.R56_PLATFORM_QA === '1';
+  const measure = windows ? (await import('../scripts/r56-platform.mjs')).analyzeBatch : analyzeBatch;
+  const [result] = await measure([sample], {trace:true});
+  const {audit56, counts} = result;
+  const trace = windows ? result.observedTrace : result.trace;
   assert.ok(trace.diagnosis['signals14.margin'] > 0);
   assert.equal(trace.phrases['audit48.generate'], 1);
   assert.equal(trace.structureAndJoin['audit48.generate'], undefined);

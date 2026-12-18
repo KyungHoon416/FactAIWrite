@@ -70,7 +70,7 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 #editor-view[data-stage=compose] :is(.edits,#input-hint,#badge,#jump-suggestions){display:none}
 #editor-view[data-stage=compose] #preview:empty:before{content:none}
 #editor-view.no-suggestions :is(#input-hint,#jump-suggestions){display:none}
-#editor-view:not([data-stage=done]) .history-save-row,#editor-view.is-sample #copy{display:none}
+#editor-view.is-sample #copy{display:none}
 #editor-view .editor{
   position:relative;overflow:visible;border:1px solid #d5e2f6;background:white;
   border-radius:26px;box-shadow:0 16px 54px -18px #274c991f,0 6px 15px #193e8206;
@@ -118,10 +118,10 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 #editor-view .panelbottom{order:2;gap:14px;padding:17px 0 20px;margin:0 var(--pad);border-top:1px solid #e7edf6;min-height:0;display:flex;align-items:center;justify-content:flex-end}
 #editor-view .import-bar{margin-right:auto;display:flex;align-items:center;flex-wrap:wrap;background:none;padding:0;border:0;gap:6px 14px}
 #editor-view #file-note{font-size:13px;color:#62748e;overflow-wrap:anywhere}
-#editor-view #pick,#editor-view #clear,#editor-view #save-history{
+#editor-view #pick,#editor-view #clear{
   padding:10px 16px;border:1px solid #dce5f4;color:#314c71;background:white;min-height:44px;flex-shrink:0;
 }
-#editor-view :is(#pick,#clear,#save-history):hover{background:var(--soft);color:var(--blue)}
+#editor-view :is(#pick,#clear):hover{background:var(--soft);color:var(--blue)}
 #editor-view #pick svg{width:18px;height:18px}
 #editor-view #clear:disabled,#editor-view #clear:disabled:hover{
   background:#f5f7fb;color:#8c9bb1;border-color:#e7edf6;cursor:not-allowed;
@@ -152,7 +152,7 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
   border-radius:2px;background:inherit;transform:rotate(45deg);
 }
 #editor-view.has-draft #sample-cloud,#editor-view:not(.is-sample) #sample-length,
-#editor-view.is-sample :is(.desk-genre,.import-bar,#clear,.history-save-row,.desk-privacy){display:none}
+#editor-view.is-sample :is(.desk-genre,.import-bar,#clear,.desk-privacy){display:none}
 #sample-length{color:#526886;font-size:14px;font-weight:580}
 #editor-view.is-sample[data-stage=input] .source-panel #source{height:clamp(226px,28svh,274px)}
 #editor-view #sample-back{
@@ -479,8 +479,6 @@ body:has(.fa-motion.paused) #editor-view :is(.sample-mate,.sample-next):after{an
 #editor-view:is([data-stage=input],[data-stage=loading],[data-stage=compose]):not(.has-error) .status-line{
   position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;margin:0;
 }
-#editor-view .history-save-row{color:#536887;background:none;border:0;padding:0 4px;gap:8px}
-#editor-view .history-save-row p{font-size:14px}
 #editor-view .edits{margin:28px 0 16px;max-width:none}
 #editor-view .suggestions-head{align-items:center}
 #editor-view #suggestions-heading{font-size:25px;font-weight:730;letter-spacing:-.045em;margin:0}
@@ -556,7 +554,7 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   #editor-view :is(#source,#preview){font-size:16px;line-height:1.8;height:clamp(192px,30svh,300px);min-height:190px;padding:18px var(--pad)}
   #editor-view #count{font-size:12px}
   #editor-view .panelbottom{padding:13px 0 15px;gap:7px}
-  #editor-view :is(#pick,#clear,#save-history){padding:8px 11px;font-size:14px}
+  #editor-view :is(#pick,#clear){padding:8px 11px;font-size:14px}
   #editor-view :is(#review,#copy,#accept){min-height:46px;min-width:auto;padding:11px 18px;font-size:15px}
   #editor-view .import-bar{flex-direction:row;min-width:0;align-items:center;gap:4px 9px}
   .desk-privacy{font-size:13px;margin-top:18px;max-width:95%;align-items:flex-start;text-align:left;gap:5px}
@@ -575,7 +573,6 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   #editor-view .badge{font-size:11px;padding:5px}
   #editor-view :is(.source-panel,.result-panel) .panelbottom{min-height:auto}
   #editor-view .status-line{font-size:14px;text-align:center;text-wrap:balance}
-  #editor-view .history-save-row{align-items:flex-start;flex-wrap:wrap}
   #editor-view .suggestions-head{align-items:flex-start;flex-direction:column;gap:5px}
   #editor-view .edit-card{display:block}
   #editor-view .choice-diff{font-size:17px}

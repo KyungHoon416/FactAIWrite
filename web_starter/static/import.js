@@ -10,7 +10,7 @@
     if (!condition) throw new ImportError(message);
   }
   function withinLimit(text) {
-    if(window.HWTEditor?.localR56)check(text.length<=2000&&Array.from(text).length<=1000,
+    if(window.HWTEditor?.usesR56)check(text.length<=2000&&Array.from(text).length<=1000,
       'R56은 1,000자까지 교정할 수 있습니다. 문서를 나누어 다시 열어 주세요.');
     check(text.length <= 40000 && Array.from(text).length <= 20000,
       '20,000자를 초과합니다. 문서를 나누어 다시 열어 주세요.');

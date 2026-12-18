@@ -177,7 +177,7 @@ async function authEntry(path,restricted=false){
  assert.ok($('sample-apply-hint').hidden && !$('sample-back-hint').hidden);
  assert.match($('sample-back-hint').textContent,/뒤로가기/);
  assert.equal($('sample-back').getAttribute('aria-describedby'),'back-instruction');
- assert.ok(!$('login-dialog').open && $('copy').disabled && $('save-history').disabled);
+ assert.ok(!$('login-dialog').open && $('copy').disabled && $('save-history')===null);
  $('sample-back-hint').querySelector('.tip-close').click();
  assert.ok($('sample-back-hint').hidden && !$('sample-back').hidden);
  assert.ok(!$('sample-back').classList.contains('sample-next'));

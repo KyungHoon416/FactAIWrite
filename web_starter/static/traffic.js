@@ -10,7 +10,7 @@
   const auth = window.HWTAuth;
   if (!auth || !crypto.randomUUID) return;
   const input = label.querySelector('input'), timeout = 30 * 60 * 1000;
-  const pages = new Set('home about help editor result models login signup account pricing billing usage settings history privacy support error'.split(' '));
+  const pages = new Set('home about help editor result models login signup account pricing billing usage settings privacy support error'.split(' '));
   function route() {
     const raw = window.FactSEO.entry();
     return ['guide','analysis','source'].includes(raw) ? 'editor' : pages.has(raw) ? raw : 'error';
@@ -34,7 +34,7 @@
   }
   const incoming = attribution();
   const sources = new Set('google naver daum instagram facebook kakao youtube bing newsletter paid_campaign email other_campaign other_referral direct_or_unknown'.split(' '));
-  const ids = new Set('review accept clear example generation-example pick copy save-history share-stats all none restore-original jump-suggestions auth-submit change-password-submit confirm-save confirm-rename confirm-delete confirm-real-logout rename-document reopen-document download-document'.split(' '));
+  const ids = new Set('review accept clear example generation-example pick copy share-stats all none restore-original jump-suggestions auth-submit change-password-submit confirm-real-logout rename-document reopen-document download-document'.split(' '));
   const named = new Map(Object.entries({'로그아웃':'sign_out','제목 수정':'rename_document','이름 변경':'rename_account',
     '삭제':'delete','보기':'view','회원 탈퇴':'close_account','편집문 TXT 다운로드':'download_text','편집기에서 다시 열기':'reopen_editor',
     '검색 조건 초기화':'clear_search','취소':'cancel','새로고침':'refresh','연결 다시 확인':'reconnect','다시 시도':'retry','상세 보기 ↗':'open_document',

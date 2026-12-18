@@ -6,18 +6,17 @@
     home: ['AI가 쓴 글도, 내가 쓴 것처럼', '논문, 자기소개서, 네이버 블로그, PPT 원고의 문체와 띄어쓰기를 FactAI 자체 한국어 교정 엔진으로 다듬어 보세요.'],
     editor: ['한국어 문서 편집실', '원문을 입력하거나 파일에서 불러와 띄어쓰기와 표현을 검토하고 원하는 수정만 적용하세요.'],
     about: ['서비스 소개', 'FactAIwrite가 한국어 문장의 수정 이유를 보여주는 방식과 작성자가 직접 확인해야 할 점을 안내합니다.'],
-    help: ['문서 편집 이용 안내', 'TXT·DOCX·PDF 가져오기부터 수정 제안 비교, 결과 복사와 보관까지 편집 순서를 확인하세요.'],
+    help: ['문서 편집 이용 안내', 'TXT·DOCX·PDF 가져오기부터 수정 제안 비교, 결과 복사까지 편집 순서를 확인하세요.'],
     login: ['로그인', 'FactAIwrite 회원 계정에 로그인하는 화면입니다.'],
     signup: ['회원가입', 'FactAIwrite 계정을 만들고 회원 서비스를 시작하는 화면입니다.'],
     account: ['마이페이지', '프로필과 계정 정보를 관리하는 화면입니다.'],
-    history: ['문서 보관함', '직접 보관한 문서와 편집 이력을 확인하는 화면입니다.'],
     result: ['편집 결과', '현재 작업에서 선택해 적용한 수정 결과를 확인하는 화면입니다.'],
     models: ['신경망 실행 정보', '현재 편집 작업의 모델 실행 요약을 확인하는 화면입니다.'],
     pricing: ['요금제 안내', 'FactAIwrite의 이용 플랜을 확인하는 화면입니다.'],
     billing: ['요금제 관리', '계정의 플랜과 결제 관련 정보를 확인하는 화면입니다.'],
     usage: ['내 사용량', '계정의 문서 분석 이용량을 확인하는 화면입니다.'],
     settings: ['문체 설정', '문서 편집에 사용할 기본 설정을 관리하는 화면입니다.'],
-    privacy: ['개인정보 및 동의', '문서 보관과 선택 통계에 대한 안내를 읽고 동의를 관리하는 화면입니다.'],
+    privacy: ['개인정보 및 동의', '문서 처리와 선택 통계에 대한 안내를 읽고 동의를 관리하는 화면입니다.'],
     support: ['고객 문의', '서비스 이용에 필요한 도움을 요청하는 화면입니다.'],
     error: ['페이지 안내', '요청한 화면을 찾을 수 없습니다. 서비스 홈에서 다시 시작해 주세요.']
   };
@@ -25,7 +24,7 @@
   const path = id => id === 'home' ? '/' : '/pages/' + id + '/';
   function resolve(route) {
     if (!route) return 'home';
-    if (['source', 'guide', 'analysis'].includes(route)) return 'editor';
+    if (['source', 'guide', 'analysis', 'history'].includes(route)) return 'editor';
     return Object.hasOwn(pages, route) ? route : 'error';
   }
   function metadata(id) {

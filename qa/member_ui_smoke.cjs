@@ -63,7 +63,9 @@ const ctx={confirm:()=>true,document:{body,addEventListener(){},getElementById:i
   clearTimeout,setTimeout:()=>0,requestAnimationFrame:fn=>fn(),
   scrollTo(){},dispatchEvent(event){changes[event.type]?.(event)},addEventListener:(k,fn)=>changes[k]=fn,HWTAuth:auth,
   async fetch(path,opts){
-    if(path==='/api/health')return {ok:true,status:200,json:async()=>({status:'ok',engine_version:'5.0.0',service_version:'0.2.0',mode:'local_demo',accounts:'firebase'})};
+    // Exercise the explicit rollback profile with the original response fixture.
+    // r56-member-smoke.mjs covers the default member path using real inference.
+    if(path==='/api/health')return {ok:true,status:200,json:async()=>({status:'ok',engine_version:'5.0.0',service_version:'0.2.0',mode:'local_demo',accounts:'firebase',review_engine:'legacy'})};
     if(path==='/api/ai-review'){
       reviews++;
       assert.equal(opts.headers['X-AI-Consent'],'review-once-v1');
@@ -91,8 +93,8 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   await id('confirm-review').emit('click');assert.equal(reviews,1);
   assert.equal(els.accept.disabled,false);
   await els.accept.emit('click');assert.equal(els.copy.disabled,false);
-  await els['save-history'].emit('click');await submit('confirm-save');
-  await route('history');assert(portal.nodes().some(n=>n['data-action']==='open-document'));
+  assert.equal(els['save-history'],undefined);
+  assert.equal(ctx.HWTPortal.saveDocument,undefined);
   assert(!apiCalls.some(([path])=>path==='/api/documents'||path==='/api/review'||path==='/api/accept'));
   await route('settings');await byText('이 탭에 적용').emit('click');
   assert(!apiCalls.some(([p,b,m])=>m==='PUT'&&p.includes('preferences')));
@@ -126,5 +128,5 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   await flush();
   assert.equal(els.source.value,'');
   assert.equal(els['share-stats'],undefined);
-  console.log('PASS member UI mock: tab preferences, consented review, apply, local history, privacy, support, navigation, sign-out');
+  console.log('PASS member UI mock: tab preferences, consented review, apply, no document history, privacy, support, navigation, sign-out');
 })().catch(err=>{console.error(err);process.exitCode=1});
