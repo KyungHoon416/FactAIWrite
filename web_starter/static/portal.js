@@ -544,8 +544,8 @@
     const terms = signup && check('terms_agreed','서비스 이용약관 동의',{required:true,href:'/terms.html'});
     const privacy = signup && check('privacy_agreed','개인정보 수집 및 이용 동의',{href:signupNoticeUrl});
     const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
-    const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
     if (signup) {
+      const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
       function validate(error) {
         if (age.checked && terms.checked) return true;
         const missing = age.checked ? terms : age;
@@ -562,34 +562,47 @@
 
     // Only the account settings screen manages individual delivery channels.
     const group = node('div',null,'consent-channels',{id:'advertising-channels',role:'group',
-      'aria-label':'광고 수신 채널','aria-describedby':'channel-guide'});
+      'aria-labelledby':'channel-title','aria-describedby':'channel-guide'});
+    group.append(add(node('div',null,'channel-header'),
+      node('strong','광고성 정보 수신 동의','',{id:'channel-title'}),
+      node('a','전문 보기','',{href:'/notices/advertising.html',target:'_blank',rel:'noopener noreferrer',
+        'aria-label':'광고성 정보 수신 동의 전문 보기 (새 탭)'})));
     const guide = node('p',null,'channel-guide',{id:'channel-guide',role:'status'});
     group.append(guide);
-    for (const consent of [marketing,advertising]) consent.setAttribute('aria-controls',group.id);
+    marketing.setAttribute('aria-controls',group.id);
     const channels = [
       check('email','이메일',{parent:group}),
       check('sms','문자(SMS)',{parent:group}),
       check('kakao','카카오톡',{parent:group}),
       check('app_push','앱 푸시',{parent:group})
     ];
-    if (saved.advertising == null) advertising.checked = channels.some(channel => channel.checked);
     box.append(group);
+    const hasChannel = () => channels.some(channel => channel.checked);
     function update() {
-      const enabled = marketing.checked && advertising.checked;
-      guide.textContent = enabled ? '광고 수신 채널' : '위 두 항목에 동의하면 수신 채널을 선택할 수 있어요.';
-      for (const channel of channels) {
-        channel.disabled = !enabled;
-        if (!enabled) channel.checked = false;
-      }
+      guide.textContent = marketing.checked ? '채널을 켜면 해당 광고 수신에 동의하며 변경 사항은 바로 저장됩니다.' :
+        '채널을 켜려면 먼저 마케팅 목적 개인정보 이용에 동의해 주세요.';
     }
-    advertising.addEventListener('change',update);
-    marketing.addEventListener('change',update);
+    function restore(values) {
+      for (const input of [marketing,...channels]) input.checked = values[input.name] === true;
+      update();
+    }
+    box.addEventListener('change',event=>{
+      if (!marketing.checked) {
+        for (const channel of channels) channel.checked = false;
+        if (event.target !== marketing) {
+          event.stopImmediatePropagation();
+          marketing.focus();
+          notify('먼저 마케팅 목적 개인정보 이용에 동의해 주세요.',true);
+        }
+      }
+      update();
+    });
     update();
     const choices = () => ({
-      version:'1.0',marketing:marketing.checked,advertising:advertising.checked,
+      version:'1.0',marketing:marketing.checked,advertising:hasChannel(),
       ...Object.fromEntries(channels.map(input => [input.name,input.checked]))
     });
-    return {box,choices};
+    return {box,choices,restore};
   }
 
   function finishSocialSignup() {
@@ -1106,23 +1119,35 @@
       panels.security.append(card('연결된 계정',provider+' 계정으로 로그인했어요. 비밀번호는 '+provider+'에서 변경할 수 있어요.'));
     }
     const preferences = signupConsentFields(false,profile.marketing_choices || {});
-    const initialChoices = preferences.choices();
-    const saveMarketing = runButton('수신 설정 저장',async()=>{
-      preferences.box.disabled = true;
+    let confirmed = preferences.choices(), pending, saving = false;
+    preferences.box.addEventListener('change',async()=>{
+      pending = preferences.choices();
+      if (saving) return;
+      saving = true;
+      preferences.box.setAttribute('aria-busy','true');
       try {
-        await memberApi('/api/account/marketing',preferences.choices(),'PUT');
-        await window.HWTAuth.refresh();
-        notify('수신 설정을 저장했습니다.');
+        // Serialize writes so an older response cannot overwrite a newer toggle.
+        while (pending && realProfile()?.uid === profile.uid) {
+          const next = pending;
+          pending = null;
+          confirmed = await memberApi('/api/account/marketing',next,'PUT');
+          realProfile().marketing_choices = confirmed;
+        }
+        if (profile.uid === realProfile()?.uid && preferences.box.isConnected) {
+          notify('수신 설정을 저장했습니다.');
+        }
+      } catch (error) {
+        pending = null;
+        if (profile.uid === realProfile()?.uid) {
+          preferences.restore(confirmed);
+          notify('수신 설정을 저장하지 못했습니다. '+error.message,true);
+        }
       } finally {
-        preferences.box.disabled = false;
+        saving = false;
+        preferences.box.removeAttribute('aria-busy');
       }
-    },'primary');
-    saveMarketing.disabled = true;
-    preferences.box.addEventListener('change',()=>{
-      const choices = preferences.choices();
-      saveMarketing.disabled = !Object.keys(initialChoices).some(key=>choices[key] !== initialChoices[key]);
     });
-    panels.marketing.append(add(card(),preferences.box,saveMarketing));
+    panels.marketing.append(add(card(),preferences.box));
     add(panels.security, add(card('로그아웃',logoutNotice),
       actions(button('로그아웃', requestLogout, 'secondary', {id:'logout-session'}))));
     panels.security.append(add(card('계정 삭제',accountDeletionNotice),

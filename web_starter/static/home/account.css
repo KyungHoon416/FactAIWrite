@@ -291,8 +291,13 @@ html:has(#account-dialog[open]){overflow:hidden}
 #account-dialog .signup-consents{margin:0 0 18px;padding:0;min-width:0;border:0}
 #account-dialog .signup-consents legend{border:0;padding:0;margin-bottom:8px}
 #account-dialog .consent-kind{margin-left:9px;color:#61738e;font-weight:500}
-#account-dialog .consent-channels{display:grid;grid-template-columns:minmax(0,1fr);padding:0;background:none;gap:0;margin-top:12px}
-#account-dialog .channel-guide{font-size:12px;font-weight:600;color:#636b77;background:#f6f7f9;padding:12px;border-radius:9px;margin:6px 0 12px}
+#account-dialog .consent-channels{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:8px;
+  border:1px solid var(--line);border-radius:12px;padding:10px 16px 4px;background:none;
+}
+#account-dialog .channel-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--ink)}
+#account-dialog .channel-header a{font-size:12px;color:#44618d;padding:5px 0 5px 4px}
+#account-dialog .channel-guide{font-size:12px;font-weight:500;color:#636b77;margin:0 0 12px}
 #account-dialog .consent-row{padding:3px 0;border-top:1px solid var(--line)}
 #account-dialog .consent-row a{font-size:12px;padding-inline:4px}
 #account-dialog .consent-row label{display:flex;min-height:44px;text-wrap:balance;flex:1;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
