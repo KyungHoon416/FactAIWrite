@@ -2,7 +2,7 @@
 
 ## R56 회원 교정부터 확인하려면
 
-**[풀받은 뒤 확인할 체크리스트](R56_CHECKLIST.md)** · [Windows 실행 환경 준비](qa/r56-member-README.md) · [로컬 성능 검증 결과](qa/R56_RESULTS.md)
+**[9차까지 개발 체크리스트](R56_CHECKLIST.md)** · [10차 시작 안내](docs/r56-phase10/START.md) · [개발 요청 프롬프트](docs/r56-phase10/PROMPT.txt) · [Windows 실행 환경 준비](qa/r56-member-README.md) · [로컬 성능 검증 결과](qa/R56_RESULTS.md)
 
 `codex/r56-parallel-editor` 브랜치에서 회원용 R56은 별도 제공된 원본 ZIP과 로컬 에뮬레이터를 사용합니다. 준비가 끝나면 저장소 루트의 PowerShell에서 `.\qa\run-r56-member.ps1 -Mode serve`를 실행하고 표시되는 주소를 여세요. 로그인과 동의 후 `POST /api/rank56`을 사용합니다. 문서 보관 기능은 제공하지 않습니다. 운영 배포는 진행하지 않았습니다.
 

@@ -96,7 +96,7 @@ R56의 `sem10`은 ‘했습니다’와 ‘했고’의 과거형을 다르게 �
 
 실행 환경을 준비한 뒤 `node qa/r56-member-smoke.mjs --selection` 또는 `node qa/r56-member-smoke.mjs --hour`로도 검사할 수 있습니다. `--selection`에서만 `R56_SCREENSHOTS`를 기존 폴더로 지정하면 합성 예문의 PC·모바일 비교 화면을 저장합니다.
 
-이전 500자 표본을 비교하려면 `node qa/r56-member-smoke.mjs --compare`에 UTF-8 JSON 배열을 표준 입력으로 전달합니다. 각 항목은 `genre`(resume, business, academic, general 각 1건), `src`(500자), `clean`(기대 본문), `edits`(원문과 기대 표현으로 구성한 두 원소 배열 3개)를 갖습니다. 바꿀 원문은 문서에 한 번씩만 등장해야 합니다. 네 원문과 네 교정 완료본을 각각 검사합니다. 기대 표현은 브라우저 시험에서만 대조하며 교정 요청에 포함하지 않습니다. 표본 파일은 저장소 밖에 둡니다.
+이전 500자 표본을 비교하려면 `node qa/r56-member-smoke.mjs --compare`에 UTF-8 JSON 배열을 표준 입력으로 전달합니다. 각 항목은 `genre`(resume, business, academic, general 각 1건), `src`(500자), `clean`(기대 본문), `edits`(원문과 기대 표현으로 구성한 두 원소 배열 3개)를 갖습니다. 바꿀 원문은 문서에 한 번씩만 등장해야 합니다. 네 원문과 네 교정 완료본을 각각 검사합니다. 기대 표현은 브라우저 시험에서만 대조하며 교정 요청에 포함하지 않습니다. 재현용 [9차 합성 표본과 실행 명령](../docs/r56-phase10/START.md)은 저장소에 포함됩니다. 개인 문서와 추가 시험 결과는 저장소 밖에 둡니다.
 
 네 원문에 모두 문단안이 있어야 통과합니다. 추가 문체 제안을 제외한 교정 결과와 직접 선택을 합쳐 `clean`과 문자 단위로 대조합니다. 모든 문단 선택 조합의 화면 표시와 적용 후 결과도 확인합니다. `basic`, `paragraph`, `manual`은 목표 12곳을 교정한 경로이며 `style`은 별도 문체 제안 수입니다.
 
