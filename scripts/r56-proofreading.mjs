@@ -124,6 +124,14 @@ def orthographic_windows(s):
             else:b=a+len(before.rstrip())
             yield a,b,target[a:b],'spelling',rule
     word=re.search(r'(?<!\S)([가-힣]+)(?=[.!?]*$)',s)
+    # Inflect the ZIP's contracted past rule for the plain declarative.
+    # Decode only the suffix: the small gap decoders often drop the stem.
+    if word and len(word[0])>=4:
+        for rule,before,after in ext.RULES:
+            if rule!='spelling_dwaet' or not before.endswith('습니다.'):continue
+            suffix=before[:-4]+'다'
+            if word[0].endswith(suffix) and after.endswith('습니다.') and decompose(after[0])[2]==20:
+                yield word.end()-len(suffix),word.end(),after[:-4]+'다','spelling',rule
     if word and len(word[0])>=5:
         w=word[0]
         if decompose(w[-4])[2]==19 and w[-4:] not in surface_vocabulary()[1]:
@@ -144,6 +152,15 @@ def orthographic_windows(s):
         split=m[0][:-1]+' '+m[0][-1]
         if split in pair19.MODEL['weights'] and ' '+m[1] in flow17.DATA['weights']:
             yield m.start(),m.end(),split,'spacing','boundary_purpose'
+    # For a non-hada predicate require an object followed by a concrete
+    # resource complement. A bare -는데 can be a connective; leave it alone.
+    for m in re.finditer(r'(?<!\S)([가-힣]+[을를]) ([가-힣]{1,8})(는데) (필요한|소요되는) (비용|시간|기간|예산|경비|인력|자금)(?:은|는|이|가|을|를) ',s):
+        if (m[2].endswith(('하','있','없','않','했','었','았','겠')) or
+            (ko._particle(m[1]) or [None])[-1]!='object' or
+            re.search(r'지만 |그런데 |다만 |반면 |[,.!?]|(?:^| )안 ',s[:m.start(3)])):continue
+        split=m[3][0]+' '+m[3][1]
+        if split in pair19.MODEL['weights'] and ' '+m[4][:2] in flow17.DATA['weights']:
+            yield m.start(3),m.end(3),split,'spacing','boundary_resource'
     # A distributive particle binds to the counter. Do not join arbitrary
     # one-character words, names, quoted units, or the adverb 씩씩하게.
     counters=set(re.findall(r'[가-힣]+',engine.review.patterns['수량']))
@@ -176,6 +193,10 @@ def predicate_windows(s,genre):
                 role=ko._particle(words[0])
                 if words[0] not in ko.TIME and not (role and role[2]=='time_or_location'):break
                 words.pop(0)
+            # Leave time, place and possessive modifiers outside the
+            # nominal frame. Bind the head only after the last modifier.
+            cut=max((i+1 for i,w in enumerate(words[:-1]) if w.endswith(('에서는','에는','의'))),default=0)
+            words=words[cut:]
             noun=' '.join(words)
             lo=frame.end('noun')-len(noun)
             if ng.safe_object(noun):
@@ -202,6 +223,15 @@ def predicate_windows(s,genre):
         if not past and ko._coda(stem) and ko.OTHER.fullmatch(stem+'었다'):
             _,vowel,_=ng.decompose(stem[-1])
             past=stem+('았습니다' if vowel in (0,8) else '었습니다')
+        # Transfer ㅣ + 었 -> ㅕㅆ from the supplied irregular inflections.
+        # Require two witnesses and keep the stem onset and all modifiers.
+        if not past and len(stem)>=2 and ng.decompose(stem[-1])[1:]==(20,0):
+            forms=[ord(w[-4])-ord(root[-1]) for w,(root,ending) in ko.IRREGULAR.items()
+                   if ending=='었+습니다' and ng.decompose(root[-1])[1:]==(20,0)
+                   and w.endswith('습니다') and w[:-4]==root[:-1] and ng.decompose(w[-4])[1:]==(6,20)]
+            if len(forms)>=2 and len(set(forms))==1 and ng.decompose(m[4])[2]==20:
+                target=stem[:-1]+chr(ord(stem[-1])+forms[0])+'습니다'
+                yield m.start(2),len(s)-1,target,'style','frame_contracted'
         if past and ko._modality(past)[0]=='past' and ng.decompose(m[4])[2]==20:
             yield m.start(2),len(s)-1,past,'style','frame_activity'
 
@@ -318,7 +348,7 @@ def surface_checks(s,t,patch,lo,proof=None):
     # The join still requires neural agreement or an exact short-form proof.
     if flags and not ((patch['rule']=='jamo_final' or proof=='spelling_dwaet') and flags==['시제']):return flags
     delta=engine.review.delta(s,t)
-    if delta==['대상'] and proof in ('boundary_modal','frame_nominal','frame_activity'):
+    if delta==['대상'] and proof in ('boundary_modal','frame_nominal','frame_activity','frame_contracted'):
         # The frame extractor counts an adnominal -을 as an object, and
         # light verbs introduce an extra object. Check the complete ordered
         # object list outside this single, independently regenerated span.
@@ -356,14 +386,14 @@ def editor_preview(text,required,edits):
         if not u.context_audit(text,t)['passed']:return None
         # Only the certified local changes to the object frame are expected.
         # Keep all other document-level role, subject and polarity vetoes.
-        roles,_=u.compose(text,[e for e in parts if e['rule'] in ('boundary_modal','frame_nominal','frame_activity')])
+        roles,_=u.compose(text,[e for e in parts if e['rule'] in ('boundary_modal','frame_nominal','frame_activity','frame_contracted')])
         if engine.review.delta(roles,t):return None
         # All affected sentences already passed individual checks. Full-text
         # marker comparisons have no neural input size limit. Account for
         # the authorized spelling restorations before comparing tense.
         # The ZIP tense marker omits contracted -졌습니다. Only the
         # separately checked past-to-past frame can account for this delta.
-        baseline,_=u.compose(text,[e for e in parts if e['rule'] in ('jamo_final','spelling_dwaet','frame_activity')])
+        baseline,_=u.compose(text,[e for e in parts if e['rule'] in ('jamo_final','spelling_dwaet','frame_activity','frame_contracted')])
         if sem10.reasons(baseline,t) or sem10.reasons(t,baseline):return None
         # Validate style against the exact document after spelling/spacing
         # corrections. An optional phrase must never displace a verified fix.
@@ -438,6 +468,21 @@ export function styleBenefit(span,{labels,reverseLabels,scores},baseline) {
     (span.varied || structural || (scores.style>baseline.style && scores.purpose>baseline.purpose));
 }
 
+// Native options cover a complete sentence, even when only an interior
+// phrase changed. Retain a word as an anchor on deletion, and never move
+// an endpoint into a Korean word or split a code point.
+function nativeSpan(start,end,original,replacement){
+  const a=original.split(' '),b=replacement.split(' ');
+  let left=0,right=0;
+  const limit=Math.min(a.length,b.length)-1;
+  while(left<limit && a[left]===b[left])left++;
+  while(left+right<limit && a.at(-right-1)===b.at(-right-1))right++;
+  const from=a.slice(left,a.length-right).join(' '),to=b.slice(left,b.length-right).join(' ');
+  if(!from || !to || !left || !right)return {start,end,original,replacement};
+  const offset=start+[...a.slice(0,left).join(' ')].length+1;
+  return {start:offset,end:offset+[...from].length,original:from,replacement:to};
+}
+
 // Preserve the complete native audit for comparison. Only a verified subset
 // of its selected IDs is allowed into the independently composed user result.
 export async function editorPlan(audit,rows,chars,spans,compose) {
@@ -468,7 +513,7 @@ export async function editorPlan(audit,rows,chars,spans,compose) {
       const spelling=patch.edit_type==='spelling';
       const reason=patch.rule==='frame_nominal'?'동작을 나타내는 명사를 서술어로 바꿨어요.':
         patch.rule==='frame_passive'?'피동 표현이 겹쳐 한 번만 썼어요.':
-        patch.rule==='frame_activity'?'시간보다 행동을 강조하려면 더 짧게 쓸 수 있어요.':
+        ['frame_activity','frame_contracted'].includes(patch.rule)?'시간보다 행동을 강조하려면 더 짧게 쓸 수 있어요.':
         patch.rule==='jamo_final'||patch.rule==='pair19_final'?'어미의 받침을 바로잡았어요.':
         patch.rule==='jamo_vowel'?'잘못 입력한 모음을 바로잡았어요.':
         patch.rule.startsWith('spacing_su')?'의존 명사 ‘수’는 앞말과 띄어 써요.':
@@ -496,6 +541,10 @@ export async function editorPlan(audit,rows,chars,spans,compose) {
       notes.push({n:e.n,reason:'다른 제안과 범위가 겹쳐 보류'});
     } else chosen.push(e);
   }
+  // Narrow only after arbitration: it must not make a previously
+  // conflicting candidate eligible.
+  for(const e of chosen)if(e.rule==='rank56' && e.n===e.last && e.edit_type==='style' &&
+      !/[\r\n]/u.test(e.replacement))Object.assign(e,nativeSpan(e.start,e.end,e.original,e.replacement));
   const {text:preview,ids}=await compose(chosen);
   const accepted=new Set(ids), edits=[];
   for (const {priority,...e} of chosen) {

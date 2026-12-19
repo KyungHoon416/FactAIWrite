@@ -11,6 +11,7 @@ import { once } from 'node:events';
 import { createReadStream, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -35,6 +36,8 @@ const parallel = process.argv.includes('--parallel');
 const isolation = process.argv.includes('--isolation');
 const examples = process.argv.includes('--examples');
 const texts = process.argv.includes('--texts');
+const split = process.argv.includes('--split');
+if(split)assert.ok(texts||process.argv.includes('--compare'));
 const latency = process.argv.includes('--latency');
 const hour = process.argv.includes('--hour');
 const selection = process.argv.includes('--selection');
@@ -253,12 +256,39 @@ async function startService(authHost, firestoreHost) {
     if (!authOnly) pool=await openMemberPool();
     front=createMemberGateway({backendPort,db,auth,FieldValue,emulator:{authHost,projectId},
       ...(serve?{review:(payload,signal)=>runMemberReview(payload,signal,pool)}:{observe,timeoutMs:()=>timeout,review})});
+    if(split){
+      // Exercise Hosting's two independent backends on loopback. Real SDK,
+      // real HTTP, real emulator reservations. No hosted user or browser data.
+      const account=front;
+      const accountReader=async(path,authorization,signal)=>{
+        assert.ok(['/api/health','/api/usage'].includes(path));
+        const result=await fetch('http://'+host+':'+backendPort+path,{signal,redirect:'error',
+          headers:authorization?{authorization}:{}});
+        assert.ok(result.ok);
+        return result.json();
+      };
+      const engine=createMemberGateway({db,auth,FieldValue,observe,review,accountReader});
+      front=createHttpServer(async(req,res)=>{
+        if(req.url==='/api/health'){
+          const info=await accountReader('/api/health');
+          res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+          return res.end(JSON.stringify({...info,mode:'hosted_demo'}));
+        }
+        if(!req.url.startsWith('/api/rank56'))return account.emit('request',req,res);
+        if(req.method==='POST'){
+          assert.equal(req.headers.origin,'http://'+host+':'+front.address().port);
+          req.headersDistinct.origin=['https://factaiwrite.web.app'];
+        }
+        engine.emit('request',req,res);
+      });
+    }
     if (!serve) front.prependListener('request',req=>{
       const token=req.headers.authorization?.split(' ')[1];
       if(token)markers.add(token);
     });
-    front.listen(serve?Number(process.env.R56_PORT || 0):0,host);
+    front.listen(Number(process.env.R56_PORT || 0),host);
     await once(front,'listening');
+    if(!serve)console.log('Local test editor  http://'+host+':'+front.address().port+'/#editor');
     return {origin:'http://'+host+':'+front.address().port,send,close};
   } catch(error) {
     await close();
@@ -336,7 +366,8 @@ async function reviews(page, {origin,send}, requests, failures) {
   let count=0, chars=0, paidChars=0, firstKey;
   const health = await page.evaluate(()=>window.HWTServiceHealth);
   assert.equal(health.accounts,'firebase');
-  assert.equal(health.review_engine,'rank56');
+  assert.equal(health.review_engine,split?undefined:'rank56');
+  if(split)await page.waitForFunction(()=>window.HWTEditor.usesR56);
   assert.equal(health.payments,'off');
   assert.equal(await $('#rank56-summary').count(),0);
   assert.deepEqual(await $('#genre option').evaluateAll(options=>options.map(o=>[o.value,o.textContent])),
@@ -475,12 +506,12 @@ async function reviews(page, {origin,send}, requests, failures) {
       const proposal=data.rewrite?.preview??preview;
       assert.equal(await $('#r56-whole').textContent(),data.rewrite?'문단 재작성':'문단별 비교');
       await $('#r56-whole').click();
-      assert.ok(await $('#preview').textContent()===proposal);
       if(data.rewrite){
-        const {checkCombinations}=await import('./r56-member-selection.mjs');
+        const {checkCombinations,confirmPlan}=await import('./r56-member-selection.mjs');
+        await confirmPlan(page,text,data.rewrite);
         await checkCombinations(page,text,data);
         console.log('PASS paragraph combinations',data.rewrite.combinations);
-      }
+      }else assert.equal(await $('#preview').textContent(),proposal);
       await $('#r56-basic').click();
       assert.ok(await $('#preview').textContent()===preview);
       await $('#r56-whole').click();

@@ -482,6 +482,7 @@ export async function integrate(native, stages, extra, workers, input, core) {
   }
   const pending=[];
   const verified=new Map();
+  const questions=[...verification.prompts];
   let selected=0, held=0, stylePassed=0;
   for (const [i,o] of items.entries()) {
     const chosen=o.nativeIds.some(id=>a.previewIds.includes(id));
@@ -507,6 +508,17 @@ export async function integrate(native, stages, extra, workers, input, core) {
       if (rows[o.n-1].locked) evidence.reasons.push('protected');
       if (o.nativeIds.length && !o.nativeIds.some(k=>a.options[k].state==='pass'))
         evidence.reasons.push('native');
+      // Ask only about a regenerated, source-bound style frame. Never
+      // expose raw decoder text, protected spans or native vetoes.
+      const {rule,start,end,original,replacement}=o.patch;
+      if (['frame_nominal','frame_contracted'].includes(rule) &&
+          evidence.window===rule && !input[1].some(term=>a.rows[o.n-1].text.includes(term)) &&
+          !o.nativeIds.length && evidence.reasons.length===1 && evidence.reasons[0]==='meaning' &&
+          Math.min(evidence.scores.r54,evidence.scores.r55)>=.8 &&
+          Object.entries(evidence.scores.preference).every(([k,v])=>v>rows[o.n-1].baseline.scores.preference[k])) {
+        questions.push({n:o.n,kind:'style_review',reason:'문체 후보의 의미 판정이 일치하지 않아 원문을 유지했어요.',
+          choice:{rule,start,end,original,replacement,sentence:a.rows[o.n-1].text}});
+      }
     }
     const state=chosen ? 'selected' : o.nativeIds.length ?
       (o.nativeIds.every(id=>a.options[id].state==='held')?'held':'alternative') :
@@ -553,12 +565,15 @@ export async function integrate(native, stages, extra, workers, input, core) {
     (await workers[0].send(['net:editor',...input,false,edits])).value);
   if (rows.length>1) {
     const locks=rows.filter(r=>r.locked).map(r=>r.n);
-    for (const prompt of verification.prompts) if (prompt.kind==='polarity') locks.push(prompt.n);
+    for (const prompt of questions) if (prompt.choice) locks.push(prompt.n);
     const plan=(await workers[0].send(['net:paragraphs',...input,false,editor.edits,locks])).value;
     if(plan) editor.rewrite=plan;
   }
-  // Questions about facts or polarity remain read-only.
-  for (const prompt of verification.prompts) {
+  // One author decision per sentence. Never overlap a confirmed edit.
+  const prompted=new Set();
+  for (const prompt of questions.sort((a,b)=>a.n-b.n)) {
+    if (prompt.choice && prompted.has(prompt.n))continue;
+    if (prompt.choice)prompted.add(prompt.n);
     if (rows[prompt.n-1]?.locked===false && !editor.edits.some(e=>e.n<=prompt.n && e.last>=prompt.n))
       editor.notes.push(prompt);
   }

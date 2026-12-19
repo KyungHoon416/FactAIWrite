@@ -28,8 +28,19 @@ export function validate(data,edits,text,required) {
   authorChoices(data,edits,required);
 }
 
-// Intent is supplied by the author. Only a single inflected auxiliary can
-// be selected, and its span must be clear in both review modes.
+// Limit author-only style choices to reversible frames. Never accept
+// an arbitrary replacement just because the response calls it a question.
+function styleFrame(rule,from,to){
+  if(rule==='frame_nominal'){
+    const m=/^([가-힣 ]+)에 대한 (검토|확인|분석|점검|정리|조사)[을를] 실시(합니다|했습니다|하겠습니다)$/u.exec(from);
+    return m && to===m[1]+((m[1].at(-1).charCodeAt(0)-44032)%28?'을':'를')+' '+m[2]+m[3];
+  }
+  if(rule!=='frame_contracted')return false;
+  const m=/^([가-힣]+)([가-힣])는 시간을 가졌습니다$/u.exec(from);
+  return m && (m[2].charCodeAt(0)-44032)%588===20*28 &&
+    to===m[1]+String.fromCharCode(m[2].charCodeAt(0)+(6-20)*28+20)+'습니다';
+}
+
 function authorChoices({choices=[],analysis,original},edits,required=[]) {
   if(!Array.isArray(choices))throw Error();
   if(!choices.length)return [];
@@ -38,12 +49,14 @@ function authorChoices({choices=[],analysis,original},edits,required=[]) {
   let cursor=0;
   return choices.map(c=>{
     const {n,sentence,original:from,replacement:to}=c;
+    const style=c.rule!==undefined;
     const start=offsets[c.start],end=offsets[c.end];
     if(!Number.isInteger(c.start)||!Number.isInteger(c.end)||start==null||end==null||
        start<cursor || end<=start || !Number.isInteger(n) || n<1 || n>analysis.rows.length ||
-       !analysis.notes.some(item=>item.kind==='polarity' && item.n===n) ||
-       original.slice(start,end)!==from || !/^안았(?:다|습니다)$/u.test(from) || to!=='않'+from.slice(1) ||
-       typeof sentence!=='string' || !sentence.includes(from) || !original.slice(0,start).endsWith('지 ') ||
+       !analysis.notes.some(item=>item.kind===(style?'style_review':'polarity') && item.n===n) ||
+       original.slice(start,end)!==from || typeof sentence!=='string' || !sentence.includes(from) ||
+       (style ? !styleFrame(c.rule,from,to) || !sentence.endsWith(from+'.') :
+         !/^안았(?:다|습니다)$/u.test(from) || to!=='않'+from.slice(1) || !original.slice(0,start).endsWith('지 ')) ||
        sentence.lastIndexOf(from)>start || !original.startsWith(sentence,start-sentence.lastIndexOf(from)) ||
        edits.some(e=>e.start<end && e.end>start))throw Error();
     for(const term of required) {
@@ -52,7 +65,7 @@ function authorChoices({choices=[],analysis,original},edits,required=[]) {
         if(i<end && i+term.length>start)throw Error();
     }
     cursor=end;
-    return {n,last:n,start,end,from,to,category:'맞춤법',kind:'직접 선택한 부정 표현',
+    return {n,last:n,start,end,from,to,category:style?'문체':'맞춤법',kind:style?'직접 선택한 문체':'직접 선택한 부정 표현',
       sources:[n+'번 문장 · 사용자 확인'],on:false};
   });
 }
@@ -62,7 +75,8 @@ function intentPanel(root,data,choices,refresh) {
     const box=el('section',null,'r56-intent');
     const heading=el('strong',choice.n+'번 문장 · 뜻을 확인해 주세요');
     const source=el('p',data.choices[i].sentence);
-    const help=el('p','부정하는 뜻이라면 ‘'+choice.to+'’로 바꿔 주세요.');
+    const help=el('p',choice.category==='문체'?
+      '문체 제안의 의미 판정이 일치하지 않았어요. 뜻이 같을 때만 선택해 주세요.':'부정하는 뜻이라면 ‘'+choice.to+'’로 바꿔 주세요.');
     const button=el('button');
     button.type='button';
     button.addEventListener('click',()=>{
@@ -99,9 +113,20 @@ function comparison(root,text,basic,alternative,select,{member=false,choices=[],
   head.append(tabs,count);
   const cards=el('div',null,'r56-blocks');
   cards.id='r56-blocks';
+  let confirm,confirmed=edits.some(e=>e.on);
   if(rewrite?.composition_check){
-    const notice=el('div','문단별 검토와 글 전체의 의미 판정이 달랐어요. 원문과 비교해 대상과 시점이 그대로인지 확인한 뒤 적용해 주세요.','r56-composition-check');
+    const notice=el('div',rewrite.review_reason+' 대상과 시점, 행동의 주체를 원문과 비교해 주세요.','r56-composition-check');
     notice.setAttribute('role','note');
+    confirm=el('button','뜻을 확인하고 이 안 선택');
+    confirm.type='button';
+    confirm.addEventListener('click',()=>{
+      if(!active || confirm.disabled || confirm.hidden)return;
+      confirmed=true;
+      for(const e of edits)e.on=true;
+      confirm.hidden=true;
+      select(edits,'직접 확인한 문단안을 선택했어요.');
+    });
+    notice.append(confirm);
     cards.append(notice);
   }
   whole.setAttribute('aria-controls',cards.id);
@@ -199,6 +224,10 @@ function comparison(root,text,basic,alternative,select,{member=false,choices=[],
     }
     let selected=0;
     let available=0;
+    if(confirm){
+      confirm.hidden=confirmed;
+      confirm.disabled=applied;
+    }
     for(const {card,toggle,group,manual,draw} of controls) {
       draw?.();
       if(!group.length)continue;
@@ -206,9 +235,9 @@ function comparison(root,text,basic,alternative,select,{member=false,choices=[],
       const on=group.every(e=>e.on);
       if(on)selected++;
       card.dataset.selected=String(on);
-      toggle.disabled=applied;
+      toggle.disabled=applied || Boolean(confirm && !confirmed);
       toggle.setAttribute('aria-pressed',String(on));
-      toggle.textContent=on?(applied?'반영 완료':'✓ 반영 중'):
+      toggle.textContent=on?(applied?'반영 완료':'✓ 반영 중'):confirm&&!confirmed&&!applied?'확인 필요':
         manual.some(e=>e.on)?'직접 선택만 반영':'원문 유지';
     }
     count.textContent='제안이 있는 문단 '+available+'개 중 '+selected+'개 '+(applied?'반영':'선택');
@@ -252,6 +281,11 @@ export function reviewPlans(data,basic,required,normalize){
     seen.add(rewrite.preview);
     const edits=normalize({...data,edits:rewrite.edits,preview:rewrite.preview});
     validateRewrite({...data,rewrite},basic,edits,required);
+    if(rewrite.composition_check!==undefined && rewrite.composition_check!==true)throw Error();
+    if(rewrite.composition_check){
+      if(rewrite.status!=='review' || typeof rewrite.review_reason!=='string' || !rewrite.review_reason.trim())throw Error();
+      for(const e of edits)e.on=false;
+    }else if(rewrite.review_reason!==undefined || (rewrite.status!==undefined && rewrite.status!=='pass'))throw Error();
     return {rewrite,edits};
   });
 }
@@ -302,7 +336,7 @@ export function memberReview(data,basic,plans,required,select){
         const focus=rewrite.edits.some(e=>e.rule==='clause_topic'||e.rule==='clause_subject');
         const label=focus?'주제와 서술 구조 변경':split?'행동과 목적 분리':links.length?'문장 연결 '+links.join(', '):
           rewrite.edits.some(e=>e.rule==='clause_steps')?'문장 분리':move?'어순 조정':'표현 조정';
-        picker.add(new Option((i?'대안 '+i:'추천안')+' · '+label+(rewrite.composition_check?' · 의미 확인 필요':''),String(i)));
+        picker.add(new Option((i?'대안 '+i:rewrite.composition_check?'검토안':'추천안')+' · '+label+(rewrite.composition_check?' · 의미 확인 필요':''),String(i)));
       });
       picker.addEventListener('change',()=>{
         if(picker.disabled)return;
@@ -408,7 +442,7 @@ export function mount() {
     },{choices,rewrite})?.update;
     const questions=a.notes.filter(note=>note.kind==='question');
     const notes=a.notes.filter(note=>note.kind!=='question' &&
-      !(note.kind==='polarity' && data.choices?.some(c=>c.n===note.n)));
+      !(['polarity','style_review'].includes(note.kind) && data.choices?.some(c=>c.n===note.n)));
     if(questions.length) {
       const prompts=el('details');
       prompts.append(el('summary','자기소개서를 구체화할 질문 '+questions.length+'개'));

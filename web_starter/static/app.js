@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id), src = $('source'), preview = $('preview');
   const execution=$('execution');
-  let localR56=null, memberR56=false, memberReview=null;
+  let localR56=null, memberR56=false, memberReview=null, hostedCheck=null;
   const usesR56=()=>!!localR56||memberR56==='rank56';
   let pending=null, limited=false, resultSummary=null, coverageDetails=null;
   function cancelReview(){
@@ -125,6 +125,7 @@
     return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
   }
   function validation(){
+    if(memberR56==='starting' && !sampleDraft)return 'R56 교정 서버에 연결하고 있습니다.';
     if(memberR56==='unavailable' && !sampleDraft)
       return '회원 교정 서버에 연결되지 않았어요. 원문을 전송하지 않았습니다. 연결을 확인한 뒤 다시 열어 주세요.';
     if(Array.from(src.value).length>(usesR56()?1000:20000))return usesR56()?
@@ -140,7 +141,7 @@
   function buttons(){
     const rows=decisions(),error=validation(),selected=rows.filter(e=>e.on).length;
     $('input-error').textContent=error; src.setAttribute('aria-invalid',String(!!error));
-    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(usesR56()?' / 1,000자':' / 20,000자');
+    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(usesR56()||memberR56?' / 1,000자':' / 20,000자');
     execution.setAttribute('aria-busy',String(!!pending));
     const member=!!window.HWTPortal?.canReview();
     localR56?.update(edits,applied);
@@ -148,7 +149,7 @@
     const locked=!member||!!sampleDraft;
     if(src.readOnly!==locked)src.readOnly=locked;
     if($('upload').disabled!==locked)$('upload').disabled=locked;
-    $('review').disabled=!!pending||original!==null||((member||memberR56==='unavailable')&&!!error);
+    $('review').disabled=!!pending||original!==null||((member||memberR56)&&!!error);
     const composing=inPlace&&original===null&&member&&!sampleDraft;
     $('step-input').classList.toggle('in-place',composing);
     $('review').textContent=pending?'분석 중…':composing?'교정하기':'기본 교정 →';
@@ -571,6 +572,30 @@
     }
   });
   reset();
+  function enableRank56(){
+    memberR56='rank56';
+    if(!$('genre').querySelector('option[value="academic"]'))$('genre').add(new Option('논문','academic'));
+    const view=$('editor-view');
+    view.querySelector('.desk-compose-title').textContent='문장 교정 · 문단 재작성';
+    view.querySelector('.desk-no-edits').textContent='교정 결과를 확인해 보세요';
+    view.querySelector('#guide p').textContent='문장이나 문단별로 제안을 선택하거나 원문으로 되돌릴 수 있어요. ‘선택 적용’으로 확정한 뒤 ‘복사하기’로 결과를 복사하세요.';
+    if(!categories.includes('맞춤법'))categories.unshift('맞춤법');
+    buttons();
+  }
+  // Account readiness and R56 readiness are independent in Hosting. A cold
+  // worker must not delay sign-in or allow a document to reach the old API.
+  async function checkHostedReview(){
+    memberR56='starting';
+    buttons();
+    try{
+      const res=await fetch('/api/rank56/health',{credentials:'omit',redirect:'error',cache:'no-store',
+        referrerPolicy:'no-referrer',signal:AbortSignal.timeout(45000)});
+      const data=res.ok&&await res.json();
+      if(memberR56!=='starting')return;
+      if(data?.status==='ok'&&data.review_engine==='rank56'&&data.phase===10)return enableRank56();
+    }catch{ /* Do not send a document to probe a failed service. */ }
+    if(memberR56==='starting'){memberR56='unavailable';buttons();}
+  }
   // This bodyless health request also initializes sign-in and optional non-document analytics.
   window.readServiceHealth=async()=>{
     let data;
@@ -584,6 +609,10 @@
     }
     // A member gateway must explicitly identify its endpoint. A failed R56
     // request never retries against the old engine.
+    if(data.accounts==='firebase' && data.mode==='hosted_demo' && data.review_engine===undefined){
+      if(!usesR56()&&!hostedCheck)hostedCheck=checkHostedReview().finally(()=>{hostedCheck=null;});
+      return data;
+    }
     if(data.accounts==='firebase' && data.review_engine!=='rank56'){
       memberR56=data.review_engine==='legacy' && !usesR56()?false:'unavailable';
       buttons();
@@ -591,12 +620,8 @@
     }
     if(!usesR56() && data.review_engine==='rank56'){
       if(data.accounts==='firebase'){
-        memberR56='rank56';
-        if(!$('genre').querySelector('option[value="academic"]'))$('genre').add(new Option('논문','academic'));
-        const view=$('editor-view');
-        view.querySelector('.desk-compose-title').textContent='문장 교정 · 문단 재작성';
-        view.querySelector('.desk-no-edits').textContent='교정 결과를 확인해 보세요';
-        view.querySelector('#guide p').textContent='문장이나 문단별로 제안을 선택하거나 원문으로 되돌릴 수 있어요. ‘선택 적용’으로 확정한 뒤 ‘복사하기’로 결과를 복사하세요.';
+        enableRank56();
+        return data;
       }else if(data.mode==='local_demo' && data.accounts==='off' && location.hostname==='127.0.0.1'){
         const module=await import('./r56-editor.mjs');
         if(usesR56())return data;

@@ -9,6 +9,33 @@ import { createMemberGateway } from '../scripts/r56-member.mjs';
 const host='127.0.0.1';
 const marker='private-review-input';
 const valid={text:marker,genre:'general',required:[]};
+test('dedicated R56 service isolates account routes and requires site origin and a request key',async t=>{
+  let reads=0,checks=0;
+  const server=createMemberGateway({
+    accountReader(){reads++;throw Error();}, db:{},FieldValue:{},
+    auth:{async verifyIdToken(){checks++;throw Object.assign(Error(),{code:'auth/invalid-id-token'});}}
+  });
+  server.listen(0,host);
+  await once(server,'listening');
+  t.after(()=>{server.close();server.closeAllConnections();});
+  const base='http://'+host+':'+server.address().port;
+  const health=await fetch(base+'/api/rank56/health');
+  assert.equal(health.headers.get('cache-control'),'no-store');
+  assert.equal((await health.json()).review_engine,'rank56');
+  for(const url of ['/api/usage','/api/health','/api/payments','/','/runtime.zip'])
+    assert.equal((await fetch(base+url)).status,403);
+  assert.equal((await fetch(base+'/api/ai-review')).status,410);
+  const headers={'x-ai-consent':'review-once-v1','content-type':'application/json',authorization:'Bearer test'};
+  const post=async h=>(await fetch(base+'/api/rank56',{method:'POST',headers:{...headers,...h},body:JSON.stringify(valid)})).status;
+  assert.equal(await post({}),403);
+  assert.equal(await post({origin:'https://factai.co.kr.evil.test'}),403);
+  assert.equal(await post({origin:'https://factai.co.kr'}),422);
+  for(const origin of ['https://factai.co.kr','https://www.factai.co.kr','https://factaiwrite.web.app','https://factaiwrite.firebaseapp.com'])
+    assert.equal(await post({origin,'idempotency-key':randomUUID()}),401);
+  assert.equal(checks,4);
+  assert.equal(reads,0);
+});
+
 async function setup(t) {
   const traffic=[];
   let engines=0, authChecks=0, writes=0;

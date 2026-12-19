@@ -10,7 +10,11 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { networkBridge, networkJobs, integrate } from './r56-networks.mjs';
 
-const zipHash = 'b777b3be6ee6d70ea10b856355cb2ce0526f1b4ef81969d88b957191f5867d4e';
+// The dedicated service gets the byte-preserving allowlist from deploy/r56.
+// Local work and QA always require the complete, authenticated handoff.
+export const runtimeHash = '94d6545296537f9d7308f65ce7a710f50f3745a28267a735628317259ff5c6b4';
+const zipHash = process.env.R56_BUNDLE==='runtime' ? runtimeHash :
+  'b777b3be6ee6d70ea10b856355cb2ce0526f1b4ef81969d88b957191f5867d4e';
 export const archive = resolve(process.env.R56_ZIP || join(homedir(), 'Downloads/HWT_FULL_v5_r56.zip'));
 const venv = fileURLToPath(new URL('../.venv/bin/python', import.meta.url));
 const python = process.env.R56_PYTHON || (existsSync(venv) ? venv : 'python3');
@@ -52,6 +56,13 @@ class Resources:
                 spec.origin = os.path.join(sys.argv[2], os.path.basename(spec.origin))
                 return spec
 sys.meta_path.insert(0, Resources)
+# The release excludes the training corpus. Only the original generator
+# directory constant is imported by unified_editorial.load_generator().
+if ${process.env.R56_BUNDLE==='runtime'?'True':'False'}:
+    from pathlib import Path
+    config=types.ModuleType('clre.train_style_generator_v50')
+    config.MODEL=Path(sys.argv[2]).parent/'models/style_generator_v50'
+    sys.modules[config.__name__]=config
 from clre import audit48 as engine
 ${networkBridge}
 

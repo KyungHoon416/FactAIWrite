@@ -15,19 +15,21 @@ const types={
 export function editorResponse(text,{integration,counts,audit56:a,ms}) {
   const {editor:{preview,edits,notes},counts:net}=integration;
   const polarity=new Set(notes.filter(item=>item.kind==='polarity').map(item=>item.n));
+  const styleReview=new Set(notes.filter(item=>item.kind==='style_review').map(item=>item.n));
   const descriptions={opening:'첫 표현 반복',ending:'종결 어미 반복',abstract:'추상적 표현',phrase:'관용적 표현'};
   const rows=a.rows.map((row,i)=>{
     const changes=edits.filter(e=>e.n<=i+1 && e.last>=i+1);
     const issues=new Set(row.issues.map(k=>Object.hasOwn(descriptions,k)?descriptions[k]:k));
     if(polarity.has(i+1))issues.add('부정 표현 확인');
+    if(styleReview.has(i+1))issues.add('문체 의미 확인');
     for(const e of changes)issues.add({spelling:'맞춤법',spacing:'띄어쓰기',style:'문체'}[e.edit_type]);
     const state=changes.length?'수정 제안':row.locked?'인용문 또는 보호어 유지':
-      polarity.has(i+1)?'의미 확인 필요':
+      polarity.has(i+1)||styleReview.has(i+1)?'의미 확인 필요':
       row.stage==='held'?'문체 후보 검증 보류':row.stage==='protected'?'문장 재구성 제한':'원문 유지';
     return {n:i+1,issues:[...issues],state};
   });
   // Author choices are separate from approved edits and never preselected.
-  const choices=notes.filter(n=>n.kind==='polarity' && n.choice).map(n=>({n:n.n,...n.choice}));
+  const choices=notes.filter(n=>['polarity','style_review'].includes(n.kind) && n.choice).map(n=>({n:n.n,...n.choice}));
   return {engine:'rank56',original:text,preview,edits,rewrite:integration.editor.rewrite,choices,analysis:{
     rows,notes:notes.map(({choice,...note})=>note),detected:rows.filter(r=>r.issues.length).length,styleSignals:counts.detected,
     held:counts.held,retry:counts.retryPassed,candidates:net.candidates,

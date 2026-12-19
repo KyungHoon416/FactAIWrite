@@ -465,6 +465,37 @@ test('paragraph overlays retain basic corrections and reversible offsets across 
   });
 });
 
+test('phase 10: productive endings, connective boundaries, roles and author intent',local,async t=>{
+  const samples=[
+    ['plain past with different stems','academic','부품 검사가 완료됬다. 조사가 시작됬다. 원인이 확인됬다.',
+      '부품 검사가 완료됐다. 조사가 시작됐다. 원인이 확인됐다.'],
+    ['resource after an object','business','부품을 고치는데 필요한 시간은 2시간입니다. 화물을 옮기는데 필요한 인력은 세 명입니다.',
+      '부품을 고치는 데 필요한 시간은 2시간입니다. 화물을 옮기는 데 필요한 인력은 세 명입니다.'],
+    ['connective and unrelated predicate','general','그가 노래를 부르는데 비가 왔다. 글을 쓰는데 좋은 생각이 떠올랐다. 집에 가는데 필요한 사람이 불렀다.'],
+    ['quoted past','general','“행사가 연기됬다.”라는 기사를 봤습니다. 회의는 취소되지 않았습니다.'],
+    ['protected past','academic','실험은 4월에 완료됐다. 심사 일정은 연기됬다.',undefined,['연기됬다']],
+    ['separate companies and causality','business','자료를 확인햇습니다.\n해뜰물류는 6월 3일에 40상자를 배송했습니다. 다온상점은 30상자를 반품했습니다. 배송이 늦어졌기 때문에 계약을 연장하지 않았습니다.'],
+    ['person and implicit buyer','general','시료를 확인햇습니다.\n수리공은 자전거를 고쳤습니다. 집으로 돌아가는 길에 빵을 샀습니다. 비가 오면 소풍을 가지 않습니다.'],
+    ['contracted verbs need explicit intent','general','체육관에서 다리를 움직이는 시간을 가졌습니다. 운동장에서 공을 던지는 시간을 가졌습니다.']
+  ];
+  const results=await analyzeBatch(samples.map(([,genre,text,,required=[]])=>({text,genre,required})),
+    {all:true,reference:true,timeout:90000});
+  for(const [i,[name,,text,expected=text.replace('햇습니다','했습니다'),required=[]]] of samples.entries())
+    await t.test(name,()=>{
+      const result=results[i],data=editorResponse(text,result);
+      assert.deepEqual(result.audit56,result.reference.audit56);
+      assert.equal(data.preview,expected);
+      assert.equal(data.rewrite,undefined);
+      if(name==='contracted verbs need explicit intent'){
+        assert.deepEqual(data.choices.map(c=>c.replacement),['움직였습니다','던졌습니다']);
+        validateEditor(data,[],text,required);
+        const altered=structuredClone(data);
+        altered.choices[0].replacement='움직이지 않았습니다';
+        assert.throws(()=>validateEditor(altered,[],text,required));
+      }else assert.deepEqual(data.choices,[]);
+    });
+});
+
 test('HTTP review requires consent, rejects metadata, and isolates cancelled requests',async()=>{
   let calls=0;
   const server=localEditor({analyze:async(_,{signal})=>{

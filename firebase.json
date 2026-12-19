@@ -101,6 +101,14 @@
     ],
     "rewrites": [
       {
+        "source": "/api/rank56{,/**}",
+        "run": {"serviceId": "hwt-r56", "region": "asia-northeast3"}
+      },
+      {
+        "source": "/api/ai-review{,/**}",
+        "run": {"serviceId": "hwt-r56", "region": "asia-northeast3"}
+      },
+      {
         "source": "/api/payments/welcome/return",
         "run": {"serviceId": "factai-pg", "region": "asia-northeast3"}
       },

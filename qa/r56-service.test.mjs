@@ -79,6 +79,9 @@ test('membership checks paragraph subsets and manual choices before charging',lo
   assert.equal(result.rewrite.combinations,2);
   for(const change of [
     editor=>{editor.rewrite.combinations++;},
+    editor=>{editor.rewrite.status='review';},
+    editor=>{editor.rewrite.composition_check=true;},
+    editor=>{editor.rewrite.review_reason='판정 불일치';},
     editor=>{editor.rewrite.changed++;},
     editor=>{editor.rewrite.paragraphs++;},
     editor=>{editor.rewrite.edits.at(-1).state='held';},

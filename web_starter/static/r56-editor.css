@@ -80,3 +80,5 @@
   .r56-report dd{font-size:20px}
 }
 @media(max-width:365px){.r56-report dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.r56-composition-check button{display:block;margin-top:8px;padding:8px 12px;background:white;color:inherit;border:1px solid currentColor;border-radius:8px;cursor:pointer}
+.r56-composition-check button[hidden]{display:none}

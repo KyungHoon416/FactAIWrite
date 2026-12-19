@@ -1,4 +1,4 @@
-// Same-origin, loopback-only front end for the existing member server.
+// Same-origin member gateway. The local entry point stays loopback-only.
 // Account, payment, preference and static requests keep their original routes.
 // A review body is never forwarded to the legacy service or to Firebase.
 import { randomUUID } from 'node:crypto';
@@ -14,6 +14,8 @@ import { reserveUsage } from './r56-usage.mjs';
 
 const host = '127.0.0.1';
 const path = '/api/rank56';
+const origins = new Set(['https://factai.co.kr','https://www.factai.co.kr',
+  'https://factaiwrite.web.app','https://factaiwrite.firebaseapp.com']);
 const limit = 256 * 1024;
 const secure = {
   'content-type':'application/json; charset=utf-8', 'cache-control':'no-store',
@@ -124,18 +126,18 @@ function memberInfo(port,route,authorization,signal) {
   });
 }
 
-function reviewHeaders(req) {
+function reviewHeaders(req,hosted) {
   const h=req.headersDistinct;
   const single=name=>h[name]?.length===1 ? h[name][0] : undefined;
   if (req.url!==path || req.method!=='POST' || single('x-ai-consent')!=='review-once-v1') throw fail(403);
   const authorization=single('authorization');
   if (!/^Bearer [^\s,]{1,4096}$/i.test(authorization||'')) throw fail(401);
-  if (h.origin && single('origin')!=='http://'+req.headers.host) throw fail(403);
+  if (hosted ? !origins.has(single('origin')) : h.origin && single('origin')!=='http://'+req.headers.host) throw fail(403);
   if (h['sec-fetch-site'] && !['same-origin','none'].includes(single('sec-fetch-site'))) throw fail(403);
   if (h['content-type']?.length>1 || h['idempotency-key']?.length>1) throw fail(400);
   if (single('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json') throw fail(415);
   if (Number(single('content-length'))>limit) throw fail(413);
-  const key=single('idempotency-key')??randomUUID();
+  const key=single('idempotency-key')??(hosted?'':randomUUID());
   if (!/^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15})$/.test(key)) throw fail(422);
   return {authorization,key:key.replaceAll('-','')};
 }
@@ -166,18 +168,24 @@ function statusFor(error) {
   return Object.hasOwn(messages,error?.status) ? Number(error.status) : 503;
 }
 
-export function createMemberGateway({backendPort,auth,db,FieldValue,emulator,review=runMemberReview,
+export function createMemberGateway({backendPort,auth,db,FieldValue,emulator,review=runMemberReview,accountReader,
                                       observe=()=>{},timeoutMs=30000}) {
-  if (!Number.isInteger(backendPort) || backendPort<1 || backendPort>65535 || !auth || !db || !FieldValue)
-    throw Error('A local member server and Firebase Admin are required.');
+  // The standalone Cloud Run service never proxies browser requests. Only
+  // two fixed, bodyless reads go to the existing account service.
+  const hosted=typeof accountReader==='function';
+  if (!auth || !db || !FieldValue || (hosted ? emulator || backendPort!==undefined :
+    !Number.isInteger(backendPort) || backendPort<1 || backendPort>65535))
+    throw Error('Expected one member backend and Firebase Admin.');
+  const readAccount=accountReader || ((...args)=>memberInfo(backendPort,...args));
   const accepted=[];
   const hosting=emulator && localHosting(emulator);
   let active=0,reading=0;
   async function handle(req,res,controller) {
     const {signal}=controller;
     const port=req.socket.localPort;
-    if (![host,'::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
-        req.headersDistinct.host?.length!==1 || ![host+':'+port,'localhost:'+port].includes(req.headers.host) ||
+    if (req.headersDistinct.host?.length!==1 ||
+        (!hosted && (![host,'::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
+        ![host+':'+port,'localhost:'+port].includes(req.headers.host))) ||
         !req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) throw fail(403);
     let route;
     try {
@@ -186,14 +194,17 @@ export function createMemberGateway({backendPort,auth,db,FieldValue,emulator,rev
     } catch { throw fail(400); }
     if (route.startsWith('/api/ai-review') || route.startsWith('/api/review') || route.startsWith('/api/accept')
         || /^\/api\/documents(?:\/|$)/.test(route)) throw fail(410);
+    if(hosted && req.url==='/api/rank56/health' && req.method==='GET')
+      return reply(res,200,JSON.stringify({status:'ok',review_engine:'rank56',version:'5.0 r56',phase:10}));
+    if(hosted && route!==path)throw fail(403);
     if (route==='/api/health' && req.method==='GET') {
-      const health=await memberInfo(backendPort,'/api/health',null,signal);
+      const health=await readAccount('/api/health',null,signal);
       if (health.status!=='ok' || health.accounts!=='firebase') throw fail(503);
       return reply(res,200,JSON.stringify({...health,review_engine:'rank56'}));
     }
     if (hosting?.(req,res)) return;
     if (route!==path) return proxy(req,res,backendPort);
-    const {authorization,key}=reviewHeaders(req);
+    const {authorization,key}=reviewHeaders(req,hosted);
     const now=Date.now();
     while (accepted.length && accepted[0]<=now-60000) accepted.shift();
     if (accepted.length>=60) throw fail(429);
@@ -208,8 +219,8 @@ export function createMemberGateway({backendPort,auth,db,FieldValue,emulator,rev
     catch (e) { throw fail(e?.code?.startsWith('auth/')?401:503); }
     if (!uid) throw fail(401);
     const [usage,health]=await Promise.all([
-      memberInfo(backendPort,'/api/usage',authorization,signal),
-      memberInfo(backendPort,'/api/health',null,signal)
+      readAccount('/api/usage',authorization,signal),
+      readAccount('/api/health',null,signal)
     ]);
     if (health.accounts!=='firebase' || health.status!=='ok') throw fail(503);
     signal.throwIfAborted();

@@ -228,6 +228,20 @@ export async function checkSelections({page,submit,hour,failures}) {
   return {durationMs,tokenRenewed};
 }
 
+export async function confirmPlan(page,text,plan){
+  const notice=page.locator('.r56-composition-check');
+  assert.equal(await notice.count(),Number(Boolean(plan.composition_check)));
+  if(plan.composition_check){
+    assert.equal(plan.status,'review');
+    assert.ok(await notice.isVisible());
+    assert.equal(await page.locator('#preview').textContent(),text);
+    assert.equal(await page.locator('#r56-blocks button[aria-pressed=true]').count(),0);
+    assert.equal(await page.locator('#r56-blocks .r56-block-title button:enabled').count(),0);
+    await notice.getByRole('button').click();
+  }else assert.equal(plan.status,'pass');
+  assert.equal(await page.locator('#preview').textContent(),plan.preview);
+}
+
 export async function checkCombinations(page,text,data){
   const $=selector=>page.locator(selector);
   const proposal=data.rewrite.preview;
@@ -293,7 +307,7 @@ export async function checkCorpus({page,submit}){
       assert.ok(data.rewrite);
       const plan=data.rewrite;
       await $('#r56-whole').click();
-      assert.ok(await $('#preview').textContent()===plan.preview);
+      await confirmPlan(page,src,plan);
       const checkNotice=async option=>{
         const notice=$('.r56-composition-check');
         assert.equal(await notice.count(),Number(Boolean(option.composition_check)));
@@ -311,7 +325,7 @@ export async function checkCorpus({page,submit}){
         'layout_purpose','layout_observe','layout_anchor','layout_object','decoder47_coord',
         'layout_companion','layout_count','layout_joint','layout_standard','layout_setting',
         'layout_pace','layout_relation','layout_interval','layout_date','layout_unit',
-        'clause_topic','clause_subject','clause_steps','clause_work','clause_report','clause_event']);
+        'clause_topic','clause_subject','clause_steps','clause_work','clause_report','clause_event','clause_definition','clause_parallel']);
       const picker=$('#r56-variants');
       const alternatives=plan.alternatives||[];
       const structure=({edits})=>edits.filter(e=>optional.has(e.rule) && (e.n!==e.last ||
@@ -328,7 +342,7 @@ export async function checkCorpus({page,submit}){
         assert.equal(replay(src,other.edits),other.preview);
         assert.equal(replay(src,[...other.edits.filter(e=>!optional.has(e.rule)),...data.choices]),clean);
         await picker.selectOption(String(i+1));
-        assert.equal(await $('#preview').textContent(),other.preview);
+        await confirmPlan(page,src,other);
         await checkNotice(other);
         await checkCombinations(page,src,{rewrite:other});
         stats.combinations+=other.combinations;
