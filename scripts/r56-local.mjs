@@ -15,7 +15,8 @@ const types={
 export function editorResponse(text,{integration,counts,audit56:a,ms}) {
   const {editor:{preview,edits,notes},counts:net}=integration;
   const polarity=new Set(notes.filter(item=>item.kind==='polarity').map(item=>item.n));
-  const styleReview=new Set(notes.filter(item=>item.kind==='style_review').map(item=>item.n));
+  const styleReview=new Set(notes.filter(item=>['style_review','rank56_review'].includes(item.kind))
+    .flatMap(item=>Array.from({length:(item.last??item.n)-item.n+1},(_,i)=>item.n+i)));
   const descriptions={opening:'첫 표현 반복',ending:'종결 어미 반복',abstract:'추상적 표현',phrase:'관용적 표현'};
   const rows=a.rows.map((row,i)=>{
     const changes=edits.filter(e=>e.n<=i+1 && e.last>=i+1);
@@ -26,13 +27,23 @@ export function editorResponse(text,{integration,counts,audit56:a,ms}) {
     const state=changes.length?'수정 제안':row.locked?'인용문 또는 보호어 유지':
       polarity.has(i+1)||styleReview.has(i+1)?'의미 확인 필요':
       row.stage==='held'?'문체 후보 검증 보류':row.stage==='protected'?'문장 재구성 제한':'원문 유지';
-    return {n:i+1,issues:[...issues],state};
+    const candidates=integration.rows?.[i]?.candidates??[];
+    const held=candidates.filter(c=>c.state==='held');
+    const reasons=new Set();
+    for(const {evidence} of held){
+      for(const reason of evidence.reasons){
+        if(['facts','rule','행동','대상','주체','protected','scope'].includes(reason))reasons.add('사실·문장 구조 보호');
+        if(['model','meaning','joint_check'].includes(reason))reasons.add('의미 보존 미확인');
+      }
+    }
+    if(held.length && !reasons.size)reasons.add('표현·문맥 검증 미통과');
+    return {n:i+1,issues:[...issues],state,candidates:candidates.length,held:held.length,reasons:[...reasons]};
   });
   // Author choices are separate from approved edits and never preselected.
-  const choices=notes.filter(n=>['polarity','style_review'].includes(n.kind) && n.choice).map(n=>({n:n.n,...n.choice}));
+  const choices=notes.filter(n=>['polarity','style_review','rank56_review'].includes(n.kind) && n.choice).map(n=>({n:n.n,...n.choice}));
   return {engine:'rank56',original:text,preview,edits,rewrite:integration.editor.rewrite,choices,analysis:{
     rows,notes:notes.map(({choice,...note})=>note),detected:rows.filter(r=>r.issues.length).length,styleSignals:counts.detected,
-    held:counts.held,retry:counts.retryPassed,candidates:net.candidates,
+    held:counts.held,heldCandidates:net.held,retry:counts.retryPassed,candidates:net.candidates,
     generated:a.generated56,limited:a.limited,elapsed:Math.round(ms.total),
     models:{document:net.document,checkOnly:net.checkOnly,skipped:net.skipped}
   }};

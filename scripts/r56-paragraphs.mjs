@@ -110,6 +110,9 @@ def register_score(units,genre,changes):
         length=len(left)+len(right)+len(e['replacement'])-len(e['original'])
         if genre=='academic':
             # Keep a method separate from its finding or interpretation.
+            # A generic past ending can obscure the boundary for flow17.
+            if re.match(r'(?:(?:이|그|해당|연구|관찰|실험|측정|조사|분석) )?(?:결과|결론|시사점|한계)(?:는|은|가|이|를|을|로|에서|도| )',right):
+                return -5
             method=r'(측정|기록|조사|비교|수집|확인|분석|산출|검토|분류|설정|유지)했(?:다|습니다)\.$'
             methods=[bool(re.search(method,x)) for x in (left,right)]
             if methods[0]!=methods[1] or ('결과' in roles and roles[0]!=roles[1]):score-=6
@@ -331,7 +334,9 @@ def clause_options(source,units,genre,patch):
             if parallel:yield join(4,'으며'+sep[1:],'event')
             if parallel and genre!='general':yield join(4,'으며 ','event')
 
-def phrase_options(units,genre,patch):
+schedule=r'(?:매주 [월화수목금토일]요일에|(?:매일 |매주 [월화수목금토일]요일 )?(?:오전|오후) [0-9]{1,2}시(?: [0-9]{1,2}분)?에|매달 [0-9]{1,2}일에)'
+
+def phrase_options(units,genre,patch,extended=False):
     """Project R56's decoded adjunct/argument orders onto adjacent phrases.
     No lexical substitutions. The source particles travel with their nouns."""
     from clre import korean_nlp as ko,style_core
@@ -349,6 +354,13 @@ def phrase_options(units,genre,patch):
         def swap(m,rule,reason):
             a,b=m.span(1)[0],m.span(2)[1]
             return patch(row,row,row['start']+a,row['start']+b,m[2]+' '+m[1],'layout_'+rule,reason)
+        if extended:
+            # R47 time/place slots. Only move a complete dated phrase and
+            # only in a single finite clause. Never move a bare number.
+            m=re.fullmatch(r'(?:[가-힣]{2,8}[은는] )?((?:[가-힣]{1,7} ){0,2}[가-힣]{2,9}에서) ('+schedule+r') (?:[가-힣]{1,9}[을를] )?[가-힣]{1,10}(?:니다|했다|었다|았다)\.',s)
+            if (m and not re.search(r'[은는이가을를] |부터 |까지 |마다 ',m[1])
+                and role(m[1])=='location_or_source'):
+                yield swap(m,'schedule','일정을 먼저 밝히고 장소를 행동 가까이에 두었어요.')
         # A companion and a frequency share the same event.
         m=re.match(r'(매주|매달|매일|매년|매번) ([가-힣]{2,8}[과와]) ',s)
         if (m and participant(m[2][:-1]) and role(m[2])=='coordination_or_comitative'
@@ -435,8 +447,12 @@ def layout_options(units,genre,patch):
         # and the second clause cannot acquire the time of the first.
         if not (timed[:3]==['#0','_','저는'] and place[2:5]==['#1','_','#0']):continue
         if re.search(r'고 |지만 |면서 |위해 |할 때 |(?:이|가) .*?(?:이|가) ',s):continue
-        m=re.match(r'((?:[가-힣]{1,8} ){0,3}[가-힣]{2,8}(?:은|는|이|가)) ((?:[가-힣]{1,6} )?기간 내내|매일|매주|매달|매년|[가-힣]{1,4}마다|[가-힣]{2,6}에서) ',s)
+        # Match the entire schedule before trying a shorter frequency.
+        # A partial match must not separate a weekday or clock time.
+        m=re.match(r'((?:[가-힣]{1,8} ){0,3}[가-힣]{2,8}(?:은|는|이|가)) ('+schedule+
+                   r'|(?:[가-힣]{1,6} )?기간 내내|매일|매주|매달|매년|[가-힣]{1,4}마다|[가-힣]{2,6}에서) ',s)
         if (m and (ko._particle(m[1].split()[-1]) or [None])[-1] in ('subject','topic')
+            and not re.match(r'(?:[월화수목금토일]요일|오전|오후|[0-9])',s[m.end():])
             and not m[1].endswith(('에는','에서는','로는','에게는','하는','있는','이라는'))
             and not re.search(r'했던 |하는 |어진 |있는 |하는데 |(?:된|는|을|를|에서) ',m[1])
             and not re.match('다음 |같은 |지난 ',m[1])
@@ -447,17 +463,78 @@ def layout_options(units,genre,patch):
             and not ko.COMPLEX.search(s) and re.fullmatch(r'[가-힣]{2,10}(?:했다|했습니다|합니다)\.',s[m.end():])):
             yield part(0,m.end(2),m[2]+' '+m[1],'layout_object','상황을 먼저 제시하고 목적어를 동사에 가깝게 두었어요.')
 
-def paragraph_options(source,units,genre,expand):
+def style_options(units,genre,patch,extended=False):
+    """Use individual R56 phrase paths even when the document lattice
+    rejected a combined edit. Preserve the original complements and tense."""
+    from clre import gen30,unified_editorial as u,style_core
+    for row in units:
+        s=row['text']
+        # A lexical adverb ending in -없이 isn't a negative predicate.
+        # Preserve the entire adverb in all source/target checks below.
+        guard=re.sub(r'(?<!\S)(?:끊임|변함|어김|아낌)없이 ', ' ',s)
+        if (len(s)>180 or not re.fullmatch(r'[가-힣 ,]+\.',s)
+            or style_core.SCOPE.search(s) or re.search(engine.guard,guard)
+            or re.search(r'때문|아니|따라서|결과로|다고 |라고 |다면 |경우|반면|하지만',s)):continue
+        def part(a,b,v,rule,why):
+            return patch(row,row,row['start']+a,row['start']+b,v,rule,why)
+        if not extended and not row['signals'] and not re.search(gen30.PAT,s) and not re.search(r'하기 위하여 |하였습니다[.]|하였으며 |[을를] 통하여 |하도록 하겠습니다[.]',s):continue
+        for e in u.propose(s,genre,False):
+            if (e['structure'] or e['rule'].startswith(('spelling_','spacing_'))
+                or len(e['replacement'])>=len(e['original'])):continue
+            yield part(e['start'],e['end'],e['replacement'],'phrase_'+e['rule'],e['reason'])
+        for m in re.finditer(gen30.PAT,s):
+            stem,form=m.groups()
+            suffix=gen30.decode(form)
+            if suffix and suffix==gen30.expected(stem,form):
+                yield part(m.start(),m.end(),stem+suffix,'gen30_suffix','명사와 서술어가 이어지는 표현을 간결하게 다듬었어요.')
+        # Restrict suffix transfer to the same inflection. In particular,
+        # never replace a progressive verb with a simple present predicate.
+        for m in re.finditer(r'(?<=[가-힣])(하기 위하여|하였습니다|하였으며|[을를] 통하여)(?=[ ,.])',s):
+            form=m[1]
+            suffix=gen30.decode(form)
+            if suffix and any(suffix==gen30.expected(stem,form) for stem in gen30.NOM.split('|')):
+                yield part(m.start(),m.end(),suffix,'gen30_ending','시제와 문장 연결을 유지하고 긴 어미를 줄였어요.')
+        if not extended and not set(row['signals']).intersection({'abstract','phrase','opening','ending','주어 반복'}):continue
+        for m in re.finditer(r'(?<!\S)([가-힣]{2,8})하기 위해서(?= )',s):
+            if gen30.decode('하기 위하여')=='하기 위해':
+                yield part(m.start(),m.end(),m[1]+'하기 위해','gen30_purpose','행동의 목적을 나타내는 표현을 줄였어요.')
+        if genre in ('resume','general'):
+            for m in re.finditer(r'(?<!\S)([가-힣]{2,6}해|만들어|이끌어|키워|쌓아) 나(가고|가며|갈|가는|가겠습니다)(?=[ .])',s):
+                if re.search(r'(?:가치|환경|기반|관계|역량|경험|문화|신뢰|사회|미래|성과|목표|능력)[을를] $',s[:m.start()]):
+                    yield part(m.start(),m.end(),m[1]+' '+m[2],'auxiliary_progress','이어지는 행동을 나타내는 보조 용언을 짧게 썼어요.')
+        # The transformer licenses N의 N -> N N. Restrict it to common
+        # process nouns, excluding possessors, proper names and participants.
+        for m in re.finditer(r'(?<!\S)([가-힣]{0,6}(?:기술|산업|경제|시장|환경|문화|제도|인공지능|서비스|분야|조직|사회))의 (성장|발전|변화|혁신|확산|개선|활성화|구조|규모|효율|동향|현황)(?=[이가은는을를에도])',s):
+            if compact_modifier():
+                yield part(m.start(),m.end(),m[1]+' '+m[2],'transformer15_process','이어지는 명사 사이의 조사를 덜어냈어요.')
+        if genre=='general':
+            m=re.search(r'(?<=[가-힣] )것입니다(?=\.$)',s)
+            if m and re.search(r'(?:[가-힣]+할|[가-힣]+될|있을|될|할|갈|나올|바뀔) $',s[:m.start()]):
+                yield part(m.start(),m.end(),'겁니다','modal_contraction','예상이나 가능성을 나타내는 어미를 짧게 썼어요.')
+        # In parallel action descriptions reuse decoder47's conjunction.
+        # Avoid time, condition and purpose clauses where simultaneity matters.
+        if (genre in ('resume','general') and 'abstract' in row['signals']
+            and '하고' in paragraph_tokens('병렬작업',0) and not re.search(r'동시|동안|함께|때|면서|기 위해|통해|따라',s)):
+            for m in re.finditer(r'(?<=[가-힣])하며 (?=[가-힣]{2,8}하는 (?:사람|인재|직원|[가-힣]+자|전문가)[이가은는] )',s):
+                yield part(m.start(),m.end(),'하고 ','decoder47_parallel_action','나란히 제시한 두 행동의 연결 어미를 다듬었어요.')
+        for m in re.finditer(r'(?<!\S)([가-힣]{2,8})하여(?= )',s):
+            if any(a.endswith('하여 ') and b==a[:-3]+'해 ' for _,a,b in engine.lex):
+                yield part(m.start(),m.end(),m[1]+'해','connective_contraction','연결 어미를 줄여 다음 동작과 자연스럽게 이었어요.')
+
+def paragraph_options(source,units,genre,expand,extended=False):
     from clre import paragraph18,structure47,document_context as dc,style_core,discourse,link34
     def patch(first,last,a,b,value,rule,reason):
         return dict(n=first['n'],last=last['n'],start=a,end=b,original=source[a:b],
                     replacement=value,rule=rule,reason=reason,edit_type='style')
-    if expand and len(units)>=3:
+    yield from style_options(units,genre,patch,extended)
+    if len(units)<2 and not extended:return
+    if expand:
         yield from layout_options(units,genre,patch)
         yield from clause_options(source,units,genre,patch)
-        yield from phrase_options(units,genre,patch)
+        yield from phrase_options(units,genre,patch,extended)
         yield from discourse_options(source,units,genre,patch)
         yield from prose_options(source,units,genre,patch)
+    if len(units)<2:return
     # Pair proposals must come from adjacent units in the same paragraph.
     # In particular, never infer a missing subject or deduplicate events.
     parsed,_=discourse.analyze(source)
@@ -578,7 +655,7 @@ def participant_change(left,right):
     return bool(a and a!=b)
 
 
-def paragraph_plan(original,required,genre,edits,locked):
+def paragraph_plan(original,required,genre,edits,locked,signals=None,vetoes=(),extended=False):
     from clre import document_editor as de,document_context as dc,unified_editorial as u,flow17,sem10
     from itertools import product
     # Treat verified basic edits as fixed. Generate and evaluate the
@@ -614,12 +691,24 @@ def paragraph_plan(original,required,genre,edits,locked):
                if e['preview_start']<b and e['preview_end']>a]
         units=de.units(block[0],[])
         address={(line.start()-a,line.end()-a):n for n,line in enumerate(lines,1) if a<=line.start()<line.end()<=b}
-        for unit in units:unit['n']=address.get((unit['start'],unit['end']))
-        blocked=(len(units)<2 or any(x['n'] not in owners for x in units)
+        for unit in units:
+            unit['n']=address.get((unit['start'],unit['end']))
+            owner=owners.get(unit['n'])
+            unit['signals']=signals[owner-1] if signals and owner else []
+        blocked=(not units or any(x['n'] not in owners for x in units)
             or any(lo<b and hi>a for lo,hi in protected)
             or any(term in block[0] for term in required))
         paragraphs.append((block,local,[] if blocked else units))
     if not any(units for _,_,units in paragraphs):return None
+    if extended and not edits:
+        # Raw decoder volume by itself is not evidence of a style issue.
+        # Check only editable rows. An unchanged quote cannot trigger a
+        # revision to an unrelated paragraph.
+        eligible=[r for _,_,units in paragraphs for r in units if owners[r['n']] not in locked]
+        repeated=sum('ending' in r['signals'] for r in eligible)>=3
+        timed=sum(bool(re.search(schedule,r['text'])) for r in eligible)>=2
+        if not (repeated or timed or any(set(r['signals']).intersection(
+                {'abstract','opening','phrase','주어 반복','긴 연결절','장문'}) for r in eligible)):return None
     def boundary(s,e):
         # sem10 counts terminal 했습니다/었습니다 but not the same past
         # morpheme in coordination. License only an exact, invertible ending
@@ -792,6 +881,10 @@ def paragraph_plan(original,required,genre,edits,locked):
                    for line in s.splitlines() if line.strip())
     def protect(s,t):
         return re.findall(engine.facts,s)==re.findall(engine.facts,t) and all(s.count(k)==t.count(k) for k in required)
+    remaining=max(0,5-len(edits))
+    def gain(parts):
+        if not extended:return 0
+        return min(remaining,sum(e['rule']!='decoder42_pause' for e in parts))
     reviewed=0
     pools=[]
     for block,local,units in paragraphs:
@@ -803,17 +896,27 @@ def paragraph_plan(original,required,genre,edits,locked):
             continue
         candidates=[]
         seen=set()
-        # Only expand multi-paragraph drafts with a verified basic correction.
-        for e in paragraph_options(p,units,genre,bool(edits) and len(paragraphs)>1):
+        # A style signal is an independent reason to run the decoders.
+        # Spelling errors and paragraph breaks are not prerequisites.
+        expand=extended or bool(edits) and len(paragraphs)>1 or any(
+            set(row['signals']).intersection({'abstract','phrase','opening','주어 반복','장문','긴 연결절'})
+            for row in units)
+        for e in paragraph_options(p,units,genre,expand,extended):
             if reviewed>=32:break
             if e['n']!=e['last']:
                 left=next(x['text'] for x in units if x['n']==e['n'])
                 right=next(x['text'] for x in units if x['n']==e['last'])
+                if (left.startswith(('저는 ','나는 ','우리는 ','저희는 ')) and
+                    right.startswith(left.split()[0]+' ') and right.split()[0] in e['replacement'].split()):continue
                 if genre=='general' and actor_risk(left,right):continue
                 if (genre!='general' and e['rule'] not in ('decoder47_nominal','decoder47_coord')
                     and participant_change(left,right)):continue
             if any(owners[q] in locked for q in range(e['n'],e['last']+1)):continue
             if any(a<e['end'] and b>e['start'] for a,b in local):continue
+            if vetoes:
+                lo=next(x['start'] for x in units if x['n']==e['n'])
+                hi=next(x['end'] for x in units if x['n']==e['last'])
+                if [owners[e['n']],owners[e['last']],p[lo:e['start']]+e['replacement']+p[e['end']:hi]] in vetoes:continue
             key=(e['start'],e['end'],e['replacement'])
             if key in seen:continue
             seen.add(key)
@@ -891,7 +994,7 @@ def paragraph_plan(original,required,genre,edits,locked):
                 if register<=-5:continue
                 variants.append((merit+ranker.score(p,t,genre)+register,trial))
             # Keep the unchanged choice available even in a crowded pool.
-            choices=[(0,[])]+sorted(choices[1:]+variants,key=lambda v:-v[0])[:7]
+            choices=[(0,[])]+sorted(choices[1:]+variants,key=lambda v:(-gain(v[1]),-v[0]))[:7]
         # The three short-input semantic networks are limited to 180
         # characters. Longer paragraphs use the two full-length networks
         # here, after all five have checked each new sentence-level edit.
@@ -910,7 +1013,8 @@ def paragraph_plan(original,required,genre,edits,locked):
         expanded=[(v+w,p+[q]) for v,p in beam for w,q in pool]
         def priority(item):
             score,blocks=item
-            return (-sum(any(map(structural,group)) for group in blocks),-score)
+            return (-gain(e for group in blocks for e in group),
+                    -sum(any(map(structural,group)) for group in blocks),-score)
         beam=sorted(expanded,key=priority)[:80]
     visited={}
     # A local pass is necessary, but *every* reachable paragraph subset
@@ -963,7 +1067,7 @@ def paragraph_plan(original,required,genre,edits,locked):
         dependencies[preview]={u.compose(original,subset)[0] for subset in subsets}
         signature=frozenset((e['start'],e['end'],e['replacement'].replace(',','')) for e in extra)
         if not any(signature==keys for keys,_ in plans):plans.append((signature,plan))
-        if len(plans)>=48 or len(groups)>4 or len(ranges)<2:break
+        if len(plans)>=48 or len(groups)>4:break
     if not plans:return None
     pairs=[pair for t,s in comparisons.items() for pair in ((s,t),(t,s))]
     labels=meaning(pairs)['labels']
@@ -977,15 +1081,27 @@ def paragraph_plan(original,required,genre,edits,locked):
         if conflicts:
             plan['composition_check']=True
             plan['review_reason']=('모든 문단을 합친 결과' if plan['preview'] in conflicts else '일부 문단을 합친 결과')+'에서 글 전체의 의미 판정이 일치하지 않았어요.'
-    # Structural coverage never outranks a conflict-free recommendation.
+    # Rank complete plans only after the document and every toggle combination
+    # have been checked. Fixed sentence edits occur exactly once in each plan.
+    # Five is a preference, never an acceptance threshold or a reason to join
+    # different alternatives. Above it, keep the existing editorial ordering.
+    def substantive(plan):
+        return [e for e in plan['edits'] if 'id' not in e and e['rule']!='decoder42_pause']
     def coverage(item):
         _,plan=item
-        spans=[e for e in plan['edits'] if 'id' not in e and e['rule']!='decoder42_pause']
+        spans=substantive(plan)
         def count(items):
             return len({i for i,(a,b) in enumerate(ranges) if any(a<=e['start']<b for e in items)})
-        return not plan.get('composition_check'),count(list(filter(structural,spans))),count(spans)
+        approved=plan['status']=='pass' and not plan.get('composition_check')
+        gain=min(remaining,len(spans)) if approved else 0
+        return approved,gain,count(list(filter(structural,spans))),count(spans)
     plans.sort(key=coverage,reverse=True)
     main,primary=plans.pop(0)
+    if extended:
+        if primary['status']!='pass' or not substantive(primary):return None
+        primary['extended_search']=True
+    if remaining and primary['status']=='pass' and substantive(primary):
+        primary['prefer_for_coverage']=True
     # Prefer new edits to subsets already reachable via paragraph toggles.
     # A secondary plan must preserve any required structural corrections.
     selected=[main]

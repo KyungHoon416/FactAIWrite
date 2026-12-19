@@ -476,10 +476,30 @@ async function reviews(page, {origin,send}, requests, failures) {
     assert.ok(coverage.includes('분석 문장 '+a.rows.length+'개'));
     assert.ok(coverage.includes('신규 생성 '+a.generated56+'개'));
     assert.ok(data.original===text && (expected===undefined || preview===expected));
-    assert.ok(await $('#preview').textContent()===preview);
+    const style=a.rows.some(r=>r.issues.some(k=>['abstract','phrase','opening','주어 반복'].includes(k)));
+    const gain=edits.length<5 && data.rewrite?.edits.some(e=>!('id' in e) && e.rule!=='decoder42_pause');
+    const recommended=(!edits.length || style || gain) && data.rewrite?.status==='pass' && !data.rewrite.composition_check;
+    const initial=recommended?data.rewrite:data;
+    assert.equal(await $('#preview').textContent(),initial.preview);
     assert.ok(Array.isArray(edits) && edits.every(edit=>edit.state==='pass'));
-    assert.equal(await $('#preview u').count(),edits.length);
-    assert.equal(await $('#list [role=checkbox]').count(),edits.length);
+    assert.ok(initial.edits.every(edit=>edit.state==='pass'));
+    assert.equal(await $('#preview u').count(),initial.edits.length);
+    assert.equal(await $('#list [role=checkbox]').count(),recommended?0:edits.length);
+    const changed=new Set(initial.edits.flatMap(e=>Array.from({length:e.last-e.n+1},(_,i)=>i+e.n)));
+    assert.equal(analysis.changed,changed.size);
+    assert.ok(coverage.includes('변경 '+changed.size+'개'));
+    assert.equal(await $('.r56-sentences li').count(),a.rows.length);
+    assert.equal(await $('.r56-intent button[aria-pressed=false]').count(),data.choices.length);
+    if(recommended)assert.equal(await $('#r56-whole').getAttribute('aria-pressed'),'true');
+    if(data.rewrite?.extended_search){
+      assert.ok(recommended && gain);
+      assert.ok(await $('.r56-style-note').isVisible());
+      await $('#r56-basic').click();
+      assert.equal(await $('#preview').textContent(),preview);
+      assert.equal(await $('.r56-style-note').isVisible(),false);
+      await $('#r56-whole').click();
+      assert.equal(await $('#preview').textContent(),initial.preview);
+    }
     if(count===0){
       const widthOk=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
       assert.ok(await widthOk());
@@ -499,10 +519,27 @@ async function reviews(page, {origin,send}, requests, failures) {
     if(count>1) paidChars+=size;
     await usage();
     stage=label+' choices';
+    if(texts || examples){
+      const buttons=$('.r56-intent button');
+      for(const [i,choice] of data.choices.entries()){
+        const button=buttons.nth(i);
+        await button.click();
+        assert.equal(await button.getAttribute('aria-pressed'),'true');
+        const chars=[...text];
+        for(const e of [...initial.edits,choice].sort((a,b)=>b.start-a.start)){
+          assert.equal(chars.slice(e.start,e.end).join(''),e.original);
+          chars.splice(e.start,e.end-e.start,...e.replacement);
+        }
+        assert.equal(await $('#preview').textContent(),chars.join(''));
+        await button.click();
+        assert.equal(await $('#preview').textContent(),initial.preview);
+      }
+      await usage();
+    }
     if(checkSelection){
       await checkSelection(data);
       await usage();
-    }else if(texts && (edits.length || data.rewrite)){
+    }else if((texts || examples) && (edits.length || data.rewrite)){
       const proposal=data.rewrite?.preview??preview;
       assert.equal(await $('#r56-whole').textContent(),data.rewrite?'문단 재작성':'문단별 비교');
       await $('#r56-whole').click();
@@ -519,7 +556,22 @@ async function reviews(page, {origin,send}, requests, failures) {
       await $('#editor-view[data-stage="done"]').waitFor();
       assert.ok(await $('#preview').textContent()===proposal);
       await usage();
+    }else if(!initial.edits.length && data.choices.length && (texts || examples)){
+      const chars=[...text];
+      for(const choice of data.choices.toReversed()){
+        assert.equal(chars.slice(choice.start,choice.end).join(''),choice.original);
+        chars.splice(choice.start,choice.end-choice.start,...choice.replacement);
+      }
+      for(const button of await $('.r56-intent button').all())await button.click();
+      await $('#accept').click();
+      await $('#editor-view[data-stage="done"]').waitFor();
+      assert.equal(await $('#preview').textContent(),chars.join(''));
+      await usage();
     }else if(edits.length){
+      if(recommended){
+        await $('#r56-basic').click();
+        assert.equal(await $('#preview').textContent(),preview);
+      }
       const row=$('#list [role=checkbox]').first();
       await row.press('Space');
       assert.ok(await $('#preview').textContent()!==preview);
@@ -544,11 +596,11 @@ async function reviews(page, {origin,send}, requests, failures) {
     console.log('PASS',label,JSON.stringify({
       size,genre,posts:1,rank56:analysis.rank56Calls,models:analysis.models,
       sentences:a.rows.length,detected:analysis.detected,candidates:analysis.candidates,held:analysis.held,
-      retry:analysis.retry,edits:edits.length,paragraphs:data.rewrite?.changed||0,choices:data.choices.length,
+      retry:analysis.retry,edits:edits.length,recommended:initial.edits.length,paragraphs:data.rewrite?.changed||0,choices:data.choices.length,
       changedSentences:analysis.changed,generated:a.generated56,
       warnings:a.warnings56.length,nativeMatchesEditor:a.preview===preview,engineMs:analysis.elapsed,wallMs:wall
     }));
-    return preview;
+    return initial.preview;
   }
   stage='starting usage';
   await usage();

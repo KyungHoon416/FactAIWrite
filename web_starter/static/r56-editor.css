@@ -20,6 +20,16 @@
 .r56-member .r56-intent strong{font-size:14px;color:#1647cc}
 .r56-member .r56-intent p{margin:0;overflow-wrap:anywhere}
 .r56-member .r56-intent p+p{font-size:14px}
+.r56-member .r56-intent .r56-proposal{font-size:16px;color:#133c96}
+.r56-member .r56-intent:has(.r56-proposal) button{grid-row:1/5}
+.r56-sentences{margin:0 0 16px;border:1px solid #dbe3ef;border-radius:14px;color:#314867;overflow-wrap:anywhere}
+.r56-sentences summary{padding:14px 16px;font-size:14px;font-weight:650;cursor:pointer;color:#183a73}
+.r56-sentences>p{margin:0 16px 12px;color:#536984;font-size:13px;line-height:1.55}
+.r56-sentences ol{margin:0;padding:0 16px 8px 38px;max-height:330px;overflow:auto}
+.r56-sentences li{border-top:1px solid #edf0f5;padding:10px 0;font-size:13px;line-height:1.6}
+.r56-sentences li p{margin:0 0 3px;color:var(--ink);font-size:15px}
+.r56-sentences strong{color:#1749bd;margin-right:10px}
+.r56-sentences small{display:block;font-size:13px;color:#586b84}
 .r56-member .r56-intent button{grid-area:1/2/4/3;margin:0;font-size:14px;font-weight:650}
 .r56-member .r56-intent button:hover:not(:disabled){background:#123fc9;color:white}
 .r56-member .r56-intent button[aria-pressed=true]:hover:not(:disabled){background:#edf3ff;color:#123fc9}
@@ -29,6 +39,7 @@
   .desk-heading>.r56-tabs button{flex:1;min-height:44px}
   .r56-member .r56-intent{grid-template-columns:minmax(0,1fr);padding:16px}
   .r56-member .r56-intent button{grid-area:auto;margin-top:8px}
+  .r56-member .r56-intent:has(.r56-proposal) button{grid-row:auto}
 }
 .r56-blocks{display:grid;gap:16px;margin-top:16px}
 .r56-blocks article{background:white;border:1px solid var(--line);border-radius:20px;padding:18px 22px}
@@ -82,3 +93,4 @@
 @media(max-width:365px){.r56-report dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .r56-composition-check button{display:block;margin-top:8px;padding:8px 12px;background:white;color:inherit;border:1px solid currentColor;border-radius:8px;cursor:pointer}
 .r56-composition-check button[hidden]{display:none}
+.r56-style-note{margin:0;padding:10px 14px;border-radius:10px;background:#f3f7ff;color:#344c75;font-size:14px;line-height:1.6}

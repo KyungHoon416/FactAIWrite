@@ -50,12 +50,18 @@ function authorChoices({choices=[],analysis,original},edits,required=[]) {
   return choices.map(c=>{
     const {n,sentence,original:from,replacement:to}=c;
     const style=c.rule!==undefined;
+    const native=c.rule==='rank56_review',last=native?c.last:n;
     const start=offsets[c.start],end=offsets[c.end];
     if(!Number.isInteger(c.start)||!Number.isInteger(c.end)||start==null||end==null||
        start<cursor || end<=start || !Number.isInteger(n) || n<1 || n>analysis.rows.length ||
-       !analysis.notes.some(item=>item.kind===(style?'style_review':'polarity') && item.n===n) ||
+       !Number.isInteger(last) || last<n || last>analysis.rows.length || (!native && c.last!==undefined) ||
+       !analysis.notes.some(item=>item.n===n && (native?
+         item.kind==='rank56_review' && Number.isSafeInteger(c.id) && c.id>=0 &&
+         item.id===c.id && item.last===last && item.text===to:
+         item.kind===(style?'style_review':'polarity'))) ||
        original.slice(start,end)!==from || typeof sentence!=='string' || !sentence.includes(from) ||
-       (style ? !styleFrame(c.rule,from,to) || !sentence.endsWith(from+'.') :
+       (native ? from!==sentence || typeof to!=='string' || !to.trim() || from===to || /[\r\n]/u.test(from+to) :
+         style ? !styleFrame(c.rule,from,to) || !sentence.endsWith(from+'.') :
          !/^안았(?:다|습니다)$/u.test(from) || to!=='않'+from.slice(1) || !original.slice(0,start).endsWith('지 ')) ||
        sentence.lastIndexOf(from)>start || !original.startsWith(sentence,start-sentence.lastIndexOf(from)) ||
        edits.some(e=>e.start<end && e.end>start))throw Error();
@@ -65,7 +71,7 @@ function authorChoices({choices=[],analysis,original},edits,required=[]) {
         if(i<end && i+term.length>start)throw Error();
     }
     cursor=end;
-    return {n,last:n,start,end,from,to,category:style?'문체':'맞춤법',kind:style?'직접 선택한 문체':'직접 선택한 부정 표현',
+    return {n,last,start,end,from,to,category:style?'문체':'맞춤법',kind:style?'직접 선택한 문체':'직접 선택한 부정 표현',
       sources:[n+'번 문장 · 사용자 확인'],on:false};
   });
 }
@@ -73,8 +79,10 @@ function authorChoices({choices=[],analysis,original},edits,required=[]) {
 function intentPanel(root,data,choices,refresh) {
   const controls=choices.map((choice,i)=>{
     const box=el('section',null,'r56-intent');
-    const heading=el('strong',choice.n+'번 문장 · 뜻을 확인해 주세요');
-    const source=el('p',data.choices[i].sentence);
+    const raw=data.choices[i],native=raw.rule==='rank56_review';
+    const number=choice.n===choice.last?choice.n:choice.n+'–'+choice.last;
+    const heading=el('strong',number+'번 문장 · 뜻을 확인해 주세요');
+    const source=el('p',raw.sentence);
     const help=el('p',choice.category==='문체'?
       '문체 제안의 의미 판정이 일치하지 않았어요. 뜻이 같을 때만 선택해 주세요.':'부정하는 뜻이라면 ‘'+choice.to+'’로 바꿔 주세요.');
     const button=el('button');
@@ -84,12 +92,22 @@ function intentPanel(root,data,choices,refresh) {
       choice.on=!choice.on;
       refresh(choice.n+'번 문장'+(choice.on?'에 선택한 표현을 반영했어요.':'을 원문으로 되돌렸어요.'));
     });
-    box.append(heading,source,help,button);
+    box.append(heading,source);
+    if(native){
+      const reason=data.analysis.notes.find(n=>n.kind==='rank56_review' && n.id===raw.id);
+      help.textContent=reason.reason;
+      source.prepend(el('b','원문 '));
+      const target=el('p',null,'r56-proposal');
+      target.append(el('b','제안 '),choice.to);
+      box.append(target);
+    }
+    box.append(help,button);
     root.append(box);
     return applied=>{
       button.disabled=applied;
       button.setAttribute('aria-pressed',String(choice.on));
-      button.textContent=choice.on?(applied?'‘'+choice.to+'’ 반영 완료':'‘'+choice.to+'’ 반영 중 · 원문으로 되돌리기'):
+      button.textContent=native?(choice.on?(applied?'반영 완료':'원문으로 되돌리기'):applied?'원문 유지':'뜻을 확인하고 선택'):
+        choice.on?(applied?'‘'+choice.to+'’ 반영 완료':'‘'+choice.to+'’ 반영 중 · 원문으로 되돌리기'):
         applied?'원문 유지':'‘'+choice.to+'’로 교정';
       button.setAttribute('aria-label',choice.n+'번 문장 · '+button.textContent);
     };
@@ -99,7 +117,7 @@ function intentPanel(root,data,choices,refresh) {
 
 // Work in browser offsets only after reviewEdits has validated and converted
 // the model's code-point offsets. Each paragraph is a single user decision.
-function comparison(root,text,basic,alternative,select,{member=false,choices=[],rewrite}={}) {
+function comparison(root,text,basic,alternative,select,{member=false,choices=[],rewrite,startWhole=false}={}) {
   const edits=alternative||basic.map(e=>({...e}));
   if(!edits.length)return null;
   const head=el('header'), tabs=el('div',null,'r56-tabs');
@@ -113,6 +131,11 @@ function comparison(root,text,basic,alternative,select,{member=false,choices=[],
   head.append(tabs,count);
   const cards=el('div',null,'r56-blocks');
   cards.id='r56-blocks';
+  if(rewrite?.extended_search){
+    const tip=basic.length?'문장 교정에 문체 제안을 더했어요. 기본 교정만 보려면 ‘문장 교정’을 선택하세요.':
+      '문장 교정 없이 흐름만 다듬은 제안이에요. ‘문장 교정’을 선택하면 원문을 볼 수 있어요.';
+    cards.append(el('p',tip,'r56-style-note'));
+  }
   let confirm,confirmed=edits.some(e=>e.on);
   if(rewrite?.composition_check){
     const notice=el('div',rewrite.review_reason+' 대상과 시점, 행동의 주체를 원문과 비교해 주세요.','r56-composition-check');
@@ -210,7 +233,7 @@ function comparison(root,text,basic,alternative,select,{member=false,choices=[],
     cards.hidden=!active;
     count.hidden=!active;
   }
-  mode(!member && Boolean(alternative));
+  mode((!member || startWhole) && Boolean(alternative));
   for(const [button,value] of [[normal,false],[whole,true]])button.addEventListener('click',()=>{
     if(active===value || button.disabled)return;
     mode(value);
@@ -281,6 +304,9 @@ export function reviewPlans(data,basic,required,normalize){
     seen.add(rewrite.preview);
     const edits=normalize({...data,edits:rewrite.edits,preview:rewrite.preview});
     validateRewrite({...data,rewrite},basic,edits,required);
+    if(rewrite.extended_search!==undefined && (rewrite.extended_search!==true || rewrite!==primary ||
+       basic.length>=5 || rewrite.status!=='pass' || rewrite.prefer_for_coverage!==true ||
+       !rewrite.edits.some(e=>!('id' in e) && e.edit_type==='style' && e.rule!=='decoder42_pause')))throw Error();
     if(rewrite.composition_check!==undefined && rewrite.composition_check!==true)throw Error();
     if(rewrite.composition_check){
       if(rewrite.status!=='review' || typeof rewrite.review_reason!=='string' || !rewrite.review_reason.trim())throw Error();
@@ -288,6 +314,42 @@ export function reviewPlans(data,basic,required,normalize){
     }else if(rewrite.review_reason!==undefined || (rewrite.status!==undefined && rewrite.status!=='pass'))throw Error();
     return {rewrite,edits};
   });
+}
+
+function sentenceReport(data){
+  const {rows}=data.analysis;
+  const report=el('details',null,'r56-sentences');
+  const count=rows.filter(r=>r.issues.length).length;
+  report.append(el('summary','R56 문장 분석 · '+rows.length+'문장 중 '+count+'문장에서 특징 감지'),
+    el('p','반복과 추상 표현 등 문체 특징을 분석합니다. AI 작성 여부나 확률을 뜻하지 않습니다.'));
+  const list=el('ol');
+  for(const row of rows){
+    const item=el('li');
+    const sentence=data.audit56?.rows[row.n-1]?.text;
+    if(sentence)item.append(el('p',sentence));
+    const state=el('strong');
+    item.append(state);
+    if(row.issues.length)item.append(el('span',row.issues.join(' · ')));
+    if(row.held)item.append(el('small','후보 '+row.held+'건 보류 · '+row.reasons.join(', ')));
+    list.append(item);
+  }
+  report.append(list);
+  return {report,update(decisions,applied){
+    rows.forEach((row,i)=>{
+      const matches=decisions.filter(e=>e.n<=row.n && row.n<=e.last);
+      const status=matches.some(e=>e.on)?(applied?'반영 완료':'선택됨'):
+        applied?'원문 유지':matches.length?'선택 대기':row.state;
+      list.children[i].querySelector('strong').textContent=status;
+    });
+  }};
+}
+
+export function recommendedRewrite(data){
+  if(data.rewrite?.status!=='pass' || data.rewrite.composition_check)return false;
+  // Both the service counter and the editor use the same verified plan.
+  // The preference never changes a review-only decision into an approval.
+  return data.rewrite.prefer_for_coverage===true || !data.edits.length || data.audit56.rows.some(row=>
+    row.issues.some(issue=>['abstract','phrase','opening','주어 반복'].includes(issue)));
 }
 
 // One review response owns both modes. Their checkboxes are independent;
@@ -301,9 +363,11 @@ export function memberReview(data,basic,plans,required,select){
   paragraphs.id='r56-paragraphs';
   paragraphs.setAttribute('aria-label','문단별 원문과 제안 비교');
   paragraphs.hidden=true;
-  wrap.append(intents,paragraphs);
+  const analysis=sentenceReport(data);
+  wrap.append(analysis.report,paragraphs,intents);
   byId('review-filters').before(wrap);
-  let current=basic;
+  const recommended=recommendedRewrite(data);
+  let current=recommended?alternative:basic;
   function refresh(message){
     if(wrap.isConnected)select(current,message);
   }
@@ -322,7 +386,7 @@ export function memberReview(data,basic,plans,required,select){
       compare=comparison(paragraphs,data.original,basic,plan?.edits,(rows,message)=>{
         current=rows;
         refresh(message);
-      },{member:true,choices,rewrite:plan?.rewrite});
+      },{member:true,choices,rewrite:plan?.rewrite,startWhole:plan?.edits===current});
       if(picker)paragraphs.querySelector('header').prepend(picker);
     }
     if(plans.length>1){
@@ -348,10 +412,12 @@ export function memberReview(data,basic,plans,required,select){
     show(0);
     return {
       choices,clear,
+      get selectedEdits(){return current;},
       get comparing(){return current!==basic;},
       get alternativeCount(){return alternative && current===basic?data.rewrite.changed:0;},
       update(applied){
         if(picker)picker.disabled=applied;
+        analysis.update([...current,...choices],applied);
         updateIntent(applied);
         compare?.update(applied);
       }
@@ -442,7 +508,7 @@ export function mount() {
     },{choices,rewrite})?.update;
     const questions=a.notes.filter(note=>note.kind==='question');
     const notes=a.notes.filter(note=>note.kind!=='question' &&
-      !(['polarity','style_review'].includes(note.kind) && data.choices?.some(c=>c.n===note.n)));
+      !(['polarity','style_review','rank56_review'].includes(note.kind) && data.choices?.some(c=>c.n===note.n)));
     if(questions.length) {
       const prompts=el('details');
       prompts.append(el('summary','자기소개서를 구체화할 질문 '+questions.length+'개'));

@@ -83,6 +83,7 @@ export async function checkSelections({page,submit,hour,failures}) {
     assert.ok(data.rewrite.preview===whole);
     assert.equal(data.choices.length,1);
     await pressed(intent,false);
+    await sentence.click();
     await pressed(sentence,true);
     assert.equal(await $('#total').textContent(),'3');
     async function capture(mode){
@@ -156,7 +157,9 @@ export async function checkSelections({page,submit,hour,failures}) {
     }},
     {text:pair,expected:pair,checkSelection:async()=>{
       const alternative=pair.replace('또한 결과','결과');
-      assert.equal(await $('#total').textContent(),'문단 1개');
+      assert.equal(await $('#total').textContent(),'1');
+      await pressed(rewrite,true);
+      await preview(alternative);
       assert.equal(await $('#editor-view.no-suggestions').count(),0);
       assert.ok(await rewrite.isVisible());
       await rewrite.click();
@@ -293,6 +296,8 @@ export async function checkCorpus({page,submit}){
     const expected=mask=>edits.reduce((s,[from,to],i)=>mask & (1<<i)?s.replace(from,to):s,src);
     assert.ok(expected(7)===clean);
     await submit('mixed-'+genre,src,genre,{checkSelection:async data=>{
+      const manual=data.choices.filter(c=>c.rule!=='rank56_review');
+      await $('#r56-basic').click();
       // Check the entire preview, including unchanged numbers, names and spacing.
       const mask=[0,1,2,3,4,5,6,7].find(value=>expected(value)===data.preview);
       assert.ok(mask!==undefined);
@@ -340,7 +345,7 @@ export async function checkCorpus({page,submit}){
         assert.ok(!previews.has(other.preview));
         previews.add(other.preview);
         assert.equal(replay(src,other.edits),other.preview);
-        assert.equal(replay(src,[...other.edits.filter(e=>!optional.has(e.rule)),...data.choices]),clean);
+        assert.equal(replay(src,[...other.edits.filter(e=>!optional.has(e.rule)),...manual]),clean);
         await picker.selectOption(String(i+1));
         await confirmPlan(page,src,other);
         await checkNotice(other);
@@ -372,7 +377,7 @@ export async function checkCorpus({page,submit}){
         for(const warning of warnings)assert.ok(await warning.isVisible());
       }
       const target=plan.edits.filter(e=>!optional.has(e.rule));
-      assert.ok(replay(src,[...target,...data.choices])===clean);
+      assert.ok(replay(src,[...target,...manual])===clean);
       stats.paragraph+=target.length-basic;
       stats.style+=plan.edits.length-target.length;
       stats.styledParagraphs+=new Set(plan.edits
@@ -384,8 +389,8 @@ export async function checkCorpus({page,submit}){
       for(const button of await $('.r56-intent button').all()){
         assert.equal(await button.getAttribute('aria-pressed'),'false');
         await button.click();
-        stats.manual++;
       }
+      stats.manual+=manual.length;
       assert.ok(await $('#preview').textContent()===final);
       if(alternatives.length && data.choices.length){
         await picker.selectOption('1');
@@ -399,7 +404,25 @@ export async function checkCorpus({page,submit}){
       if(alternatives.length)assert.ok(await picker.isDisabled());
     }});
     await submit('control-'+genre,clean,genre,{expected:clean,checkSelection:async data=>{
-      assert.ok(!data.rewrite && !data.choices.length && !data.edits.length);
+      assert.equal(data.edits.length,0);
+      assert.equal(data.preview,clean);
+      if(data.rewrite){
+        // A spelling control can still have repeated endings. Only a
+        // separately verified style preview may differ from the control.
+        assert.ok(data.audit56.rows.filter(r=>r.issues.includes('ending')).length>=3);
+        assert.equal(data.rewrite.extended_search,true);
+        assert.equal(data.rewrite.status,'pass');
+        assert.ok(!data.rewrite.composition_check);
+        assert.ok(data.rewrite.edits.every(e=>e.state==='pass' && e.edit_type==='style'));
+        assert.equal(await $('#preview').textContent(),data.rewrite.preview);
+        assert.ok(await $('.r56-style-note').isVisible());
+        await checkCombinations(page,clean,data);
+        await $('#r56-basic').click();
+      }
+      assert.ok(data.choices.every(c=>c.rule==='rank56_review'));
+      assert.equal(await $('.r56-intent button[aria-pressed=false]').count(),data.choices.length);
+      assert.ok(await $('#accept').isDisabled());
+      assert.equal(await $('#preview').textContent(),clean);
       stats.controls++;
     }});
   }

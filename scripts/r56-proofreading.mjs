@@ -485,7 +485,7 @@ function nativeSpan(start,end,original,replacement){
 
 // Preserve the complete native audit for comparison. Only a verified subset
 // of its selected IDs is allowed into the independently composed user result.
-export async function editorPlan(audit,rows,chars,spans,compose) {
+export async function editorPlan(audit,rows,chars,spans,compose,prior=new Set()) {
   const pool=[], notes=[];
   const selected=new Set(audit.previewIds);
   for (const row of rows) for (const c of row.candidates) {
@@ -495,7 +495,8 @@ export async function editorPlan(audit,rows,chars,spans,compose) {
         reasons.includes('meaning')?'의미 보존 근거가 충분하지 않아 보류':'표기 검증에서 보류'});
       continue;
     }
-    const option=c.nativeIds.filter(id=>selected.has(id)).map(id=>audit.options[id])
+    const inherited=c.nativeIds.some(id=>prior.has(id));
+    const option=c.nativeIds.filter(id=>selected.has(id) || prior.has(id)).map(id=>audit.options[id])
       .find(o=>o.state==='pass');
     if (c.state==='pass' && c.styleSpan && !row.locked && !c.nativeIds.length) {
       const {varied,benefit,...span}=c.styleSpan;
@@ -530,7 +531,7 @@ export async function editorPlan(audit,rows,chars,spans,compose) {
       const spacing=original.replaceAll(' ','')===c.target.replaceAll(' ','');
       pool.push({id:c.id,n:c.n,last:c.end,start,end,original,replacement:c.target,
         edit_type:spacing?'spacing':option.kind==='표기'?'spelling':'style',
-        priority:2,rule:'rank56',reason:option.kind});
+        priority:2,rule:inherited?'rank56_prior':'rank56',reason:option.kind});
     }
   }
   // Prefer a reversible word correction to a competing sentence rewrite.
@@ -543,7 +544,7 @@ export async function editorPlan(audit,rows,chars,spans,compose) {
   }
   // Narrow only after arbitration: it must not make a previously
   // conflicting candidate eligible.
-  for(const e of chosen)if(e.rule==='rank56' && e.n===e.last && e.edit_type==='style' &&
+  for(const e of chosen)if(['rank56','rank56_prior'].includes(e.rule) && e.n===e.last && e.edit_type==='style' &&
       !/[\r\n]/u.test(e.replacement))Object.assign(e,nativeSpan(e.start,e.end,e.original,e.replacement));
   const {text:preview,ids}=await compose(chosen);
   const accepted=new Set(ids), edits=[];

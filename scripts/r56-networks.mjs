@@ -330,6 +330,14 @@ def verify_pairs(text,required,genre,items):
         # reviewers are evidence for inspecting other outputs, never overrides.
         c=order_input(p,genre) if not reasons else None
         record=dict(reasons=sorted(reasons))
+        # A disagreement can be shown for explicit review, never applied.
+        # Keep hard fact/scope changes out of the review controls as well.
+        if approved and not path and len(s)<=180 and not re.search(r'[\r\n]',s+t):
+            from clre import style_core
+            record['reviewable']=(engine.stable54(s,t) and re.findall(engine.facts,s)==re.findall(engine.facts,t)
+                and style_core.MARKERS.findall(s)==style_core.MARKERS.findall(t)
+                and style_core.scope_trace(s)==style_core.scope_trace(t)
+                and re.findall(r'(?<!\S)안 |[a-zA-Z0-9]+',s)==re.findall(r'(?<!\S)안 |[a-zA-Z0-9]+',t))
         if c:
             c['remaining']=c['signals']
             c.update(output=p,edits=[dict(start=lo,end=hi,source=s,target=t)] if s!=t else [])
@@ -413,6 +421,45 @@ def network_job(job,text,required,genre,*config):
         if job=='net:paragraphs':return paragraph_plan(text,required,genre,*config)
     raise ValueError('unknown neural job')
 `;
+
+// rank48 can start with structure47's verified text. Those edits survive in
+// rank56.preview, but previewIds contains only additions to that starting text.
+// Replay both strings exactly. Never infer an edit by searching for a repeated
+// phrase, or import a previous draft that the ranker subsequently rolled back.
+function retainedPrior(a,chars,spans,rows){
+  const ids=new Set();
+  let prior='',preview='',cursor=0,through=0;
+  const selected=new Map(a.previewIds.map(id=>[a.options[id].n,a.options[id]]));
+  for(const row of a.rows){
+    const {n}=row,[lo,hi]=spans[n-1];
+    const gap=chars.slice(cursor,lo).join('');
+    let source=chars.slice(lo,hi).join('');
+    prior+=gap;
+    if(row.stage==='prior' && row.previous && !row.locked && n>through && !selected.has(n)){
+      const matches=row.ids.filter(id=>{
+        const o=a.options[id];
+        return o.n===n && (o.end??n)===n && o.target && a.prior.startsWith(o.target,prior.length);
+      });
+      if(matches.length!==1)return new Set();
+      const [id]=matches, o=a.options[id];
+      const candidate=rows[n-1].candidates.find(c=>c.nativeIds.includes(id));
+      if(o.state==='pass' && o.local?.state==='pass' && o.document?.state==='pass' &&
+          candidate?.state==='alternative' && candidate.sources.some(source=>source!=='rank56') &&
+          !candidate.evidence.reasons.length &&
+          equivalentStyle(candidate.evidence.labels))ids.add(id);
+      source=o.target;
+    }
+    prior+=source;
+    if(n>through){
+      const option=selected.get(n);
+      preview+=gap+(option?.target??source);
+      through=option?.end??n;
+    }
+    cursor=hi;
+  }
+  const tail=chars.slice(cursor).join('');
+  return prior+tail===a.prior && preview+tail===a.preview ? ids : new Set();
+}
 
 // Join by sentence span AND proposed text, never by the sentence text alone.
 // The authoritative R56 preview/selected IDs and all native holds are immutable.
@@ -561,13 +608,53 @@ export async function integrate(native, stages, extra, workers, input, core) {
   const active=Object.values(models).filter(m=>m.document>0).length;
   const checked=Object.values(models).filter(m=>!m.document && m.check>0).length;
   const overlap=Math.max(0,Math.min(core.end,...extra.map(r=>r.end))-Math.max(core.start,...extra.map(r=>r.start)))/1e6;
+  const prior=retainedPrior(a,chars,spans,rows);
   const editor=await editorPlan(a,rows,chars,spans,async edits=>
-    (await workers[0].send(['net:editor',...input,false,edits])).value);
-  if (rows.length>1) {
+    (await workers[0].send(['net:editor',...input,false,edits])).value,prior);
+  if (rows.length) {
     const locks=rows.filter(r=>r.locked).map(r=>r.n);
     for (const prompt of questions) if (prompt.choice) locks.push(prompt.n);
-    const plan=(await workers[0].send(['net:paragraphs',...input,false,editor.edits,locks])).value;
+    const signals=a.rows.map(r=>r.issues);
+    const vetoes=a.options.filter(o=>o.state!=='pass').map(o=>[o.n,o.end??o.n,o.target]);
+    const plan=(await workers[0].send(['net:paragraphs',...input,false,editor.edits,locks,signals,vetoes])).value;
     if(plan) editor.rewrite=plan;
+    // A decoder draft is not a correction. Reuse the verified baseline and
+    // ask for a wider paragraph search without another rank56 or usage call.
+    const count=approvedEdits(plan,editor.edits.length);
+    if(count<5 && items.length && rows.length>1){
+      const reserved=new Set(locks);
+      for(const id of [...a.previewIds,...a.alternativeIds]){
+        const option=a.options[id];
+        if(option?.state==='review')
+          for(let n=option.n;n<=(option.end??option.n);n++)reserved.add(n);
+      }
+      const excluded=[...vetoes];
+      for(const row of rows)for(const c of row.candidates)if(c.state==='held')
+        excluded.push([c.n,c.end,items[c.id].target]);
+      const wider=(await workers[0].send(['net:paragraphs',...input,false,
+        editor.edits,[...reserved],signals,excluded,true])).value;
+      if(approvedEdits(wider,editor.edits.length)>count)editor.rewrite=wider;
+    }
+  }
+  // Only selected native review options (including the engine's separate
+  // alternative) can be offered. Never surface a raw decoder or a held ID.
+  const plans=editor.rewrite?[editor.rewrite,...(editor.rewrite.alternatives||[])]:[];
+  const occupied=[...editor.edits,...plans.flatMap(p=>p.edits)];
+  for(const id of new Set([...a.previewIds,...a.alternativeIds])){
+    const option=a.options[id];
+    if(option?.state!=='review')continue;
+    const {n,end:last=n,target}=option;
+    const row=rows[n-1], item=row.candidates.find(c=>c.nativeIds.includes(id));
+    if(!item?.evidence.reviewable || rows.slice(n-1,last).some(r=>r.locked) ||
+       occupied.some(e=>e.n<=last && e.last>=n) ||
+       questions.some(q=>q.choice && q.n<=last && (q.choice.last??q.n)>=n))continue;
+    const start=spans[n-1][0],end=spans[last-1][1],sentence=chars.slice(start,end).join('');
+    if(sentence===target || !sentence.startsWith(a.rows[n-1].text) || !sentence.endsWith(a.rows[last-1].text) ||
+       input[1].some(term=>sentence.includes(term)))continue;
+    const index=editor.notes.findIndex(note=>note.n===n && note.text===target && !note.kind);
+    if(index>=0)editor.notes.splice(index,1);
+    questions.push({n,last,id,kind:'rank56_review',reason:option.kind+' · 의미 검증이 일치하지 않아 원문을 유지했어요.',
+      text:target,choice:{rule:'rank56_review',id,last,start,end,original:sentence,replacement:target,sentence}});
   }
   // One author decision per sentence. Never overlap a confirmed edit.
   const prompted=new Set();
@@ -582,4 +669,9 @@ export async function integrate(native, stages, extra, workers, input, core) {
       inspect:review.ids.length-stylePassed,stylePassed,concurrentMs:overlap},
     preview:a.preview,previewIds:a.previewIds,reviewPreview:review.text,reviewIds:review.ids,
     editor,models,rows,adjacent:context.pairs,cadence:context.cadence};
+}
+
+function approvedEdits(plan,basic){
+  if(plan?.status!=='pass' || plan.composition_check)return basic;
+  return basic+plan.edits.filter(e=>!('id' in e) && e.rule!=='decoder42_pause' && e.state==='pass').length;
 }

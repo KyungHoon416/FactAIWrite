@@ -3,7 +3,7 @@
 import { analyzeBatch } from './r56-platform.mjs';
 import { editorResponse } from './r56-local.mjs';
 import { validate as validateInput } from './r56-parallel.mjs';
-import { validate as validateEditor, reviewPlans } from '../web_starter/static/r56-editor.mjs';
+import { validate as validateEditor, reviewPlans, recommendedRewrite } from '../web_starter/static/r56-editor.mjs';
 
 const categories = new Map([['spelling','맞춤법'], ['spacing','띄어쓰기'], ['style','문체']]);
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -55,8 +55,9 @@ function validateResponse(data,text,required,ranges) {
   const basic=normalizedEdits(data,text,required,ranges);
   validateEditor(data,basic,text,required);
   for(const choice of data.choices){
-    const sentence=ranges[choice.n-1];
-    if(!sentence || sentence.locked || text.slice(sentence.start,sentence.end)!==choice.sentence)throw invalid();
+    const sentence=ranges[choice.n-1],last=choice.last??choice.n;
+    if(!sentence || !ranges[last-1] || ranges.slice(choice.n-1,last).some(r=>r.locked) ||
+       text.slice(sentence.start,ranges[last-1].end)!==choice.sentence)throw invalid();
     const start=[...text.slice(0,sentence.start)].length;
     if(choice.start<start || choice.end>start+[...choice.sentence].length)throw invalid();
   }
@@ -80,12 +81,19 @@ export function memberResponse(input, result) {
   }
   const ranges = sentenceRanges(text, rows);
   const response = editorResponse(text, result);
+  for(const c of response.choices)if(c.rule==='rank56_review'){
+    const option=options[c.id];
+    if(!count(c.id) || !(previewIds.includes(c.id) || audit56.alternativeIds?.includes(c.id)) ||
+       option?.state!=='review' || option.n!==c.n || (option.end??option.n)!==c.last ||
+       option.target!==c.replacement)throw invalid();
+  }
   validateResponse(response, text, required, ranges);
   // The native previews can include review-only options. Only the separate
   // pass-checked top-level result is applied by the existing member editor.
   response.audit56 = { rows, preview, alternative, previewIds, warnings56, generated56, detected56 };
   response.analysis.rank56Calls = counts.rank56Calls;
-  response.analysis.changed = new Set(response.edits.flatMap(edit =>
+  const recommendation=recommendedRewrite(response)?response.rewrite:response;
+  response.analysis.changed = new Set(recommendation.edits.flatMap(edit =>
     Array.from({length:edit.last - edit.n + 1}, (_,i) => edit.n + i))).size;
   response.version = '5.0 r56';
   const models = Object.entries(integration.models);

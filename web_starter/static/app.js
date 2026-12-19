@@ -81,7 +81,7 @@
       coverageDetails=elem('div','');
       coverageDetails.append(
         elem('p','분석 문장 '+count(a.rows.length)+'개 · 검출 '+count(s.detected)+'개 · 변경 '+count(s.changed)+'개'),
-        elem('p','후보 '+count(s.candidates)+'개 · 보류 '+count(s.held)+'개 · 재교정 통과 '+count(s.retry)+'개'),
+        elem('p','문장 후보 '+count(s.candidates)+'개 · '+(s.heldCandidates==null?'보류 문장 '+count(s.held):'보류 후보 '+count(s.heldCandidates))+'개 · 재교정 통과 '+count(s.retry)+'개'),
         elem('p','R56 신규 검출 '+count(a.detected56.length)+'개 · 신규 생성 '+count(a.generated56)+'개 · 선정 후보 '+count(a.previewIds.length)+'개'));
       if(a.warnings56.length)coverageDetails.append(elem('p','확인이 필요한 문장 번호 '+a.warnings56.join(', ')));
     }else if(coverage){
@@ -173,8 +173,14 @@
     $('total').textContent=paragraphOnly?'문단 '+paragraphOnly+'개':String(rows.length);
     $('badge').textContent=pending?'분석 중':original===null?'교정 전':sampleDraft?(applied?edits.length+'건 반영':'교정 제안 '+edits.length+'건'):applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
     if(memberReview && !applied){
-      if(rows.length)$('badge').textContent=selected+' / '+rows.length+'개 반영';
+      if(!selected && memberReview.choices.length)$('badge').textContent='뜻 확인 '+memberReview.choices.length+'개';
+      else if(rows.length)$('badge').textContent=selected+' / '+rows.length+'개 반영';
       else if(paragraphOnly)$('badge').textContent='문단 제안 있음';
+    }
+    if(memberReview && coverageDetails){
+      const changed=new Set(rows.filter(e=>e.on).flatMap(e=>Array.from({length:e.last-e.n+1},(_,i)=>e.n+i)));
+      const header=coverageDetails.firstElementChild;
+      header.textContent=header.textContent.replace(/변경 [\d,]+개/u,'변경 '+changed.size+'개');
     }
     for(const name of ['input','review','apply']){
       const current=name===(original===null?'input':applied?'apply':'review'), el=$('step-'+name);
@@ -430,6 +436,7 @@
         }else{
           showExecution(data);
           memberReview=validator.memberReview(data,reviewed,plans,required,select);
+          edits=memberReview.selectedEdits;
         }
       }else showExecution(data);
       filters();
