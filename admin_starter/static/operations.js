@@ -1,9 +1,9 @@
-// All remote calls use the authenticated admin transport. Drafts expire at logout.
+// All remote calls use the authenticated admin transport.
 window.createOperations = function (api) {
   const $ = id => document.getElementById(id), root = $('ops-content');
   const el = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
   const button = (label, fn) => { const b = el('button',label); b.type='button'; b.onclick=fn; return b; };
-  let seq=0, active=false, page='dashboard', drafts=[], days=7;
+  let seq=0, active=false, page='dashboard', days=7;
   const titles={dashboard:'대시보드', accounts:'회원 목록', support:'1:1 문의', settings:'정책·설정', traffic:'유입·전환', revenue:'매출 현황'};
   const add=(...nodes)=>root.append(...nodes);
   const number=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('ko-KR'):'—';
@@ -408,29 +408,7 @@ window.createOperations = function (api) {
         const operator=api('/api/operator-info').catch(()=>null);
         publishedPolicies(ticket,operator);
         const operatorPanel=el('section');add(operatorPanel);operatorSettings(ticket,operatorPanel,operator);
-        const draftNote=el('p');draftNote.className='hint';add(el('h3','정책 문서 작성'),draftNote);
-        let rows,local=false;
-        try{rows=(await api('/api/admin/policies')).policies;if(!Array.isArray(rows))throw Error();}
-        catch(e){if(![404,405].includes(e.status))throw e;local=true;rows=drafts;}
-        if(ticket!==seq)return;
         note.textContent='공개 문서를 펼쳐 내용을 수정한 뒤 저장 및 게시하면 factai.co.kr에 반영됩니다.';
-        draftNote.textContent=local?'이 탭에서만 보이는 초안입니다. 새로고침하거나 로그아웃하면 삭제되며 공개 문서에는 반영되지 않습니다.':'서버에 저장된 정책 문서를 관리합니다.';
-        const form=el('form');form.className='form';const kind=el('select'),title=el('input'),body=el('textarea');body.rows=6;title.required=body.required=true;title.maxLength=120;body.maxLength=60000;
-        for(const v of ['개인정보방침','이용약관','기타 설정'])kind.append(el('option',v));
-        for(const [label,input] of [['문서 유형',kind],['제목',title],['내용',body]]){const l=el('label',label);l.append(input);form.append(l);}
-        let editing=null;const save=el('button',local?'세션 초안 저장':'서버 저장');form.append(save,button('새 문서',()=>{editing=null;form.reset();title.focus();}));add(form);
-        async function change(method,id,record,btn){
-          if(ticket!==seq)return;btn.disabled=true;
-          try{if(local){if(method==='DELETE')drafts=drafts.filter(r=>r.id!==id);else if(id)Object.assign(drafts.find(r=>r.id===id),record);else drafts.push({...record,id:crypto.randomUUID()});}
-            else await api('/api/admin/policies'+(id?'/'+encodeURIComponent(id):''),{method,...(record?{body:JSON.stringify(record)}:{})});
-            if(ticket===seq)render();
-          }catch{if(ticket===seq)note.textContent='변경을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도하세요.';}finally{btn.disabled=false;}
-        }
-        form.onsubmit=e=>{e.preventDefault();if(title.value.trim()&&body.value.trim())change(editing?'PUT':'POST',editing,{kind:kind.value,title:title.value.trim(),body:body.value.trim()},save);};
-        add(el('h3',local?'저장한 초안':'저장한 문서'));if(!rows.length)add(el('p',local?'저장한 초안이 없습니다.':'등록된 문서가 없습니다.'));
-        for(const r of rows){const detail=el('details');detail.append(el('summary',r.kind+' · '+r.title),el('pre',r.body),
-          button('수정',()=>{editing=r.id;kind.value=r.kind;title.value=r.title;body.value=r.body;title.focus();}),
-          button('삭제',e=>{if(confirm('이 문서를 삭제할까요?'))change('DELETE',r.id,null,e.currentTarget);}));add(detail);}
       }else{
         const traffic=page==='traffic';
         const filter=el('select');filter.setAttribute('aria-label','조회 기간');for(const n of [7,30]){const o=el('option','최근 '+n+'일');o.value=n;filter.append(o);}filter.value=days;filter.onchange=()=>{days=Number(filter.value);render();};add(filter);
@@ -457,5 +435,5 @@ window.createOperations = function (api) {
     }catch(e){if(ticket!==seq)return;note.textContent=[404,405].includes(e.status)?'집계 API 연결 전입니다. 아직 조회할 수 있는 데이터가 없습니다.':e.status===403?'관리자 권한이 필요합니다.':'데이터를 불러오지 못했습니다.';add(button('다시 조회',()=>render()));}
   }
   $('ops-nav').onclick=e=>{const b=e.target.closest('button[data-page]');if(b)render(b.dataset.page);};
-  return {start(){active=true;render('dashboard');},clear(){active=false;seq++;drafts=[];days=7;root.replaceChildren();$('console-view').hidden=true;}};
+  return {start(){active=true;render('dashboard');},clear(){active=false;seq++;days=7;root.replaceChildren();$('console-view').hidden=true;}};
 };

@@ -206,6 +206,7 @@
   more.onclick=loadHistory;
   $('history-close').onclick=()=>historyDialog.close();
   historyDialog.onclose=()=>{
+    if(historyDialog.open)return; // A previous close event may arrive after reopening.
     historyTarget=null;historyBody.replaceChildren();$('history-user').textContent='';$('history-status').textContent='';
   };
 

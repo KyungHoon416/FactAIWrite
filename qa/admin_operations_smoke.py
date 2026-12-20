@@ -145,11 +145,9 @@ def main():
             expect(detail.locator('.policy-tools')).to_contain_text('게시 완료')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             detail.locator('summary').click()
-        box.get_by_label('제목').fill('초안');box.get_by_label('내용').fill('문구')
-        box.get_by_text('세션 초안 저장').click();box.locator(':scope > details > summary').click();box.get_by_text('수정',exact=True).click()
-        box.get_by_label('제목').fill('수정안');box.get_by_text('세션 초안 저장').click()
-        box.locator(':scope > details > summary').click();box.get_by_text('삭제',exact=True).click()
-        expect(box).to_contain_text('저장한 초안이 없습니다')
+        expect(box.get_by_label('운영 주체')).to_have_value('테스트 운영자')
+        for removed in ('정책 문서 작성','새 문서','저장한 문서','저장한 초안'):
+            expect(box.get_by_text(removed,exact=True)).to_have_count(0)
         tab('traffic')
         for title,row in [('유입 경로별 방문 세션','네이버 3 1 4'),('페이지별 조회수','문서 편집실 6 4 10'),('화면·버튼별 클릭 수','문서 편집실 · 문서 분석 3 2 5')]:
             expect(box.get_by_role('table',name=title).get_by_role('row',name=row)).to_be_visible()
@@ -162,7 +160,7 @@ def main():
         tab('revenue');expect(box).to_contain_text('집계 API 연결 전');box.locator('select').select_option('30');expect(box).to_contain_text('3,000원')
         page.locator('#admin-logout').click();expect(page.locator('#operations')).to_be_hidden();expect(page.locator('#login-view')).to_be_visible()
         browser.close()
-        print('PASS admin/guest gates, dashboard, members, policy draft CRUD, traffic, revenue, sign-out')
+        print('PASS admin/guest gates, dashboard, members, published policy editing, traffic, revenue, sign-out')
 
 
 if __name__ == '__main__':
