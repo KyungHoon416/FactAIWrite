@@ -176,7 +176,14 @@ class FirebaseBackend:
                 raise HTTPException(403, "이용이 제한된 계정입니다.")
             needs_receipt = not snap.exists or (social and not existing.get("signupAcknowledgement"))
             if needs_receipt and role != "admin":
-                if consent is None:
+                if social_provider in CUSTOM_EMAIL_CLAIMS:
+                    headers = {"X-Signup-Provider": social_provider}
+                    if not _social_email(email):
+                        headers["X-Signup-Email"] = "missing"
+                        raise HTTPException(428, "SNS 이메일 제공 동의가 필요합니다.", headers=headers)
+                    if consent is None or not consent.privacy_agreed:
+                        raise HTTPException(428, "이메일 수집 및 이용에 동의해 주세요.", headers=headers)
+                elif consent is None:
                     raise HTTPException(428, "가입 안내 확인이 필요합니다.")
                 values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
                 values["marketingChoices"] = {**consent.active_choices().model_dump(), "updatedAt": now}
