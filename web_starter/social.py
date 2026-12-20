@@ -257,12 +257,7 @@ def add_routes(router, ctx, config: SocialConfig):
         query = {"response_type": "code", "client_id": client_id,
                  "redirect_uri": config.redirect_uri(provider, config.site(request)), "state": state}
         # FactAI logout leaves the provider's own browser session intact.
-        if request.query_params.get("consent") == "email" and "withdraw" not in request.query_params:
-            if provider == "naver":
-                query["auth_type"] = "reprompt"
-            else:
-                query["scope"] = "account_email"
-        elif provider == "naver":
+        if provider == "naver":
             query["auth_type"] = "reauthenticate"
         elif provider == "kakao":
             query["prompt"] = "login"
