@@ -124,6 +124,16 @@
   }
 
   async function init(retry = false) {
+    if (location.hash.startsWith('#login?withdraw=')) {
+      const params = new URLSearchParams(location.hash.split('?')[1]);
+      history.replaceState(null, '', location.pathname);
+      const channel = new BroadcastChannel('withdraw-' + params.get('withdraw'));
+      channel.postMessage(params.get('result'));
+      channel.close();
+      window.close();
+      document.body.textContent = '본인 확인을 요청한 창으로 돌아가 주세요.';
+      return;
+    }
     ready = false;
     try {
       const health = retry
@@ -185,7 +195,55 @@
     catch (error) { throw Object.assign(new Error(explain(error)), {code:error?.code}); }
   }
 
+  async function verifyWithdrawal(provider, signal) {
+    const user = auth?.currentUser;
+    if (!user || profile?.uid !== user.uid || profile.sign_in_provider !== provider)
+      throw {detail:'로그인 계정을 확인해 주세요.'};
+    if (provider === 'google.com' || provider === 'apple.com') {
+      const oauth = provider === 'google.com' ? new window.firebase.auth.GoogleAuthProvider()
+        : new window.firebase.auth.OAuthProvider('apple.com');
+      if (provider === 'google.com') oauth.setCustomParameters({prompt:'select_account'});
+      try {
+        const result = await user.reauthenticateWithPopup(oauth);
+        if (result.user.uid !== user.uid) throw {code:'auth/user-mismatch'};
+        await user.getIdToken(true);
+      } catch (error) {
+        if (error.code === 'auth/user-mismatch') throw {detail:'현재 로그인한 계정과 같은 계정으로 인증해 주세요.'};
+        throw error;
+      }
+      return;
+    }
+    if (!['kakao','naver'].includes(provider) || !window.BroadcastChannel)
+      throw {detail:'이 브라우저에서 본인 확인을 진행할 수 없습니다.'};
+    const popup = window.open('about:blank','_blank','popup,width=520,height=740');
+    if (!popup) throw {code:'auth/popup-blocked'};
+    let channel, timer, deadline;
+    try {
+      popup.opener = null;
+      const data = await api('/api/account/withdrawal', {});
+      if (signal.aborted || data.provider !== provider || !/^[a-f0-9]{32}$/.test(data.nonce))
+        throw {detail:'본인 확인을 다시 시도해 주세요.'};
+      channel = new BroadcastChannel('withdraw-' + data.nonce);
+      await new Promise((resolve,reject) => {
+        const cancel = () => reject({detail:'본인 확인을 취소했습니다.'});
+        signal.addEventListener('abort',cancel,{once:true});
+        channel.onmessage = ({data:result}) => {
+          if (result === 'ok') resolve();
+          else if (result === 'cancelled') cancel();
+          else reject({detail:result === 'mismatch' ? '현재 로그인한 계정과 같은 계정으로 인증해 주세요.' : '본인 확인에 실패했습니다. 다시 시도해 주세요.'});
+        };
+        deadline = setTimeout(()=>reject({detail:'인증 시간이 지났습니다. 다시 시도해 주세요.'}),300000);
+        timer = setInterval(()=>{ if (popup.closed) cancel(); },1000);
+        popup.location.replace('/api/auth/'+provider+'/start?withdraw='+data.nonce);
+      });
+      return data.nonce;
+    } finally {
+      channel?.close(); clearInterval(timer); clearTimeout(deadline); popup.close();
+    }
+  }
+
   window.HWTAuth = Object.freeze({
+    verifyWithdrawal: (provider,signal) => guarded(()=>verifyWithdrawal(provider,signal)),
     api,
     get paymentMode() { return paymentMode; },
     retryInit: () => ready && !available && !localDemo ? init(true) : Promise.resolve(),
@@ -196,6 +254,7 @@
       if (!user) throw {detail:'로그인이 필요합니다.'};
       const credential = window.firebase.auth.EmailAuthProvider.credential(user.email,password);
       await user.reauthenticateWithCredential(credential);
+      await user.getIdToken(true);
     }),
     get needsAcknowledgement() { return !!pendingUid && auth?.currentUser?.uid === pendingUid; },
     finishSignup: acknowledgement => guarded(async () => {

@@ -176,6 +176,71 @@ class SocialLoginTests(unittest.TestCase):
             self.assertEqual(self.backend.minted[-1], (social.social_uid("naver", member_id), "naver"))
         self.assertNotEqual(self.backend.minted[0], self.backend.minted[1])
 
+    def test_withdrawal_does_not_sign_in_or_switch_accounts(self):
+        from unittest.mock import Mock
+        self.backend.members = Mock()
+        nonce = "b" * 32
+        for provider, member in (("kakao", "4242"), ("naver", self.provider.naver_id)):
+            for ok in (True, False):
+                proof = self.backend.members.withdrawal_proof
+                proof.return_value = ok
+                start = self.client.get(f"/api/auth/{provider}/start?withdraw={nonce}")
+                state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+                callback = self.client.get(f"/api/auth/{provider}/callback?code={CODE}&state={state}")
+                proof.assert_called_with(social.social_uid(provider, member), provider, nonce)
+                self.assertIn("result=" + ("ok" if ok else "mismatch"), callback.headers["location"])
+                self.assertEqual(self.exchange().status_code, 401)
+            self.client.get(f"/api/auth/{provider}/start?withdraw={nonce}")
+            proof.reset_mock()
+            self.client.get(f"/api/auth/{provider}/callback?code={CODE}&state=forged")
+            proof.assert_not_called()
+        self.assertFalse(self.backend.minted)
+
+    def test_account_deletion_proof_is_bound_fresh_and_single_use(self):
+        from time import time
+        from unittest.mock import Mock
+        from web_starter.members import MemberStore
+        store = object.__new__(MemberStore)
+        store.fs, store.db = Mock(), Mock()
+        store.fs.transactional = lambda fn: fn
+        doc = store.db.collection.return_value.document.return_value
+        data = {"status": "active"}
+        doc.get.return_value.to_dict.side_effect = lambda: data.copy()
+        doc.update.side_effect = data.update
+        def write(ref, patch):
+            if "withdrawal" in patch:
+                self.assertIs(patch["withdrawal"], store.fs.DELETE_FIELD)
+                del data["withdrawal"]
+            else:
+                data["withdrawal"]["verified"] = True
+        store.db.transaction.return_value.update.side_effect = write
+        self.backend.members = store
+        self.backend.delete_auth_user = Mock()
+        store.delete_member = Mock(return_value={})
+        headers = {"origin": ORIGIN, "authorization": "Bearer good"}
+        claims = self.backend.tokens["good"]
+        def remove(**params):
+            return self.client.request("DELETE", "/api/account", headers=headers,
+                                       json={"confirm": "회원 탈퇴", **params}).status_code
+        for provider in ["password", "google.com", "apple.com"]:
+            claims.update(firebase={"sign_in_provider": provider}, auth_time=int(time())-360)
+            self.assertEqual(remove(), 403)
+        claims.update(firebase={"sign_in_provider": "custom"}, provider="kakao")
+        r = self.client.post("/api/account/withdrawal", headers=headers, json={})
+        self.assertEqual(r.status_code, 200, r.text)
+        nonce = r.json()["nonce"]
+        self.assertEqual(remove(), 403)
+        self.assertEqual(remove(withdrawal=nonce), 403)
+        self.assertFalse(store.withdrawal_proof("u1", "naver", nonce))
+        self.assertTrue(store.withdrawal_proof("u1", "kakao", nonce))
+        data["withdrawal"]["started"] -= 360
+        self.assertEqual(remove(withdrawal=nonce), 403)
+        self.backend.delete_auth_user.assert_not_called()
+        data["withdrawal"]["started"] = time()
+        self.assertEqual(remove(withdrawal=nonce), 200)
+        self.assertEqual(remove(withdrawal=nonce), 403)
+        self.backend.delete_auth_user.assert_called_once_with("u1")
+
     def test_state_must_match_before_any_provider_call(self):
         _, state = self.start("kakao")
         cases = [f"/api/auth/kakao/callback?code={CODE}&state=forged",

@@ -1823,17 +1823,44 @@
   }
 
   function leaveAccount(uid) {
+    const provider = realProfile()?.sign_in_provider;
+    const social = new Map([['kakao','카카오'],['naver','네이버'],['google.com','Google'],['apple.com','Apple']]).get(provider);
+    if (!social && provider !== 'password') return notify('로그인 방식을 확인할 수 없습니다. 다시 로그인해 주세요.',true);
     openModal('계정을 삭제할까요?',
       accountDeletionNotice + ' 삭제한 정보는 복구할 수 없습니다.',
       (body,dialog)=>{
         const form = node('form',null,'portal-form');
-        const password = inputField('현재 비밀번호','leave-password',{type:'password',autocomplete:'current-password',attributes:{required:''}});
+        const password = !social && inputField('현재 비밀번호','leave-password',{type:'password',autocomplete:'current-password',attributes:{required:''}});
         const phrase = inputField('확인을 위해 “회원 탈퇴”를 입력하세요','leave-confirm',{attributes:{required:''}});
         const error = node('p','','portal-form-error',{role:'alert'});
         const submit = node('button','영구 삭제 및 탈퇴','portal-danger',{type:'submit'});
-        add(form,password.wrap,phrase.wrap,error,actions(button('취소',()=>dialog.close()),submit));
+        const abort = new AbortController();
+        let withdrawal;
+        const verify = button(social+' 계정으로 본인 확인',async()=>{
+          error.textContent='';
+          verify.disabled = true;
+          verify.textContent = '본인 확인 중…';
+          try {
+            withdrawal = await auth.verifyWithdrawal(provider,abort.signal);
+            if (!dialog.open || !sameMember(uid)) return;
+            verify.textContent = social+' 본인 확인 완료';
+            phrase.wrap.hidden = submit.hidden = false;
+            phrase.input.disabled = submit.disabled = false;
+            phrase.input.focus();
+          } catch (failure) {
+            verify.disabled = false;
+            verify.textContent = social+' 계정으로 다시 인증';
+            error.textContent = failure.message;
+          }
+        },'secondary',{id:'leave-verify'});
+        if (social) {
+          submit.hidden = phrase.wrap.hidden = true;
+          submit.disabled = phrase.input.disabled = true;
+          add(form,node('p','현재 로그인한 '+social+' 계정으로 본인 확인을 해 주세요. 인증 후 탈퇴 여부를 최종 확인합니다.'),verify);
+        } else form.append(password.wrap);
+        add(form,phrase.wrap,error,actions(button('취소',()=>dialog.close()),submit));
         body.append(form);
-        dialog.addEventListener('close',()=>{password.input.value='';},{once:true});
+        dialog.addEventListener('close',()=>{abort.abort(); if(password) password.input.value='';},{once:true});
         form.addEventListener('submit',async event=>{
           event.preventDefault();
           if (submit.disabled || !sameMember(uid)) return;
@@ -1843,9 +1870,9 @@
           }
           error.textContent=''; busyForm(form,true);
           try {
-            await window.HWTAuth.reauthenticate(password.input.value);
+            if (password) await window.HWTAuth.reauthenticate(password.input.value);
             if (!dialog.open || !sameMember(uid)) return;
-            const result = await memberApi('/api/account',{confirm:'회원 탈퇴'},'DELETE');
+            const result = await memberApi('/api/account',{confirm:'회원 탈퇴',withdrawal},'DELETE');
             if (!result?.deleted) throw new Error('삭제 결과를 확인할 수 없습니다. 고객 지원에 문의해 주세요.');
             if (window.HWTAuth.user && window.HWTAuth.user.uid !== uid) return;
             dialog.close();
@@ -1860,7 +1887,17 @@
           } catch (failure) {
             if (dialog.open) error.textContent=failure.message;
             else notify(failure.message,true);
-          } finally { password.input.value=''; busyForm(form,false); }
+          } finally {
+            busyForm(form,false);
+            if (password) password.input.value='';
+            else {
+              withdrawal = undefined;
+              phrase.input.value = '';
+              submit.hidden = phrase.wrap.hidden = true;
+              submit.disabled = phrase.input.disabled = true;
+              verify.textContent = social+' 계정으로 다시 인증';
+            }
+          }
         });
       });
   }

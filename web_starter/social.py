@@ -241,6 +241,11 @@ def add_routes(router, ctx, config: SocialConfig):
         spec = configured(provider)
         client_id, _ = config.client(provider)
         state = secrets.token_urlsafe(32)
+        if "withdraw" in request.query_params:
+            nonce = request.query_params["withdraw"]
+            if not re.fullmatch("[a-f0-9]{32}", nonce):
+                raise HTTPException(400, "잘못된 인증 요청입니다.")
+            state = f"withdraw.{nonce}.{state}"
         query = {"response_type": "code", "client_id": client_id,
                  "redirect_uri": config.redirect_uri(provider, config.site(request)), "state": state}
         # FactAI logout leaves the provider's own browser session intact.
@@ -274,6 +279,22 @@ def add_routes(router, ctx, config: SocialConfig):
         else:
             state_problem = ""
         valid_state = not state_problem
+        if state.startswith("withdraw.") or saved_state.startswith("withdraw."):
+            # Never issue a login token or switch the main session during withdrawal.
+            nonce = saved_state.split(".")[1] if saved_state.startswith("withdraw.") else ""
+            result = "failed"
+            code = params.get("code", "")
+            if valid_state and params.get("error"):
+                result = "cancelled"
+            elif valid_state and code and len(code) <= 1024:
+                try:
+                    uid = social_uid(provider, exchange_code(spec, config, code, state, config.site(request)))
+                    result = "ok" if ctx.backend().members.withdrawal_proof(uid, provider, nonce) else "mismatch"
+                except Exception:
+                    log_failure(provider, "withdrawal:verification_failed")
+            response = back(urlencode({"withdraw": nonce, "result": result}))
+            clear(response, secure(request))
+            return response
         if params.get("error"):
             provider_error = params.get("error", "")
             log_failure(provider, "provider_error:" + (provider_error if _CODE.match(provider_error) else "other")

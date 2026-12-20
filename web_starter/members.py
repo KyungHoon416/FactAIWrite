@@ -22,7 +22,7 @@ from fastapi import Depends, HTTPException, Path, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
-from web_starter.accounts import ContactEmail, Username
+from web_starter.accounts import ContactEmail, Username, _sign_in_provider
 from web_starter.plan_dates import active_grant, grant_end, payment_dates
 from web_starter.report_dates import report_dates
 
@@ -686,6 +686,24 @@ class MemberStore:
         batch.commit()
         return {"deleted": True}
 
+    def withdrawal_proof(self, uid, provider, nonce, consume=False):
+        """Only the same provider identity can verify a pending withdrawal, once."""
+        ref = self._user(uid)
+
+        @self.fs.transactional
+        def run(transaction):
+            data = ref.get(transaction=transaction).to_dict() or {}
+            proof = data.get("withdrawal") or {}
+            if (data.get("status") != "active" or not nonce or proof.get("nonce") != nonce
+                    or proof.get("provider") != provider or proof.get("verified") is not consume
+                    or not 0 <= time.time() - proof.get("started", 0) <= 300):
+                return False
+            transaction.update(ref, {"withdrawal": self.fs.DELETE_FIELD} if consume
+                               else {"withdrawal.verified": True})
+            return True
+
+        return run(self.db.transaction())
+
     def delete_member(self, uid, keep_profile=False):
         sub = self.db.collection("subscriptions").document(uid).get()
         s = sub.to_dict() or {} if sub.exists else {}
@@ -932,6 +950,7 @@ class PlanRequest(Strict):
 
 class DeleteAccountRequest(Strict):
     confirm: Literal["회원 탈퇴"]
+    withdrawal: Optional[StrictStr] = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class AdminDeleteRequest(Strict):
@@ -1158,9 +1177,27 @@ def add_routes(router, ctx):
         return await call(store().admin_delete_member, ctx.backend(), token["uid"], uid, req,
                           getattr(ctx, "release_billing", None))
 
+    @router.post("/api/account/withdrawal", summary="카카오·네이버 탈퇴 본인 확인 시작")
+    async def begin_withdrawal(token=Depends(member)):
+        provider = _sign_in_provider(token)
+        if provider not in ("kakao", "naver"):
+            raise HTTPException(403, "로그인 방식을 확인해 주세요.")
+        nonce = uuid.uuid4().hex
+        await call(store()._user(token["uid"]).update, {"withdrawal": {
+            "nonce": nonce, "provider": provider, "started": time.time(), "verified": False}})
+        return {"nonce": nonce, "provider": provider}
+
     @router.delete("/api/account", summary="회원 탈퇴와 개인정보 삭제")
     async def delete_account(req: DeleteAccountRequest, token=Depends(member)):
         uid = token["uid"]
+        provider = _sign_in_provider(token)
+        if provider in ("kakao", "naver"):
+            verified = req.withdrawal and await call(store().withdrawal_proof, uid, provider, req.withdrawal, True)
+        else:
+            verified = (provider in ("google.com", "apple.com", "password")
+                        and not req.withdrawal and 0 <= time.time() - token.get("auth_time", 0) <= 300)
+        if not verified:
+            raise HTTPException(403, "탈퇴하려면 동일한 계정으로 다시 인증해 주세요.")
         release = getattr(ctx, "release_billing", None)
         try:
             sub = await run_in_threadpool(lambda: store().db.collection("subscriptions").document(uid).get().to_dict() or {})

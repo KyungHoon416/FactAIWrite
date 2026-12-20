@@ -50,7 +50,8 @@ def tearDownModule():
 class FakeAuth:
     def __init__(self):
         self.tokens = {
-            "alice": {"uid": "alice1", "email": "alice@id.factaiwrite.web.app"},
+            "alice": {"uid": "alice1", "email": "alice@id.factaiwrite.web.app",
+                      "firebase": {"sign_in_provider": "password"}, "auth_time": int(time.time())},
             "bob": {"uid": "bob1", "email": "bob@id.factaiwrite.web.app"},
             "admin": {"uid": "admin1", "email": "boss@id.factaiwrite.web.app", "role": "admin"},
         }
