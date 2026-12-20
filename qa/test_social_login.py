@@ -276,6 +276,16 @@ class SocialLoginTests(unittest.TestCase):
                 state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
                 callback = self.client.get(f"/api/auth/{provider}/callback?code={CODE}&state={state}")
                 proof.assert_called_with(social.social_uid(provider, member), provider, nonce)
+                self.assertNotIn(ACCESS, str(callback.headers))
+                if ok:
+                    self.assertIn("Path=/api/account", callback.headers["set-cookie"])
+                    from http.cookies import SimpleCookie
+                    sealed = SimpleCookie(callback.headers.get_list("set-cookie")[-1])["__session"].value
+                    uid = social.social_uid(provider, member)
+                    self.assertEqual(social.withdrawal_cipher(CONFIG, provider, uid, nonce).decrypt(
+                        sealed.encode(), ttl=300), ACCESS.encode())
+                else:
+                    self.assertNotIn("Path=/api/account", callback.headers["set-cookie"])
                 self.assertIn("result=" + ("ok" if ok else "mismatch"), callback.headers["location"])
                 self.assertEqual(self.exchange().status_code, 401)
             self.client.get(f"/api/auth/{provider}/start?withdraw={nonce}")
@@ -283,6 +293,37 @@ class SocialLoginTests(unittest.TestCase):
             self.client.get(f"/api/auth/{provider}/callback?code={CODE}&state=forged")
             proof.assert_not_called()
         self.assertFalse(self.backend.minted)
+
+    def test_revoke_grant_only_to_matching_provider(self):
+        from cryptography.fernet import InvalidToken
+        nonce = "b" * 32
+        uid = social.social_uid("kakao", "4242")
+        sealed = social.withdrawal_cipher(CONFIG, "kakao", uid, nonce).encrypt(ACCESS.encode()).decode()
+        with patch.object(social, "_read_json", return_value={"id": 4242}) as send:
+            with self.assertRaises(InvalidToken):
+                social.revoke_grant(CONFIG, "kakao", "other", nonce, sealed, {}, None, "")
+            send.assert_not_called()
+            self.assertTrue(social.revoke_grant(CONFIG, "kakao", uid, nonce, sealed, {}, None, ""))
+            self.assertEqual(send.call_args.args[0].full_url, "https://kapi.kakao.com/v1/user/unlink")
+        with patch.object(social, "urlopen") as send:
+            res = send.return_value.__enter__.return_value
+            res.status = 200
+            claims = {"firebase": {"identities": {"google.com": ["123"]}}}
+            with patch.object(social, "get_json", return_value={"sub": "other"}):
+                self.assertFalse(social.revoke_grant(CONFIG, "google.com", uid, None, ACCESS, claims, None, ""))
+            send.assert_not_called()
+            for provider, endpoint in (("naver", "https://nid.naver.com/oauth2.0/revoke"),
+                                       ("google.com", "https://oauth2.googleapis.com/revoke"),
+                                       ("apple.com", "https://identitytoolkit.googleapis.com/v2/accounts:revokeToken")):
+                credential = ACCESS
+                if provider == "naver":
+                    credential = social.withdrawal_cipher(CONFIG, provider, uid, nonce).encrypt(ACCESS.encode()).decode()
+                res.geturl.return_value = endpoint
+                with patch.object(social, "get_json", return_value={"sub": "123"}):
+                    self.assertTrue(social.revoke_grant(CONFIG, provider, uid, nonce, credential, claims, "test", "id"))
+                request = send.call_args.args[0]
+                self.assertEqual(request.full_url, endpoint)
+                self.assertIn(ACCESS.encode(), request.data)
 
     def test_account_deletion_proof_is_bound_fresh_and_single_use(self):
         from time import time
@@ -325,8 +366,13 @@ class SocialLoginTests(unittest.TestCase):
         self.assertEqual(remove(withdrawal=nonce), 403)
         self.backend.delete_auth_user.assert_not_called()
         data["withdrawal"]["started"] = time()
-        self.assertEqual(remove(withdrawal=nonce), 200)
-        self.assertEqual(remove(withdrawal=nonce), 403)
+        with patch.object(social, "revoke_grant", side_effect=TimeoutError) as unlink:
+            result = self.client.request("DELETE", "/api/account", headers=headers,
+                                         json={"confirm": "회원 탈퇴", "withdrawal": nonce})
+            self.assertEqual(result.status_code, 200)
+            self.assertFalse(result.json()["unlinked"])
+            self.assertEqual(remove(withdrawal=nonce), 403)
+            unlink.assert_called_once()
         self.backend.delete_auth_user.assert_called_once_with("u1")
 
     def test_state_must_match_before_any_provider_call(self):

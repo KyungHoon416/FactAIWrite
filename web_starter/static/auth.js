@@ -207,6 +207,10 @@
         const result = await user.reauthenticateWithPopup(oauth);
         if (result.user.uid !== user.uid) throw {code:'auth/user-mismatch'};
         await user.getIdToken(true);
+        // Keep the provider credential in the dialog closure until final confirmation.
+        const access = result.credential?.accessToken;
+        if (access) return {provider_token:access,
+          ...(provider === 'apple.com' && {firebase_key:auth.app.options.apiKey})};
       } catch (error) {
         if (error.code === 'auth/user-mismatch') throw {detail:'현재 로그인한 계정과 같은 계정으로 인증해 주세요.'};
         throw error;

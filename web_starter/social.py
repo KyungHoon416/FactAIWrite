@@ -29,6 +29,7 @@ Configuration (all four absent = the routes answer 404):
 from __future__ import annotations
 
 from dataclasses import dataclass
+import base64
 import hashlib
 import hmac
 import json
@@ -182,8 +183,8 @@ def get_json(url, access_token):
         "Authorization": "Bearer " + access_token, "Accept": "application/json"}))
 
 
-def exchange_code(provider, config, code, state, origin=None):
-    """Return member number, optional email and whether to request email consent."""
+def exchange_code(provider, config, code, state, origin=None, *, withdrawal=False):
+    """For withdrawal return the verified member and token only to the server."""
     client_id, secret = config.client(provider.name)
     data = {"grant_type": "authorization_code", "client_id": client_id, "client_secret": secret, "code": code}
     if provider.name == "kakao":
@@ -205,6 +206,8 @@ def exchange_code(provider, config, code, state, origin=None):
     member_id = provider.member_id(profile)
     if not member_id or len(member_id) > 256:
         raise SocialError("profile:no_member_id")
+    if withdrawal:
+        return member_id, access
     email = None
     needs_consent = False
     if provider.name == "naver":
@@ -219,6 +222,49 @@ def exchange_code(provider, config, code, state, origin=None):
     return member_id, email, needs_consent
 
 
+def withdrawal_cipher(config, provider, uid, nonce):
+    # Bind the encrypted, short-lived cookie to the same one-use Firestore proof.
+    from cryptography.fernet import Fernet
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    client_id, secret = config.client(provider)
+    context = json.dumps(["withdrawal-v1", provider, client_id, uid, nonce]).encode()
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=context).derive(secret.encode())
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def revoke_grant(config, provider, uid, nonce, credential, claims, firebase_key, id_token):
+    """Run only after the member has confirmed deletion and subscription checks passed."""
+    if not credential:
+        return False
+    if provider in PROVIDERS:
+        access = withdrawal_cipher(config, provider, uid, nonce).decrypt(credential.encode(), ttl=300).decode()
+        if provider == "kakao":
+            result = _read_json(UrlRequest("https://kapi.kakao.com/v1/user/unlink", data=b"",
+                                         headers={"Authorization": "Bearer " + access,
+                                                  "Content-Type": "application/x-www-form-urlencoded"}))
+            return social_uid(provider, str(result.get("id"))) == uid
+        client_id, secret = config.client(provider)
+        req = UrlRequest("https://nid.naver.com/oauth2.0/revoke", data=urlencode({
+            "client_id": client_id, "client_secret": secret, "token": access,
+            "token_type_hint": "access_token"}).encode())
+    elif provider == "google.com":
+        identities = claims.get("firebase", {}).get("identities", {}).get(provider, [])
+        profile = get_json("https://openidconnect.googleapis.com/v1/userinfo", credential)
+        if not profile.get("sub") or profile["sub"] not in identities:
+            return False
+        req = UrlRequest("https://oauth2.googleapis.com/revoke", data=urlencode({"token": credential}).encode())
+    elif provider == "apple.com" and firebase_key:
+        req = UrlRequest("https://identitytoolkit.googleapis.com/v2/accounts:revokeToken",
+                         headers={"Content-Type": "application/json", "X-Goog-Api-Key": firebase_key},
+                         data=json.dumps({"tokenType": "ACCESS_TOKEN", "providerId": provider,
+                                          "token": credential, "idToken": id_token}).encode())
+    else:
+        return False
+    with urlopen(req, timeout=HTTP_TIMEOUT) as response:
+        return response.status == 200 and response.geturl() == req.full_url
+
+
 class EmptyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -226,6 +272,7 @@ class EmptyRequest(BaseModel):
 def add_routes(router, ctx, config: SocialConfig):
     """The backend checks membership and signs the final login token."""
     router.hwt_social = config.providers
+    ctx.social_config = config
 
     def configured(provider):
         if provider not in config.providers:
@@ -312,13 +359,19 @@ def add_routes(router, ctx, config: SocialConfig):
                 result = "cancelled"
             elif valid_state and code and len(code) <= 1024:
                 try:
-                    member_id, _, _ = exchange_code(spec, config, code, state, config.site(request))
+                    member_id, access = exchange_code(spec, config, code, state, config.site(request), withdrawal=True)
                     uid = social_uid(provider, member_id)
+                    sealed = withdrawal_cipher(config, provider, uid, nonce).encrypt(access.encode()).decode()
+                    if len(sealed) > 3800:
+                        raise SocialError("withdrawal:credential_size")
                     result = "ok" if ctx.backend().members.withdrawal_proof(uid, provider, nonce) else "mismatch"
                 except Exception:
                     log_failure(provider, "withdrawal:verification_failed")
             response = back(urlencode({"withdraw": nonce, "result": result}))
             clear(response, secure(request))
+            if result == "ok":
+                response.set_cookie(COOKIE, sealed, max_age=300, path="/api/account", httponly=True,
+                                    secure=secure(request), samesite="strict")
             return response
         if params.get("error"):
             provider_error = params.get("error", "")

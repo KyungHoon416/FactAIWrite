@@ -1859,11 +1859,11 @@
         if (social) {
           submit.hidden = phrase.wrap.hidden = true;
           submit.disabled = phrase.input.disabled = true;
-          add(form,node('p','현재 로그인한 '+social+' 계정으로 본인 확인을 해 주세요. 인증 후 탈퇴 여부를 최종 확인합니다.'),verify);
+          add(form,node('p','현재 로그인한 '+social+' 계정으로 본인 확인을 해 주세요. 탈퇴를 확정하면 '+social+'과 FactAI의 연결 해제도 요청합니다.'),verify);
         } else form.append(password.wrap);
         add(form,phrase.wrap,error,actions(button('취소',()=>dialog.close()),submit));
         body.append(form);
-        dialog.addEventListener('close',()=>{abort.abort(); if(password) password.input.value='';},{once:true});
+        dialog.addEventListener('close',()=>{abort.abort(); withdrawal=undefined; if(password) password.input.value='';},{once:true});
         form.addEventListener('submit',async event=>{
           event.preventDefault();
           if (submit.disabled || !sameMember(uid)) return;
@@ -1875,18 +1875,22 @@
           try {
             if (password) await window.HWTAuth.reauthenticate(password.input.value);
             if (!dialog.open || !sameMember(uid)) return;
-            const result = await memberApi('/api/account',{confirm:'회원 탈퇴',withdrawal},'DELETE');
+            const proof = typeof withdrawal === 'string' ? {withdrawal} : withdrawal;
+            const result = await memberApi('/api/account',{confirm:'회원 탈퇴',...proof},'DELETE');
             if (!result?.deleted) throw new Error('삭제 결과를 확인할 수 없습니다. 고객 지원에 문의해 주세요.');
             if (window.HWTAuth.user && window.HWTAuth.user.uid !== uid) return;
             dialog.close();
             resetWorkspace();
             navigate('editor');
-            try {
-              await window.HWTAuth.signOut(false);
-              notify('계정과 저장 데이터를 삭제했습니다.');
-            } catch {
-              notify('계정을 삭제했습니다. 로그아웃을 마치려면 화면을 새로고침해 주세요.',true);
-            }
+            let message = '계정과 저장 데이터를 삭제했습니다.';
+            const incomplete = social && result.unlinked !== true;
+            if (social) message += incomplete
+              ? ' '+social+' 연결 해제를 확인하지 못했습니다. '+social+' 계정 설정에서 FactAI 연결을 해제해 주세요.'
+              : ' '+social+' 연결을 해제했습니다.';
+            let logoutFailed = false;
+            try { await window.HWTAuth.signOut(false); }
+            catch { logoutFailed = true; message += ' 로그아웃을 마치려면 화면을 새로고침해 주세요.'; }
+            notify(message,Boolean(incomplete || logoutFailed));
           } catch (failure) {
             if (dialog.open) error.textContent=failure.message;
             else notify(failure.message,true);
