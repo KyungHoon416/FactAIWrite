@@ -276,7 +276,8 @@ class MemberData(unittest.TestCase):
         self.assertEqual(self.review(generation_mode="suggest").status_code, 403)
         self.assertEqual(self.call("POST", "/api/admin/accounts/alice1/plan", "alice",
                                    {"plan_code": "plus", "reason": "x"}).status_code, 403)
-        r = self.call("POST", "/api/admin/accounts/alice1/plan", "admin", {"plan_code": "plus", "reason": "베타 테스터"})
+        r = self.call("POST", "/api/admin/accounts/alice1/plan", "admin",
+                      {"plan_code": "plus", "reason": "베타 테스터", "expires_on": "2099-12-31"})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual((r.json()["plan_code"], r.json()["source"]), ("plus", "admin_grant"))
         self.assertEqual(self.review(generation_mode="suggest").status_code, 200)

@@ -17,6 +17,7 @@ import unicodedata
 from typing import Annotated, Literal, Optional
 
 from fastapi import Response, APIRouter, Depends, HTTPException, Path, Query, Request
+from web_starter.plan_dates import active_grant
 from pydantic import SecretStr, AfterValidator, BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
 DISPLAY_NAME_MAX = 40
@@ -483,12 +484,14 @@ def _timestamp(value):
 def _admin_row(data, stats=None):
     row = {"uid": data["uid"], "username": data.get("username"), "display_name": data.get("displayName") or "",
            "status": data.get("status") or "active", "role": data.get("roleMirror") or "member",
-           "plan_code": data.get("planCode") or "free",
+           "plan_code": active_grant(data),
+           "grant_expires_at": _timestamp(data.get("grantExpiresAt")),
            "must_change_password": bool(data.get("mustChangePassword")),
            "created_at": _timestamp(data.get("createdAt")), "last_login_at": _timestamp(data.get("lastLoginAt"))}
     # Omitted (not guessed) when member stats are unavailable; the console shows 미확인/미집계.
     if stats:
         row.update(payment_status=stats["payment_status"], total_review_count=stats["total_review_count"])
+        row.update(stats.get("payment_dates", {}))
     return row
 
 
@@ -512,7 +515,7 @@ def _profile(claims, data, created=False):
         "has_recovery_email": bool(username and data.get("recoveryEmailLower")),
         "display_name": data.get("displayName") or claims.get("name") or "",
         "role": role,
-        "plan_code": data.get("planCode") or "free",
+        "plan_code": active_grant(data),
         "status": data.get("status") or "active",
         "created": created,
         "marketing_choices": data.get("marketingChoices"),

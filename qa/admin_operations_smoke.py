@@ -45,11 +45,14 @@ def main():
                         return r.fulfill(json=dict(version=1,prices={'plus_monthly':7500}))
                     return r.fulfill(json=dict(version=0,prices={},plans=[dict(code='plus',name='Plus',prices=dict(monthly=9900))]))
                 if path == '/api/admin/accounts/member/plan':
-                    assert r.request.method=='POST' and r.request.post_data_json=={'plan_code':'plus','reason':'테스트 이용권'}
+                    assert r.request.method=='POST' and r.request.post_data_json=={'plan_code':'plus','reason':'테스트 이용권','expires_on':'2099-12-31'}
                     grant['plan_code']='plus'
+                    grant['grant_expires_at']='2099-12-31T15:00:00+00:00'
                     return r.fulfill(json={'plan_code':'plus','source':'admin_grant'})
                 if path.startswith('/api/admin/accounts'):
-                    return r.fulfill(json={'accounts':[{'uid':'member','username':'fixture','status':'active','payment_status':'unpaid','total_review_count':0,**grant},{'uid':'another','username':'second','status':'active','plan_code':'free'}]})
+                    return r.fulfill(json={'accounts':[{'uid':'member','username':'fixture','status':'active','payment_status':'unpaid','total_review_count':0,**grant},
+                        {'uid':'another','username':'second','status':'active','plan_code':'team','paid_plan':'review20',
+                         'paid_at':'2026-12-24T16:20:00Z','subscription_plan':'plus','subscription_end':'2027-01-31T15:00:00Z','subscription_state':'expired'}]})
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
                     return r.fulfill(json={'currency':'KRW','approved':4000,'refunded':1000,'net':3000})
                 if path.startswith('/api/admin/traffic'):
@@ -92,8 +95,14 @@ def main():
         expect(row).to_contain_text('미결제');expect(row).to_contain_text('0회')
         expect(page.locator('#accounts-body tr').last).to_contain_text('미집계')
         expect(page.locator('#accounts-body tr').last).to_contain_text('미확인')
+        other=page.locator('#accounts-body tr').last
+        for expected in ['만료일 미지정','2026-12-25 01:20','20회 횟수권','Plus · 만료','2027-01-31까지']:
+            expect(other).to_contain_text(expected)
         row.get_by_role('button',name='fixture 이용권 변경').click()
-        page.locator('#grant-plan').select_option('plus');page.locator('#grant-reason').fill('테스트 이용권');page.locator('#grant-save').click()
+        page.locator('#grant-plan').select_option('plus')
+        page.locator('#grant-end').fill('2099-12-31')
+        page.locator('#grant-reason').fill('테스트 이용권');page.locator('#grant-save').click()
+        expect(row).to_contain_text('2099-12-31까지')
         expect(row).to_contain_text('Plus');expect(row).to_contain_text('미결제')
         page.on('dialog',lambda d:d.accept())
         row.get_by_role('button',name='fixture 상품 금액').click()

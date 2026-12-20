@@ -23,6 +23,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
 from web_starter.accounts import ContactEmail, Username
+from web_starter.plan_dates import active_grant, grant_end, payment_dates
 
 KST = timezone(timedelta(hours=9))
 POLICY_VERSIONS = {"document_storage": "2026-12-07", "feedback_stats": "2026-12-07"}
@@ -129,7 +130,8 @@ class MemberStore:
         """Plan and limits the server enforces. Subscription > admin grant > free."""
         user = self._user(uid).get()
         data = user.to_dict() or {}
-        code, source = data.get("planCode") or "free", data.get("planSource") or "free"
+        code = active_grant(data)
+        source = "free" if code == "free" else data.get("planSource") or "free"
         sub = self.db.collection("subscriptions").document(uid).get()
         if sub.exists:
             s = sub.to_dict() or {}
@@ -151,7 +153,7 @@ class MemberStore:
         return ent
         return ent
 
-    def set_plan(self, actor, uid, plan_code, reason):
+    def set_plan(self, actor, uid, plan_code, reason, expires_on=None):
         plan = self.plan(plan_code) or {}
         if not plan.get("active") or plan.get("kind") == "review_pack":
             raise Missing
@@ -159,13 +161,15 @@ class MemberStore:
         snap = ref.get()
         if not snap.exists:
             raise Missing
-        before = (snap.to_dict() or {}).get("planCode") or "free"
+        before = active_grant(snap.to_dict() or {})
+        end = grant_end(plan_code, expires_on)
         batch = self.db.batch()
         batch.update(ref, {"planCode": plan_code, "planSource": "free" if plan_code == "free" else "admin_grant",
+                           "grantExpiresAt": end,
                            "updatedAt": self.fs.SERVER_TIMESTAMP})
         batch.set(self.db.collection("adminAuditLogs").document(), {
             "actorUid": actor, "targetUid": uid, "action": "plan_change", "before": before,
-            "after": plan_code, "reason": reason, "at": self.fs.SERVER_TIMESTAMP})
+            "after": plan_code, "grantExpiresAt": end, "reason": reason, "at": self.fs.SERVER_TIMESTAMP})
         batch.commit()
         return self.write_entitlement(uid)
 
@@ -484,6 +488,8 @@ class MemberStore:
         data is stored there); total_review_count sums users/{uid}/usage/*.reviewCount.
         """
         out = {}
+        subs = {d.id: d.to_dict() for d in self.db.get_all(
+            [self.db.collection("subscriptions").document(uid) for uid in uids]) if d.exists}
         for uid in uids:
             total = 0
             for doc in self._user(uid).collection("usage").stream():
@@ -491,7 +497,9 @@ class MemberStore:
                 total += count if isinstance(count, int) and count > 0 else 0
             latest = list(self.db.collection("payments").where(filter=self._eq("uid", uid))
                           .order_by("createdAt", direction=self.fs.Query.DESCENDING).limit(1).stream())
-            out[uid] = {"payment_status": payment_status(latest[0].to_dict() or {} if latest else None),
+            payment = (latest[0].to_dict() or {}) if latest else {}
+            out[uid] = {"payment_status": payment_status(payment),
+                        "payment_dates": payment_dates(payment, subs.get(uid)),
                         "total_review_count": total}
         return out
 
@@ -818,6 +826,7 @@ class PolicyRequest(Strict):
 
 
 class PlanRequest(Strict):
+    expires_on: Optional[StrictStr] = Field(default=None, max_length=10)
     plan_code: StrictStr = Field(pattern=r"^[a-z0-9_-]{1,20}$")
     reason: StrictStr = Field(min_length=1, max_length=200)
 
@@ -1032,7 +1041,7 @@ def add_routes(router, ctx):
     # -- admin plan grant (13, 19) -----------------------------------------------
     @router.post("/api/admin/accounts/{uid}/plan", summary="플랜 지정 (관리자)")
     async def admin_plan(req: PlanRequest, uid: str = Path(pattern=UID_PATTERN), token=Depends(ctx.admin)):
-        return await call(store().set_plan, token["uid"], uid, req.plan_code, req.reason)
+        return await call(store().set_plan, token["uid"], uid, req.plan_code, req.reason, req.expires_on)
 
     # -- deletion -------------------------------------------------------------
     @router.delete("/api/account", summary="회원 탈퇴와 개인정보 삭제")

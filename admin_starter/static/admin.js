@@ -54,7 +54,36 @@
     return td;
   }
 
+  const kstDay=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+  const lastDay=iso=>iso?kstDay(Date.parse(iso)-1):'';
+  const paidTime=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function subline(td,text){
+    const line=document.createElement('small');line.textContent=text;td.append(line);
+  }
+  function showPeriod(){
+    const enabled=$('grant-plan').value!=='free';
+    $('grant-period').hidden=!enabled;
+    $('grant-end').disabled=!enabled;
+    $('grant-end').required=enabled;
+    $('grant-end').min=kstDay(Date.now());
+  }
+  $('grant-plan').onchange=showPeriod;
+  function paymentCells(row,a){
+    const pack=a.paid_plan==='review20';
+    const product=pack?'20회 횟수권':planNames.get(a.paid_plan);
+    const cycle={monthly:'1개월',yearly:'1년'}[a.paid_cycle]||'';
+    const paid=cell(product?(a.paid_test?'테스트 · ':'')+product+' '+cycle:'—');
+    if(a.paid_at)subline(paid,kstDay(Date.parse(a.paid_at))+' '+paidTime.format(new Date(a.paid_at)));
+    if(pack)subline(paid,'횟수 소진 또는 탈퇴 시 종료');
+    const end=a.subscription_end;
+    const term=cell(end?(planNames.get(a.subscription_plan)||'유료 이용권')+' · '+
+      (a.subscription_state==='expired'?'만료':a.subscription_state!=='active'?'종료':a.renewing?'자동 갱신':'이용 중'):'—');
+    if(end)subline(term,lastDay(end)+'까지');
+    row.append(paid,term);
+  }
+  let expiryTimer;
   async function search(prefix) {
+    clearTimeout(expiryTimer);
     $('search-error').textContent = '';
     const body = $('accounts-body'), ticket = ++query, epoch = session;
     try {
@@ -66,6 +95,7 @@
         const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
         row.append(cell(account.username || '(아이디 없음)'), cell(account.display_name || '—'),
           cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(payments.get(account.payment_status) || '미확인'));
+        paymentCells(row,account);
         const grant = cell(planNames.get(account.plan_code) || '미확인');
         const change = document.createElement('button'); change.type='button'; change.className='quiet grant-change';
         change.textContent='변경'; change.setAttribute('aria-label',(account.username || '회원')+' 이용권 변경');
@@ -74,9 +104,13 @@
           grantTarget=account;
           $('grant-account').textContent=(account.username || account.uid)+' · 현재 관리자 이용권 '+planNames.get(account.plan_code);
           $('grant-plan').value=account.plan_code; $('grant-error').textContent=''; $('grant-reason').value=''; $('grant-save').disabled=false;
+          $('grant-end').value=account.plan_code==='free'?'':lastDay(account.grant_expires_at);
+          showPeriod();
           $('grant-dialog').showModal();
         };
         grant.append(change);
+        if(account.grant_expires_at)subline(grant,lastDay(account.grant_expires_at)+(account.plan_code==='free'?' 만료':'까지'));
+        else if(account.plan_code && account.plan_code!=='free')subline(grant,'만료일 미지정');
         const count=account.total_review_count;
         row.append(grant,cell(Number.isSafeInteger(count)&&count>=0 ? count.toLocaleString('ko-KR')+'회' : '미집계'));
         const actionCell = document.createElement('td');
@@ -93,6 +127,12 @@
         actionCell.append(price,button); row.append(actionCell); body.append(row);
       }
       $('accounts-table').hidden = !data.accounts.length;
+      const now=Date.now();
+      const next=Math.min(...data.accounts.flatMap(a=>[a.subscription_end,a.grant_expires_at])
+        .map(v=>Date.parse(v)).filter(t=>t>now));
+      if(next-now<2147480000)expiryTimer=setTimeout(()=>{
+        if(epoch===session&&ticket===query&&!$('accounts-table').hidden)search(prefix);
+      },next-now+1000);
       $('accounts-empty').hidden = !!data.accounts.length;
     } catch (error) {
       if (ticket !== query || epoch !== session) return;
@@ -172,6 +212,7 @@
   }
 
   async function refreshAdmin(user) {
+    clearTimeout(expiryTimer);
     const epoch = ++session;
     if(priceDialog.open)priceDialog.close();
     if ($('grant-dialog').open) $('grant-dialog').close();
@@ -237,10 +278,14 @@
     event.preventDefault();
     const epoch=session, target=grantTarget, plan=$('grant-plan').value, reason=$('grant-reason').value.trim();
     if(!target || $('grant-save').disabled)return;
-    if(plan===target.plan_code || !reason){$('grant-error').textContent='변경할 이용권과 사유를 입력하세요.';return;}
+    const expires_on=plan==='free'?null:$('grant-end').value;
+    if((plan===target.plan_code && (plan==='free'||expires_on===lastDay(target.grant_expires_at))) || !reason){
+      $('grant-error').textContent='이용권 또는 만료일을 변경하고 사유를 입력하세요.';return;
+    }
+    if(plan!=='free'&&(!expires_on||expires_on<kstDay(Date.now()))){$('grant-error').textContent='만료일은 오늘부터 선택할 수 있습니다.';return;}
     $('grant-save').disabled=true;
     try{
-      await api('/api/admin/accounts/'+encodeURIComponent(target.uid)+'/plan',{method:'POST',body:JSON.stringify({plan_code:plan,reason})});
+      await api('/api/admin/accounts/'+encodeURIComponent(target.uid)+'/plan',{method:'POST',body:JSON.stringify({plan_code:plan,reason,expires_on})});
       if(epoch!==session)return;
       if(grantTarget===target && $('grant-dialog').open)$('grant-dialog').close();
       status('관리자 이용권 변경을 저장했습니다.');search($('search-id').value.trim().toLowerCase());
