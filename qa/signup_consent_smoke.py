@@ -51,6 +51,7 @@ def main():
         for social in (False, True):
             page = browser.new_page(viewport={'width':390,'height':844})
             writes = []
+            email_choices = []
             preferences = dict(version='1.0',email=False,sms=False,kakao=False,app_push=False)
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
@@ -66,11 +67,16 @@ def main():
                 if path == '/api/session':
                     data = r.request.post_data_json
                     if not writes and 'signup_acknowledgement' not in data:
-                        return r.fulfill(status=428,json={'detail':'가입 안내 확인이 필요합니다.'})
+                        return r.fulfill(status=428,headers={'X-Social-Email':'google.com'} if social else {},json={'detail':'가입 안내 확인이 필요합니다.'})
                     if 'signup_acknowledgement' in data:
+                        assert data.get('social_email_agreed') is (True if social else None)
                         writes.append(data['signup_acknowledgement'])
                         preferences.update(marketing=writes[-1]['marketing'],advertising=writes[-1]['advertising'])
-                    return r.fulfill(json={'uid':'google' if social else 'password','display_name':'합성 회원',
+                    if 'social_email_agreed' in data:
+                        email_choices.append(data['social_email_agreed'])
+                    extra = {'sign_in_provider':'google.com', 'social_email':{
+                        'available':True,'ask':not email_choices,'agreed':bool(email_choices and email_choices[-1])}} if social else {}
+                    return r.fulfill(json={**extra,'uid':'google' if social else 'password','display_name':'합성 회원',
                                            'plan_code':'free','marketing_choices':preferences})
                 if path == '/api/account/marketing' and r.request.method == 'PUT':
                     preferences.update(r.request.post_data_json)
@@ -198,6 +204,7 @@ def main():
             assert not writes
             terms.check()
             if social:
+                expect(group.locator('#signup-email-guide')).to_contain_text('구글 로그인')
                 privacy.check()
                 marketing.check()
                 expect(advertising).not_to_be_checked()
@@ -237,6 +244,26 @@ def main():
                     page.set_viewport_size({'width':width,'height':844})
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                     page.locator('.account-settings').screenshot(path=Path(folder)/f'channel-settings-{width}.png')
+            if social:
+                assert email_choices == [True]
+                email_choices.clear()  # Returning user without an email decision.
+                page.goto('https://signup.test/#editor')
+                page.reload()
+                modal = page.locator('#portal-dialog')
+                expect(modal).to_contain_text('구글 이메일 수집·이용')
+                modal.get_by_text('동의하고 저장').click()
+                expect(modal).to_have_count(0)
+                assert email_choices == [True]
+                page.locator('#account-link').click()
+                page.locator('#account-tab-privacy').click()
+                page.get_by_text('구글 이메일',exact=True).click()
+                modal.get_by_text('동의 철회',exact=True).click()
+                expect(modal).to_have_count(0)
+                assert email_choices == [True,False]
+                page.reload()
+                expect(page.locator('#account-dialog')).to_be_visible()
+                expect(modal).to_have_count(0)
+                print('PASS returning SNS email choice and withdrawal')
             assert not errors, errors
             print('PASS', 'SNS optional advertising consent' if social else 'password required only')
             page.close()

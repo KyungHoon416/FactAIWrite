@@ -154,6 +154,34 @@ class MemberData(unittest.TestCase):
         self.assertEqual(response.json()["marketing_choices"], choices)
         self.assertEqual(ref.get().to_dict()["signupAcknowledgement"], old)
 
+    def test_specific_social_email_choice(self):
+        for provider in ("naver", "kakao", "google.com"):
+            uid = "emailchoice" + provider
+            address = uid + "@example.test"
+            custom = provider != "google.com"
+            self.auth.tokens[uid] = {"uid": uid, "provider": provider,
+                "firebase": {"sign_in_provider": "custom" if custom else provider},
+                "email": "ignore@example.test" if custom else address, provider+"_email":address}
+            def login(**data):
+                return self.call("POST", "/api/session", uid, data)
+            self.assertEqual(login().headers.get("X-Social-Email"), provider)
+            ref = self.db.collection("users").document(uid)
+            self.assertEqual(login(**SIGNUP, social_email_agreed=True).status_code, 200)
+            self.assertEqual(ref.get().get("emailLower"), address)
+            original = ref.get().get("signupAcknowledgement")
+            self.assertEqual(login(social_email_agreed=False).status_code, 200)
+            self.assertFalse(login().json()["social_email"]["ask"])
+            self.assertIsNone(ref.get().get("emailLower"))
+            ref.update({"socialEmailChoice": None})
+            self.assertTrue(login().json()["social_email"]["ask"])
+            self.assertEqual(login(social_email_agreed=True).status_code, 200)
+            self.assertTrue(login().json()["social_email"]["agreed"])
+            self.assertEqual(ref.get().get("signupAcknowledgement"), original)
+            rows = self.call("GET", "/api/admin/accounts", "admin").json()["accounts"]
+            self.assertEqual(next(row for row in rows if row["uid"] == uid)["email"], address)
+            self.assertEqual(login(social_email_agreed=True, contact_email="fake@example.test").status_code, 422)
+        self.assertEqual(self.call("POST", "/api/session", "alice", {"social_email_agreed":True}).status_code, 422)
+
     def test_admin_social_email_requires_signup_privacy_consent(self):
         receipt = dict(version="2.1", age_15_or_older=True, terms_agreed=True,
                        marketing=False, advertising=False, privacy_agreed=True)

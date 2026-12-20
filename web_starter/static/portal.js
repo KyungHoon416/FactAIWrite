@@ -529,7 +529,9 @@
     form.setAttribute('aria-busy', String(busy));
   }
   const signupNoticeUrl = '/notices/signup.html';
-  function signupConsentFields(signup, saved={}) {
+  const emailSources = {naver:'네이버',kakao:'카카오','google.com':'구글'};
+  const emailNotice = '회원 식별과 고객 문의 처리를 위해 SNS 이메일을 저장하고 관리자 회원 목록에 표시합니다. 동의 철회 또는 탈퇴 시 삭제하며, 거절해도 가입과 이용이 가능합니다.';
+  function signupConsentFields(signup, saved={}, emailSource) {
     const box = node('fieldset',null,'signup-consents');
     box.append(signup ? node('legend','가입 안내 및 선택 동의') :
       add(node('legend','마케팅·광고 동의'),node('span','선택 사항','consent-kind')));
@@ -547,6 +549,12 @@
     const age = signup && check('age_15_or_older','만 15세 이상입니다.',{required:true});
     const terms = signup && check('terms_agreed','서비스 이용약관 동의',{required:true,href:'/terms.html'});
     const privacy = signup && check('privacy_agreed','개인정보 수집 및 이용 동의',{href:signupNoticeUrl});
+    const emailChoice = emailSource ? privacy : undefined;
+    if (emailChoice) {
+      const guide = node('p',emailSource+' 로그인 · '+emailNotice,'channel-guide',{id:'signup-email-guide'});
+      emailChoice.setAttribute('aria-describedby',guide.id);
+      box.append(guide);
+    }
     const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
     if (signup) {
       const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
@@ -561,7 +569,7 @@
         version:'2.1',age_15_or_older:age.checked,terms_agreed:terms.checked,
         privacy_agreed:privacy.checked,marketing:marketing.checked,advertising:advertising.checked
       });
-      return {box,validate,receipt};
+      return {box,validate,receipt,emailChoice};
     }
 
     // Only the account settings screen manages individual delivery channels.
@@ -621,7 +629,7 @@
   }
 
   function finishSocialSignup() {
-    const panel = card('가입 안내 확인'), fields = signupConsentFields(true);
+    const panel = card('가입 안내 확인'), fields = signupConsentFields(true,{},emailSources[window.HWTAuth.pendingEmailProvider]);
     const form = node('form',null,'portal-form');
     form.noValidate = true;
     const error = node('p','','portal-form-error',{role:'alert'});
@@ -632,7 +640,7 @@
       error.textContent = '';
       if (!fields.validate(error)) return;
       busyForm(form,true);
-      try { await window.HWTAuth.finishSignup(fields.receipt()); }
+      try { await window.HWTAuth.finishSignup(fields.receipt(),fields.emailChoice?.checked); }
       catch (failure) { error.textContent=failure.message; busyForm(form,false); }
     });
     panel.append(form);portal.append(panel);
@@ -987,6 +995,14 @@
         }
       },
       privacy: panel => {
+        const current = realProfile();
+        const choice = current?.social_email;
+        if (choice) {
+          const label = emailSources[current.sign_in_provider]+' 이메일';
+          const control = accountJump(label,()=>socialEmailDialog(realProfile(),control),
+            choice.agreed ? '동의 철회' : choice.available ? '수집·이용 동의 설정' : 'SNS에서 이메일을 제공하지 않았습니다.');
+          panel.append(control);
+        }
         panel.append(sectionLabel('개인정보 관리'),policyLink('개인정보 처리방침','/privacy-policy.html'),
           policyLink('서비스 이용약관','/terms.html'),policyLink('개인정보 수집 및 이용 안내',signupNoticeUrl));
       },
@@ -2181,6 +2197,27 @@
   });
   window.addEventListener('hashchange',()=>renderRoute(true,true));
 
+  function socialEmailDialog(current,control) {
+    const choice = current.social_email;
+    openModal(emailSources[current.sign_in_provider]+' 이메일 수집·이용 (선택)',emailNotice,(content,dialog)=>{
+      const error = node('p','','portal-form-error',{role:'alert'});
+      async function save(agreed) {
+        busyForm(content,true);
+        try {
+          await auth.saveSocialEmail(current.uid,agreed);
+          dialog.close();
+          if (control?.isConnected && current.uid===realProfile()?.uid) {
+            control.querySelector('small').textContent = agreed ? '동의 철회' : '수집·이용 동의 설정';
+          }
+        } catch (failure) { error.textContent=failure.message; busyForm(content,false); }
+      }
+      content.append(node('a','개인정보 수집 및 이용 안내','',{href:signupNoticeUrl,target:'_blank',rel:'noopener noreferrer'}),error);
+      if (choice.agreed) content.append(actions(button('취소',()=>dialog.close()),button('동의 철회',()=>save(false))));
+      else if (choice.available) content.append(actions(button('동의하지 않음',()=>save(false)),button('동의하고 저장',()=>save(true),'primary')));
+      else content.append(node('p','SNS에서 이메일 제공에 동의한 뒤 다시 로그인해 주세요.'));
+    });
+  }
+
   let accountKey;
   function sessionChanged() {
     adoptRealProfile();updateHeader();
@@ -2189,6 +2226,9 @@
     const switched=key!==accountKey;
     accountKey=key;
     if(switched)window.HWTEditor?.refreshAccess();
+    if(switched && profile?.social_email?.ask) requestAnimationFrame(()=>{
+      if(realProfile()===profile && !activeDialog && !loginDialog.open) socialEmailDialog(profile);
+    });
     if(switched || ['login','signup','account'].includes(routeName))renderRoute(false);
   }
   // Refresh on return from another tab and at the start of a new quota period.
