@@ -16,8 +16,8 @@ import time
 import unicodedata
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
+from fastapi import Response, APIRouter, Depends, HTTPException, Path, Query, Request
+from pydantic import SecretStr, AfterValidator, BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
 DISPLAY_NAME_MAX = 40
 # ID + password accounts use <id>@ID_DOMAIN as their Firebase email (see auth.js).
@@ -51,12 +51,12 @@ def _name(value: str) -> str:
 class RecoveryLimits:
     """Separate small windows per instance, in addition to the gateway-wide limit."""
     def __init__(self):
-        self.recent = {"id": deque(), "lookup": deque(), "ticket": deque()}
+        self.recent = {"id": deque(), "lookup": deque(), "ticket": deque(), "reset": deque()}
         self.key = secrets.token_bytes(32)
         self.lock = threading.Lock()
 
     def check(self, kind, value):
-        total, per_value = {"id": (40, 10), "lookup": (15, 5), "ticket": (10, 3)}[kind]
+        total, per_value = {"id": (40, 10), "lookup": (15, 5), "ticket": (10, 3), "reset": (15, 4)}[kind]
         key = hashlib.blake2s(value.encode(), key=self.key).digest()
         with self.lock:
             now = time.monotonic()
@@ -207,6 +207,64 @@ class FirebaseBackend:
         username = matches[0]
         return username[:min(3, len(username) - 2)] + "****"
 
+    def recovery_target(self, username, email):
+        try:
+            account = self._auth.get_user_by_email(f"{username}@{ID_DOMAIN}")
+        except self._auth.UserNotFoundError:
+            return None
+        if (account.disabled or (account.custom_claims or {}).get("role", "member") != "member"
+                or not any(p.provider_id == "password" for p in account.provider_data)):
+            return None
+        data = self._db.collection("users").document(account.uid).get().to_dict() or {}
+        if (data.get("status") == "active" and data.get("roleMirror") == "member"
+                and data.get("username") == username and data.get("recoveryEmailLower") == email):
+            return account
+        return None
+
+    def issue_recovery(self, uid, username):
+        data = self._db.collection("users").document(uid).get().to_dict() or {}
+        email = data.get("recoveryEmailLower")
+        account = email and self.recovery_target(username, email)
+        if not account or account.uid != uid or data.get("mustChangePassword"):
+            raise HTTPException(403, "계정에 복구 이메일을 등록한 후 다시 시도해 주세요.")
+        code = secrets.token_hex(16)
+        self._db.collection("passwordRecovery").document(uid).set({
+            "digest": hashlib.sha256(code.encode()).hexdigest(),
+            "validSince": account.tokens_valid_after_timestamp,
+            "issuedAt": self._server_time,
+        })
+        return "-".join(code[i:i+4] for i in range(0, len(code), 4))
+
+    def recover_password(self, username, email, code, password):
+        from google.cloud import firestore
+        account = self.recovery_target(username, email)
+        if not account:
+            return False
+        uid = account.uid
+        ref = self._db.collection("passwordRecovery").document(uid)
+        profile = self._db.collection("users").document(uid)
+        digest = hashlib.sha256(code.replace("-", "").lower().encode()).hexdigest()
+
+        @firestore.transactional
+        def consume(tx):
+            row = ref.get(transaction=tx).to_dict() or {}
+            data = profile.get(transaction=tx).to_dict() or {}
+            if (not secrets.compare_digest(row.get("digest", ""), digest)
+                    or row.get("validSince") != account.tokens_valid_after_timestamp
+                    or data.get("status") != "active" or data.get("roleMirror") != "member"
+                    or data.get("username") != username or data.get("recoveryEmailLower") != email):
+                return False
+            tx.delete(ref)
+            return True
+
+        if not consume(self._db.transaction()):
+            return False
+        self._auth.update_user(uid, password=password)
+        self._auth.revoke_refresh_tokens(uid)
+        profile.update({"mustChangePassword": False, "passwordResetAt": self._server_time,
+                        "updatedAt": self._server_time})
+        return True
+
     def set_recovery_email(self, uid, username, contact):
         from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
@@ -217,6 +275,7 @@ class FirebaseBackend:
             if (user.get("username") != username or user.get("status") != "active"
                     or user.get("mustChangePassword")):
                 raise HTTPException(403, "계정 상태를 확인해 주세요.")
+            tx.delete(self._db.collection("passwordRecovery").document(uid))
             tx.update(ref, {"recoveryEmailLower": contact, "updatedAt": self._server_time})
 
         update(self._db.transaction())
@@ -346,6 +405,15 @@ class UsernameRequest(BaseModel):
 class ContactRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     contact_email: ContactEmail
+
+
+class RecoveryCheck(UsernameRequest):
+    email: ContactEmail
+
+
+class RecoveryReset(RecoveryCheck):
+    code: SecretStr = Field(min_length=32, max_length=39)
+    password: SecretStr = Field(min_length=8, max_length=128)
 
 
 class LookupRequest(BaseModel):
@@ -501,6 +569,41 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             return {"masked_username": backend().find_username(req.display_name, req.email)}
         except Exception:
             raise HTTPException(503, "아이디를 확인할 수 없습니다.") from None
+
+    @router.post("/api/account/recovery-code", summary="본인 재인증 후 일회용 복구 코드 발급")
+    def issue_code(req: EmptyRequest, response: Response, token=Depends(claims)):
+        username, _ = split_identity(token.get("email"))
+        if (not username or _sign_in_provider(token) != "password" or token.get("role") == "admin"
+                or not 0 <= time.time() - token.get("auth_time", 0) <= 300):
+            raise HTTPException(403, "현재 비밀번호로 다시 인증해 주세요.")
+        limits.check("reset", token["uid"])
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return {"code": backend().issue_recovery(token["uid"], username)}
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "복구 코드를 발급할 수 없습니다.") from None
+
+    @router.post("/api/auth/recovery/check", summary="가입 정보 대조 (변경 권한 없음)")
+    def recovery_check(req: RecoveryCheck):
+        limits.check("lookup", req.email)
+        try:
+            return {"matched": bool(backend().recovery_target(req.username, req.email))}
+        except Exception:
+            raise HTTPException(503, "계정 정보를 확인할 수 없습니다.") from None
+
+    @router.post("/api/auth/recovery/reset", summary="일회용 복구 코드 확인 후 비밀번호 변경")
+    def recovery_reset(req: RecoveryReset):
+        limits.check("reset", req.username)
+        try:
+            changed = backend().recover_password(req.username, req.email, req.code.get_secret_value(),
+                                                 req.password.get_secret_value())
+        except Exception:
+            raise HTTPException(503, "변경 결과를 확인할 수 없습니다.") from None
+        if not changed:
+            raise HTTPException(403, "가입 정보와 복구 코드를 확인해 주세요.")
+        return {"changed": True}
 
     @router.put("/api/account/recovery-email", summary="재인증 후 아이디 찾기용 이메일 등록·변경")
     def recovery_email(req: ContactRequest, token=Depends(claims)):

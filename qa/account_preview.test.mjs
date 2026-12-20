@@ -276,73 +276,46 @@ test('unexpected unmasked response is never shown and throttling allows retry la
   assert.ok(await $('.auth-recovery button[type=submit]').isEnabled());
 });
 
-test('password reset opens a guest inquiry, accepts no username and sends no reset or mail',async t=>{
-  const {page,$,posts,tickets} = await open(t,'#login',390);
-  await $('a[href="#login?find=password"]').click();
-  await $('#inquiry-message').waitFor();
-  assert.equal(await $('.auth-recovery .portal-title').innerText(),'비밀번호 재설정 문의');
-  assert.equal(await $('.auth-recovery input[type=password]').count(),0);
-  assert.equal(await $('#inquiry-message').inputValue(),'비밀번호 재설정을 요청합니다.');
-  assert.ok(await $('#login-dialog').evaluate(el=>el.scrollHeight<=el.clientHeight));
-  assert.match(await $('.inquiry-preview').innerText(),/실제 고객센터로 전송되지 않아요/);
-  const submit = $('.auth-recovery button[type=submit]');
-  await submit.click();
-  assert.equal(posts.length,0);
-  await $('#recovery-email').fill('reply@example.test');
-  await $('#inquiry-message').fill('   ');
-  await submit.click();
-  assert.equal(posts.length,0);
-  await $('#inquiry-message').fill('비밀번호 재설정 방법을 안내해 주세요.');
-  await submit.click();
-  await $('.recovery-done').waitFor();
-  const ref = await $('.recovery-result strong').innerText();
-  assert.match(ref,/^TEST-[0-9A-F]{8}$/);
-  const body = {topic:'password_reset',contact_email:'reply@example.test',message:'비밀번호 재설정 방법을 안내해 주세요.'};
-  assert.deepEqual(posts,[{path:'/api/support/guest-tickets',body}]);
-  assert.equal(tickets.size,1);
-  assert.deepEqual(tickets.get(ref),{...body,category:'account',status:'open',subject:'비밀번호 재설정 문의',username:undefined});
-  assert.doesNotMatch(page.url()+await $('.auth-recovery').innerText(),/reply@example.test/);
-  await $('.auth-recovery .modal-primary').click();
-  await $('#auth-submit').waitFor();
-});
-
-test('legacy reset URLs drop tokens, guest ticket errors preserve input and allow a single retry',async t=>{
-  const {page,$,posts,tickets} = await open(t,'#login?reset=synthetic-only',320);
-  await $('#inquiry-message').waitFor();
+test('account mismatch stays on the first screen without making a ticket', async t=>{
+  const {page,$,tickets}=await open(t,'#login?reset=synthetic-only',320);
+  await $('#recovery-id').waitFor();
   assert.equal(new URL(page.url()).hash,'#login?find=password');
-  assert.equal(await $('input[type=password]').count(),0);
+  assert.equal(await $('#inquiry-message').count(),0);
+  const submit=$('.auth-recovery button[type=submit]');
+  assert.ok(await submit.isDisabled());
+  await $('#recovery-id').fill('sampleuser');
+  await $('#recovery-email').fill('another@example.test');
+  await submit.click();
+  await page.getByText(/가입 이메일이 일치하지/).waitFor();
+  assert.equal(await $('#reset-new').count(),0);
+  assert.equal(tickets.size,0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await $('#recovery-email').fill('guest@example.test');
-  await $('#recovery-id').fill('SAMPLEUSER');
-  await page.route('**/api/support/guest-tickets',route=>route.fulfill({status:503,json:{}}),{times:1});
-  await $('.auth-recovery button[type=submit]').click();
-  await page.getByText(/요청을 처리하지 못했습니다/).waitFor();
-  assert.equal(await $('#recovery-email').inputValue(),'guest@example.test');
-  assert.ok(await $('#inquiry-message').isEnabled());
-  await $('.auth-recovery form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
-  await $('.recovery-done').waitFor();
-  assert.equal(posts.length,2);
-  assert.equal(tickets.size,1);
-  assert.equal(tickets.get(await $('.recovery-result strong').innerText()).username,'sampleuser');
 });
 
-test('asking about a password does not reset it or create a signed-in session',async t=>{
-  const {page,$,go,tickets} = await open(t);
-  await fillSignup($,'original_user');
-  await $('#auth-email').fill('original@example.test');
-  await $('#auth-submit').click();
-  await page.waitForURL('**/#editor');
-  await page.reload();
-  await go('#login?find=password');
-  await $('#recovery-id').fill('original_user');
-  await $('#recovery-email').fill('another@example.test');
-  await $('.auth-recovery button[type=submit]').click();
-  await $('.recovery-done').waitFor();
-  assert.equal(tickets.size,1);
+test('password reset needs a one-time code and stays inside the same dialog',async t=>{
+  const {page,$,tickets}=await open(t,'#login?find=password',390);
+  await $('#recovery-id').fill('sampleuser');
+  await $('#recovery-email').fill('sample@example.test');
+  const submit=$('.auth-recovery button[type=submit]');
+  await submit.click();
+  await $('#reset-new').fill('replacement-123');
+  await $('#reset-again').fill('mismatch-123');
+  await submit.click();
+  await page.getByText(/일치하지 않습니다/).waitFor();
+  await $('#reset-again').fill('replacement-123');
+  await submit.click();
+  await $('#reset-code').fill('0'.repeat(32));
+  await submit.click();
+  await page.getByText(/가입 정보와 복구 코드/).waitFor();
+  await $('#reset-code').fill('0123456789abcdef'.repeat(2));
+  await submit.click();
+  await page.getByText('비밀번호를 변경했습니다').waitFor();
+  assert.equal(new URL(page.url()).hash,'#login?find=password');
+  assert.equal(tickets.size,0);
   assert.ok(!await page.evaluate(()=>window.HWTAuth.profile));
   await $('.auth-recovery .modal-primary').click();
-  await $('#auth-id').fill('original_user');
-  await $('#auth-password').fill('local-example-123');
+  await $('#auth-id').fill('sampleuser');
+  await $('#auth-password').fill('replacement-123');
   await $('#auth-submit').click();
   await page.waitForURL('**/#editor');
 });
@@ -474,7 +447,7 @@ test('result uses server approval and shows credits without a subscription perio
 });
 
 test('admin inbox shows guest inquiries as text, requires confirmation and clears on logout',async t=>{
-  const {page,$,tickets} = await open(t,'#login?find=password',390);
+  const {page,$,tickets} = await open(t,'#login?inquiry=id',390);
   const message='<img src=x onerror=alert(1)> 비밀번호 재설정 요청';
   await $('#recovery-email').fill('guest@example.test');
   await $('#inquiry-message').fill(message);
@@ -516,7 +489,7 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
   await $('#login-submit').click();
   await $('#ops-nav [data-page=support]').click();
   await $('.ticket summary').click();
-  assert.match(await $('.ticket').innerText(),/비밀번호 재설정 문의/);
+  assert.match(await $('.ticket').innerText(),/아이디 확인 문의/);
   assert.match(await $('.ticket').innerText(),/본인 확인 전/);
   assert.ok((await $('.ticket').innerText()).includes(message));
   assert.equal(await $('.ticket img').count(),0);

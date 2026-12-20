@@ -375,3 +375,16 @@ html:has(#account-dialog[open]){overflow:hidden}
   .fa-portal .site-header .member-editor span{display:none}
   .fa-portal .site-header .member-editor{justify-content:center;width:32px}
 }
+#login-dialog .auth-recovery .reset-icon{display:flex;justify-content:center;margin:20px 0 8px;color:#11274f}
+#login-dialog .reset-icon svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#login-dialog .auth-recovery .reset-icon + .portal-title{margin-top:0}
+#login-dialog .auth-recovery input{border-radius:22px}
+#login-dialog .auth-recovery .portal-full:disabled{background:#e6e9ef;color:#697383;border-color:transparent;box-shadow:none;opacity:1;cursor:default}
+.recovery-secret{display:block;overflow-wrap:anywhere;background:#edf4ff;color:#153676;padding:14px;border-radius:12px;user-select:all}
+
+#login-dialog .brand-motto{display:none}
+#login-dialog:is(:has(#auth-id):not(:has(#auth-name)),:has(#recovery-name),:has(#recovery-id)) .brand-motto{
+  display:block;text-align:center;color:#415775;font-size:14px;line-height:1.4;
+  letter-spacing:-.035em;font-weight:550;margin:4px 0 0;
+}
+#login-dialog .brand-motto b{color:#194fff;font-weight:780}

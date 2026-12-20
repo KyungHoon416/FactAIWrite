@@ -2,6 +2,9 @@
 import importlib
 import json
 import unittest
+import time
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -90,6 +93,61 @@ class AccountRoutes(unittest.TestCase):
         self.assertEqual(self.post("/api/session", token="bad").status_code, 401)
         r = self.client.post("/api/session", json={}, headers={**self.headers, "authorization": "Basic good"})
         self.assertEqual(r.status_code, 401)
+
+    def test_recovery_requires_recent_login_to_issue_and_code_to_change(self):
+        issue = "/api/account/recovery-code"
+        self.assertEqual(self.post(issue, token=None).status_code, 401)
+        self.assertEqual(self.post(issue, token="id-user").status_code, 403)
+        self.backend.tokens["id-user"]["auth_time"] = int(time.time())
+        self.backend.issue_recovery = Mock(return_value="b" * 32)
+        result = self.post(issue, token="id-user")
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertIn("no-store", result.headers["cache-control"])
+        info = {"username": "writer_01", "email": "Owner@example.test"}
+        self.backend.recovery_target = Mock(return_value=True)
+        self.assertEqual(self.post("/api/auth/recovery/check", info, None).json(), {"matched": True})
+        self.backend.recovery_target.assert_called_once_with("writer_01", "owner@example.test")
+        reset = "/api/auth/recovery/reset"
+        self.backend.recover_password = Mock(return_value=False)
+        response = self.post(reset, dict(info, password="new-example"), None)
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("new-example", response.text)
+        self.backend.recover_password.assert_not_called()
+        body = dict(info, password="new-example", code="a" * 32)
+        self.assertEqual(self.post(reset, body, None).status_code, 403)
+        self.assertEqual(self.post(reset, dict(body, password="short"), None).status_code, 422)
+
+    def test_recovery_code_is_bound_to_member_and_consumed_once(self):
+        from web_starter.accounts import FirebaseBackend
+        db, auth = Mock(), Mock()
+        store = FirebaseBackend.__new__(FirebaseBackend)
+        store._db, store._auth, store._server_time = db, auth, 1
+        record = {"status":"active", "username":"writer_01", "roleMirror":"member",
+                  "recoveryEmailLower":"owner@example.test"}
+        profile, secret = Mock(), Mock()
+        db.collection.side_effect = lambda name: {"users":Mock(document=lambda uid:profile),
+            "passwordRecovery":Mock(document=lambda uid:secret)}[name]
+        profile.get.return_value.to_dict.return_value = record
+        saved = {}
+        secret.set.side_effect = saved.update
+        secret.get.return_value.to_dict.side_effect = saved.copy
+        db.transaction.return_value.delete.side_effect = lambda ref:saved.clear()
+        user = SimpleNamespace(uid="u4", disabled=False, custom_claims={}, tokens_valid_after_timestamp=12,
+                               provider_data=[SimpleNamespace(provider_id="password")])
+        auth.get_user_by_email.return_value = user
+        fields = ("writer_01", "owner@example.test")
+        code = store.issue_recovery("u4", fields[0])
+        self.assertNotIn(code.replace("-", ""), str(saved))
+        with patch("google.cloud.firestore.transactional", lambda f:f):
+            user.custom_claims = {"role":"admin"}
+            self.assertFalse(store.recover_password(*fields, code, "new-example"))
+            user.custom_claims = {}
+            self.assertFalse(store.recover_password(*fields, "wrong", "new-example"))
+            auth.update_user.assert_not_called()
+            self.assertTrue(store.recover_password(*fields, code, "new-example"))
+            self.assertFalse(store.recover_password(*fields, code, "new-example"))
+            auth.update_user.assert_called_once_with("u4", password="new-example")
+            auth.revoke_refresh_tokens.assert_called_once_with("u4")
 
     def test_session_creates_then_reuses_user(self):
         first = self.post("/api/session", {"display_name": "  글쓴이  "})

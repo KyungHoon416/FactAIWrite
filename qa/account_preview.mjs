@@ -49,7 +49,7 @@ function previewSDK() {
 
 export function accountPreview({tickets = new Map()} = {}) {
   const accounts=new Map([[testId,{uid:newToken(),name:'테스트 회원',email:testEmail,verified:true,
-    ...credential(newToken())}]]);
+    code:"0123456789abcdef".repeat(2),...credential(newToken())}]]);
   const sessions=new Map();
   // This server only accepts loopback requests. Keep lookup and ticket budgets separate.
   const recent = new Map();
@@ -122,6 +122,15 @@ export function accountPreview({tickets = new Map()} = {}) {
       const token=newToken();
       sessions.set(token,username);
       return json({uid:user.uid,token});
+    }
+    if (path==='/api/auth/recovery/check' || path==='/api/auth/recovery/reset') {
+      const record=accounts.get(username);
+      const matched=!!record && validEmail(email) && record.email?.toLowerCase()===email.toLowerCase();
+      if(path.endsWith('/check')) return json({matched});
+      if(!matched || !validPassword || !record.code || body.code!==record.code) return json({},403);
+      delete record.code;
+      Object.assign(record,credential(password));
+      return json({changed:true});
     }
     if (path==='/api/session') {
       const id=sessions.get(req.headers.authorization?.replace(/^Bearer /,''));

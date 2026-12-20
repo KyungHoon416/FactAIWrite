@@ -75,7 +75,7 @@
       signal:signal || AbortSignal.timeout(10000)
     });
     if (response.status === 429) throw Object.assign(new Error(messages['auth/too-many-requests']),{status:429});
-    if (!response.ok) throw new Error('요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    if (!response.ok) throw Object.assign(new Error('요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'),{status:response.status});
     return response;
   }
 
@@ -213,6 +213,16 @@
       const result = await response.json();
       if (typeof result?.available !== 'boolean') throw new Error('아이디를 확인할 수 없습니다.');
       return result.available;
+    },
+    async verifyRecovery(id, email) {
+      const body = {username:normalizeId(id),email:email.trim()};
+      const response = await publicAccountRequest('/api/auth/recovery/check',body);
+      return (await response.json()).matched === true;
+    },
+    async recoverPassword(id,email,code,password) {
+      const response = await publicAccountRequest('/api/auth/recovery/reset',
+        {username:normalizeId(id),email:email.trim(),code:code.trim(),password});
+      if ((await response.json()).changed !== true) throw new Error();
     },
     async findUsername(name, email) {
       const response = await publicAccountRequest('/api/auth/recovery/id',
