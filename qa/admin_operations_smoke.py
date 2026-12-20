@@ -25,6 +25,8 @@ def main():
                                     'notices/signup.html','notices/advertising.html','notices/marketing.html')
                 return r.fulfill(path=ROOT/'web_starter/static'/resource, headers={'Access-Control-Allow-Origin':BASE})
             path = r.request.url.removeprefix(BASE)
+            if path.startswith('/api/published-policies/'):
+                return r.fulfill(json={'changes':[], 'version':0})
             if path == '/api/operator-info':
                 return r.fulfill(json={'operator':'테스트 운영자','department':'고객지원','email':'test@example.test'})
             if path == '/__/firebase/init.json':
@@ -33,6 +35,15 @@ def main():
                 return r.fulfill(content_type='text/javascript', body='')
             if path.startswith('/api/admin/'):
                 assert r.request.headers.get('authorization') == 'Bearer fixture'
+                if path.startswith('/api/admin/published-policies/'):
+                    body=r.request.post_data_json
+                    assert r.request.method=='PUT' and len(body['changes'])==1
+                    return r.fulfill(json={**body,'version':1})
+                if path=='/api/admin/accounts/member/prices':
+                    if r.request.method=='PUT':
+                        assert r.request.post_data_json==dict(version=0,product='plus_monthly',amount=7500,reason='test')
+                        return r.fulfill(json=dict(version=1,prices={'plus_monthly':7500}))
+                    return r.fulfill(json=dict(version=0,prices={},plans=[dict(code='plus',name='Plus',prices=dict(monthly=9900))]))
                 if path == '/api/admin/accounts/member/plan':
                     assert r.request.method=='POST' and r.request.post_data_json=={'plan_code':'plus','reason':'테스트 이용권'}
                     grant['plan_code']='plus'
@@ -84,17 +95,29 @@ def main():
         row.get_by_role('button',name='fixture 이용권 변경').click()
         page.locator('#grant-plan').select_option('plus');page.locator('#grant-reason').fill('테스트 이용권');page.locator('#grant-save').click()
         expect(row).to_contain_text('Plus');expect(row).to_contain_text('미결제')
+        page.on('dialog',lambda d:d.accept())
+        row.get_by_role('button',name='fixture 상품 금액').click()
+        expect(page.locator('#price-amount')).to_have_value('9900')
+        page.locator('#price-amount').fill('7500')
+        page.locator('#price-reason').fill('test')
+        page.locator('#price-save').click()
+        expect(page.locator('#price-result')).to_contain_text('7,500원 저장 완료')
+        page.locator('#price-close').click()
         tab('settings')
         expect(box.locator('.published>.hint')).to_contain_text('불러온 문서 7건')
         for detail in box.locator('.published details').all():
             detail.locator('summary').click()
             expect(detail.locator('.policy-body')).to_contain_text('테스트 운영자')
+            detail.get_by_text('내용 수정',exact=True).click()
+            detail.locator('.editable-copy').first.fill('변경 테스트')
+            detail.get_by_text('저장 및 게시',exact=True).click()
+            expect(detail.locator('.policy-tools')).to_contain_text('게시 완료')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             detail.locator('summary').click()
         box.get_by_label('제목').fill('초안');box.get_by_label('내용').fill('문구')
         box.get_by_text('세션 초안 저장').click();box.locator(':scope > details > summary').click();box.get_by_text('수정',exact=True).click()
         box.get_by_label('제목').fill('수정안');box.get_by_text('세션 초안 저장').click()
-        box.locator(':scope > details > summary').click();page.once('dialog',lambda d:d.accept());box.get_by_text('삭제',exact=True).click()
+        box.locator(':scope > details > summary').click();box.get_by_text('삭제',exact=True).click()
         expect(box).to_contain_text('저장한 초안이 없습니다')
         tab('traffic')
         for title,row in [('유입 경로별 방문 세션','네이버 3 1 4'),('페이지별 조회수','문서 편집실 6 4 10'),('화면·버튼별 클릭 수','문서 편집실 · 문서 분석 3 2 5')]:

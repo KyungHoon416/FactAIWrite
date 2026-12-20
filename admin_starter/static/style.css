@@ -167,6 +167,20 @@ header{flex-wrap:wrap;padding-block:12px}.brand{font-size:24px}.brand small{disp
 .policy-body td:last-child{text-align:left}
 .policy-body li{display:list-item;margin-left:18px;padding:6px 0;border:0}
 .policy-body ol{list-style:decimal}
+.policy-tools{display:flex;align-items:center;gap:10px;padding:0 18px 12px;flex-wrap:wrap}
+.policy-tools p{font-size:13px;color:#344d78}
+.policy-tools button[hidden]{display:none}
+.editable-copy{white-space:pre-line}
+.editable-copy[contenteditable="plaintext-only"]{background:#edf4ff;cursor:text;white-space:pre-wrap;border-radius:3px}
+.editable-copy:focus{outline:2px solid var(--accent);background:white}
+.guest-ranking{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:14px;margin:20px 0}
+.guest-ranking section{padding:18px;border:1px solid var(--line);border-radius:18px;background:#f7faff}
+.guest-ranking ol{margin:0;padding:0}
+.guest-ranking li{display:flex;justify-content:space-between;gap:10px;padding:10px 0}
+.guest-ranking strong{white-space:nowrap;color:var(--accent)}
+#price-default{width:auto;min-height:0}
+#price-result{color:var(--accent)}
+#accounts-body td:last-child button{margin:3px}
 .policy-body ol,.policy-body ul{margin:10px 0;padding-left:12px}
 @media(max-width:620px){
  .published summary{padding:12px;font-size:14px;gap:6px}

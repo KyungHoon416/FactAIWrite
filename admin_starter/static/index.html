@@ -73,6 +73,21 @@
     </div></div>
   </main>
 
+  <dialog id="price-dialog" aria-labelledby="price-title">
+    <form id="price-form" class="form">
+      <h2 id="price-title">회원별 상품 금액</h2>
+      <strong id="price-user"></strong>
+      <p class="hint">이 회원의 새 주문에만 적용됩니다. 이용권 지급, 기존 결제와 기존 구독 갱신액은 변경되지 않습니다.</p>
+      <label for="price-product">상품 · 현재 적용 금액</label><select id="price-product" required></select>
+      <p class="hint" id="price-base"></p>
+      <label for="price-amount">적용 금액 (원 · 부가세 포함)</label>
+      <input type="number" id="price-amount" required min="1" max="999999999" step="1" inputmode="numeric">
+      <label><input id="price-default" type="checkbox"> 기본 판매가로 복원</label>
+      <label for="price-reason">변경 사유 (감사 기록)</label><input id="price-reason" required maxlength="200">
+      <p id="price-result" role="status"></p>
+      <div class="actions"><button type="button" id="price-close" class="quiet">닫기</button><button id="price-save">금액 저장</button></div>
+    </form>
+  </dialog>
   <dialog id="grant-dialog" aria-labelledby="grant-title">
     <form id="grant-form" class="form">
       <h2 id="grant-title">관리자 이용권 변경</h2><p id="grant-account"></p>

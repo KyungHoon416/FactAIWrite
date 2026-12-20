@@ -86,7 +86,11 @@
         button.disabled = account.uid === auth.currentUser.uid;
         if (button.disabled) button.title = '본인 비밀번호는 사용자 사이트의 내 계정에서 변경합니다.';
         button.addEventListener('click', () => openReset(account));
-        actionCell.append(button); row.append(actionCell); body.append(row);
+        const price=document.createElement('button');
+        price.type='button';price.className='quiet';price.textContent='상품 금액';
+        price.setAttribute('aria-label',(account.username || account.display_name || '회원')+' 상품 금액');
+        price.onclick=()=>openPrices(account);
+        actionCell.append(price,button); row.append(actionCell); body.append(row);
       }
       $('accounts-table').hidden = !data.accounts.length;
       $('accounts-empty').hidden = !!data.accounts.length;
@@ -95,6 +99,64 @@
       $('search-error').textContent = error.detail || '회원 정보를 불러오지 못했습니다.';
     }
   }
+
+  const priceDialog=$('price-dialog'), products=$('price-product'), amount=$('price-amount');
+  let pricing=null;
+  $('price-close').onclick=()=>priceDialog.close();
+  priceDialog.onclose=()=>{pricing=null;$('price-form').reset();products.replaceChildren();};
+  function showPrice(){
+    const item=pricing.items.get(products.value);
+    $('price-base').textContent='기본 판매가 '+item.base.toLocaleString('ko-KR')+'원';
+    amount.disabled=$('price-default').checked;
+    amount.value=amount.disabled?item.base:item.current;
+    $('price-result').textContent='';
+  }
+  products.onchange=()=>{$('price-default').checked=false;showPrice();};
+  $('price-default').onchange=showPrice;
+  async function openPrices(account){
+    const target=pricing={path:'/api/admin/accounts/'+encodeURIComponent(account.uid)+'/prices',items:new Map()};
+    $('price-user').textContent=(account.username || account.uid)+' · '+(account.display_name || '이름 없음');
+    $('price-result').textContent='상품을 불러오는 중입니다.';
+    $('price-base').textContent='';$('price-save').disabled=true;products.disabled=$('price-default').disabled=true;
+    priceDialog.showModal();
+    try{
+      const data=await api(target.path);
+      if(pricing!==target)return;
+      target.version=data.version;
+      for(const plan of data.plans){
+        const cycles={plus:['monthly','yearly'],team:['monthly','yearly'],review20:['once']}[plan.code] || [];
+        for(const cycle of cycles){
+          const base=plan.prices?.[cycle], key=plan.code+'_'+cycle;
+          if(!Number.isSafeInteger(base)||base<=0)continue;
+          const current=data.prices[key]??base;
+          const label=plan.name+' '+({monthly:'1개월',yearly:'1년',once:'1회 결제'})[cycle];
+          target.items.set(key,{base,current,label});
+          products.add(new Option(label+' · '+current.toLocaleString('ko-KR')+'원'+(key in data.prices?' (회원가)':''),key));
+        }
+      }
+      if(!target.items.size)throw Error();
+      products.disabled=$('price-default').disabled=$('price-save').disabled=false;showPrice();
+    }catch(e){if(pricing===target)$('price-result').textContent=e.detail||'상품을 불러오지 못했습니다.';}
+  }
+  $('price-form').onsubmit=async e=>{
+    e.preventDefault();
+    const target=pricing, product=products.value, reason=$('price-reason').value.trim();
+    if(!target || $('price-save').disabled)return;
+    if(!reason){$('price-result').textContent='변경 사유를 입력해 주세요.';return;}
+    const item=target.items.get(product), value=amount.disabled?null:amount.valueAsNumber;
+    const display=(value??item.base).toLocaleString('ko-KR')+'원';
+    if(!confirm($('price-user').textContent+' · '+item.label+' 금액을 '+display+'으로 적용할까요?'))return;
+    $('price-save').disabled=products.disabled=$('price-default').disabled=amount.disabled=true;
+    try{
+      const result=await api(target.path,{method:'PUT',body:JSON.stringify({version:target.version,product,amount:value,reason})});
+      if(target!==pricing)return;
+      target.version=result.version;item.current=value??item.base;
+      products.selectedOptions[0].textContent=item.label+' · '+display+(value===null?'':' (회원가)');
+      $('price-default').checked=false;$('price-reason').value='';
+      $('price-result').textContent=item.label+' · '+display+' 저장 완료';
+    }catch(err){if(target===pricing)$('price-result').textContent=typeof err.detail==='string'?err.detail:'금액을 저장하지 못했습니다.';}
+    finally{if(target===pricing){$('price-save').disabled=products.disabled=$('price-default').disabled=false;amount.disabled=$('price-default').checked;}}
+  };
 
   function openReset(account) {
     target = account;
@@ -111,6 +173,7 @@
 
   async function refreshAdmin(user) {
     const epoch = ++session;
+    if(priceDialog.open)priceDialog.close();
     if ($('grant-dialog').open) $('grant-dialog').close();
     show('checking'); $('accounts-body').replaceChildren(); $('accounts-table').hidden = true; $('accounts-empty').hidden = true;
     $('search-id').value = ''; $('search-error').textContent = ''; if ($('reset-dialog').open) closeReset();

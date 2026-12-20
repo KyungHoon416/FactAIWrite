@@ -122,8 +122,9 @@ window.createOperations = function (api) {
   ];
   // Render only document text and structural elements. Never execute fetched markup.
   const policyTags=new Set('article aside div h1 h2 h3 h4 p em strong b span time ol ul li table caption thead tbody tr td th br dl dt dd'.split(' '));
+  const policyFields=new WeakMap();
   function policyNode(source,info) {
-    if(source.nodeType===3)return document.createTextNode(source.textContent);
+    if(source.nodeType===3)return policyFields.get(source)||document.createTextNode(source.textContent);
     if(source.nodeType!==1 || ['script','style','iframe','object','template','nav'].includes(source.localName))return '';
     const when=source.dataset.whenOperator;
     if(when?!info?.[when]:source.hidden)return '';
@@ -149,10 +150,64 @@ window.createOperations = function (api) {
       const ul=el('ul');for(const line of items)ul.append(el('li',line));
       body.append(el('h2',title),ul);
     }
-    body.append(el('h2','운영 정보'),el('p','운영 주체 · '+(info?.operator||fields[1])),
-      el('p','문의처 · '+(info?[info.department,info.email,info.phone].filter(Boolean).join(' · '):fields[2])),
-      el('p','시행일 · '+fields[3]));
+    const name=el('p','운영 주체 · '+(info?.operator||fields[1]));
+    const contact=el('p','문의처 · '+(info?[info.department,info.email,info.phone].filter(Boolean).join(' · '):fields[2]));
+    name.dataset.operator=contact.dataset.operator='fixed';
+    body.append(el('h2','운영 정보'),name,contact,el('dt','시행일'),el('dd',fields[3]));
     return body;
+  }
+  function policyEditor(source,info,key,data,detail,copy,state){
+    const fields=[], walker=document.createTreeWalker(source,NodeFilter.SHOW_TEXT);
+    const saved=new Map(data.changes.map(c=>[c.index,c]));
+    while(walker.nextNode()){
+      const n=walker.currentNode,p=n.parentElement;
+      if(!n.data.trim()||p.closest('script,style,nav,template,[data-operator],[hidden]'))continue;
+      if(key==='traffic'?p.closest('dt'):!p.closest('.legal-heading,.legal-copy'))continue;
+      const index=fields.length, prior=saved.get(index), span=el('span',prior?.text??n.data);
+      if(prior&&prior.source!==n.data)throw Error();
+      const field={index,span,source:n.data,value:span.textContent,node:n};
+      fields.push(field);
+      span.oninput=()=>{field.dirty=true;};
+      span.className='editable-copy';
+      policyFields.set(n,span);
+    }
+    if(!fields.length||data.changes.some(c=>!fields[c.index]))throw Error();
+    if(key==='traffic')for(const f of fields)f.node.replaceWith(f.span);
+    copy.append(key==='traffic'?source:policyNode(source,info));
+    const toolbar=el('div'), message=el('p');
+    toolbar.className='policy-tools';message.setAttribute('role','status');
+    const edit=button('내용 수정',()=>mode(true));
+    const cancel=button('취소',()=>mode(false));
+    let version=data.version;
+    const save=button('저장 및 게시',async()=>{
+      const changes=[];
+      const values=fields.map(f=>f.dirty?f.span.innerText:f.value);
+      for(const {index,source,span} of fields){
+        const text=values[index];
+        if(!text.trim()||text.length>12000){message.textContent='각 문구는 1~12,000자로 입력해 주세요.';span.focus();return;}
+        if(text!==source)changes.push({index,source,text});
+      }
+      if(fields.every(f=>values[f.index]===f.value)){message.textContent='변경한 문구가 없습니다.';return;}
+      if(!confirm(detail.querySelector('summary').firstChild.textContent+' 변경 내용을 factai.co.kr에 바로 게시할까요?'))return;
+      save.disabled=cancel.disabled=true;message.textContent='저장 중…';
+      for(const f of fields)f.span.contentEditable='false';
+      try{
+        const result=await api('/api/admin/published-policies/'+key,{method:'PUT',body:JSON.stringify({version,changes})});
+        version=result.version;
+        for(const f of fields)f.value=values[f.index];
+        mode(false);message.textContent='게시 완료 · 사용자 사이트에서 다시 열면 반영됩니다.';
+      }catch(e){
+        message.textContent=typeof e.detail==='string'?e.detail:'게시하지 못했습니다. 문구와 길이를 확인해 주세요.';
+        for(const f of fields)f.span.contentEditable='plaintext-only';
+      }finally{save.disabled=cancel.disabled=false;}
+    });
+    function mode(active){
+      edit.hidden=active;save.hidden=cancel.hidden=!active;
+      state.textContent=active?'수정 중':version?'게시 버전 '+version:'원문 보기';
+      message.textContent=active?'본문을 눌러 문구를 수정하세요. 운영자 정보는 아래에서 별도로 관리합니다.':'';
+      for(const f of fields){f.dirty=false;f.span.textContent=f.value;f.span.contentEditable=active?'plaintext-only':'false';}
+    }
+    toolbar.append(edit,cancel,save,message);detail.insertBefore(toolbar,copy);mode(false);
   }
   function publishedPolicies(ticket,operator) {
     const panel=el('section'), heading=el('h3','공개 중인 정책·동의 안내'), status=el('p','원문을 불러오는 중입니다.');
@@ -171,14 +226,12 @@ window.createOperations = function (api) {
           if(!response.ok)throw Error();
           const text=await response.text(),info=await operator;
           if(ticket!==seq)return;
-          if(path==='portal.js')copy.append(trafficPolicy(text,info));
-          else{
-            const doc=new DOMParser().parseFromString(text,'text/html');
-            const main=doc.querySelector('main');
-            if(!main?.querySelector('article.legal-copy'))throw Error();
-            copy.append(policyNode(main,info));
-          }
-          state.textContent='원문 보기';loaded++;
+          const key=path==='portal.js'?'traffic':path.split('/').pop().replace('.html','');
+          const source=key==='traffic'?trafficPolicy(text,info):new DOMParser().parseFromString(text,'text/html').querySelector('main');
+          if(key!=='traffic'&&!source?.querySelector('article.legal-copy'))throw Error();
+          const data=await api('/api/published-policies/'+key);
+          if(ticket!==seq)return;
+          policyEditor(source,info,key,data,detail,copy,state);loaded++;
         }catch{
           failed++;state.textContent='원문 연결 확인 필요';
           copy.textContent='문서를 불러오지 못했습니다. 위 링크에서 원문을 확인해 주세요.';
@@ -348,7 +401,7 @@ window.createOperations = function (api) {
         try{rows=(await api('/api/admin/policies')).policies;if(!Array.isArray(rows))throw Error();}
         catch(e){if(![404,405].includes(e.status))throw e;local=true;rows=drafts;}
         if(ticket!==seq)return;
-        note.textContent='사용자 사이트에 표시되는 원문을 조회하고 운영자 정보를 관리합니다.';
+        note.textContent='공개 문서를 펼쳐 내용을 수정한 뒤 저장 및 게시하면 factai.co.kr에 반영됩니다.';
         draftNote.textContent=local?'이 탭에서만 보이는 초안입니다. 새로고침하거나 로그아웃하면 삭제되며 공개 문서에는 반영되지 않습니다.':'서버에 저장된 정책 문서를 관리합니다.';
         const form=el('form');form.className='form';const kind=el('select'),title=el('input'),body=el('textarea');body.rows=6;title.required=body.required=true;title.maxLength=120;body.maxLength=60000;
         for(const v of ['개인정보방침','이용약관','기타 설정'])kind.append(el('option',v));
@@ -372,6 +425,16 @@ window.createOperations = function (api) {
         note.textContent=traffic?'한국 시간 기준 · 통계에 동의한 이용만 표시합니다. 유입은 세션 시작 시 로그인 여부, 조회와 클릭은 이벤트 당시 로그인 여부로 구분합니다. 클릭에는 링크가 포함됩니다.':'PG 승인·환불 기준 집계입니다. 결제 수단과 PG 비밀키는 표시하지 않습니다.';
         const data=await api('/api/admin/'+(traffic?'traffic':'revenue')+'?days='+days);if(ticket!==seq)return;
         if(traffic){const report=trafficReport(data);add(trafficSummary(report));
+          const ranking=el('div');ranking.className='guest-ranking';add(ranking);
+          for(const [key,,label] of reportKinds.slice(1)){
+            const group=el('section'), list=el('ol');
+            const rows=report[key].rows.filter(r=>r.guest).sort((a,b)=>b.guest-a.guest).slice(0,5);
+            group.append(el('h3',key==='pages'?'비회원이 많이 본 화면':'비회원이 많이 클릭한 항목'));
+            for(const [i,row] of rows.entries()){
+              const li=el('li');li.append(el('span',(i+1)+'. '+label(row)),el('strong',number(row.guest)+'회'));list.append(li);
+            }
+            group.append(rows.length?list:el('p','이 기간에 동의한 비회원 기록이 없습니다.'));ranking.append(group);
+          }
           for(const [key,title,label] of reportKinds){
             const rows=report[key].rows;
             if(rows.length)add(trafficTable(title,rows.map(r=>[label(r),r.guest,r.member])));
