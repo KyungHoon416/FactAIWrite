@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[1] / 'web_starter/static'
 SDK = """(() => {
  const user={uid:'fixture',email:'fixture@example.test',getIdToken:async()=> 'fixture',
    async reauthenticateWithCredential(){window.verified=true},
-   async reauthenticateWithPopup(){return {user:window.mismatch ? {uid:'wrong'} : user}}};
- const service={currentUser:user,onAuthStateChanged(fn){fn(user)},async signOut(){}};
+   async reauthenticateWithPopup(){return {credential:{accessToken:'fake-access'},user:window.mismatch ? {uid:'wrong'} : user}}};
+ const service={app:{options:{apiKey:'test'}},currentUser:user,onAuthStateChanged(fn){fn(user)},async signOut(){}};
  function auth(){return service}
  auth.EmailAuthProvider={credential(){return {}}};
  auth.GoogleAuthProvider=auth.OAuthProvider=class{setCustomParameters(){}};
@@ -36,10 +36,13 @@ def main():
                 if path==f'/api/auth/{provider}/start':
                     assert u.query=='withdraw='+nonce
                     result='mismatch' if mismatch else 'ok'
-                    return r.fulfill(status=302,headers={'Location':f'/#login?withdraw={nonce}&result={result}'})
+                    # Keep the popup entirely inside Playwright's intercepted origin.
+                    return r.fulfill(content_type='text/html',body=(
+                        f'<script>history.replaceState(null,"","/pages/login/#login?withdraw={nonce}&result={result}")</script>'
+                        '<script defer src="/auth.js"></script>'))
                 if path=='/api/account' and r.request.method=='DELETE':
                     deleted.append(r.request.post_data_json)
-                    return r.fulfill(json={'deleted':True})
+                    return r.fulfill(json={'deleted':True,'unlinked':provider!='apple.com'})
                 if path.startswith('/api/'): return r.fulfill(json={})
                 f=ROOT/(path.lstrip('/') or 'index.html')
                 return r.fulfill(path=f) if f.is_file() else r.fulfill(status=404)
@@ -73,7 +76,12 @@ def main():
             phrase.fill('회원 탈퇴')
             with p.expect_request(lambda r:r.method=='DELETE'): submit.click()
             expect(p.locator('#portal-dialog')).to_have_count(0)
-            assert deleted==[{'confirm':'회원 탈퇴',**({'withdrawal':nonce} if provider in ('kakao','naver') else {})}]
+            expected={'confirm':'회원 탈퇴'}
+            if provider in ('kakao','naver'): expected['withdrawal']=nonce
+            if provider in ('google.com','apple.com'): expected['provider_token']='fake-access'
+            if provider=='apple.com': expected['firebase_key']='test'
+            assert deleted==[expected]
+            if provider=='apple.com': expect(p.locator('#portal-live')).to_contain_text('연결 해제를 확인하지 못했습니다')
             print('PASS',provider)
             context.close()
         browser.close()

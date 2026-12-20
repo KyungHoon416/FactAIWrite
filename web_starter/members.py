@@ -18,7 +18,8 @@ import time
 from typing import Literal, Optional
 import uuid
 
-from fastapi import Depends, HTTPException, Path, Query, Request
+from fastapi import Depends, HTTPException, Path, Query, Request, Response
+from pydantic import SecretStr
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
@@ -951,6 +952,8 @@ class PlanRequest(Strict):
 class DeleteAccountRequest(Strict):
     confirm: Literal["회원 탈퇴"]
     withdrawal: Optional[StrictStr] = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    provider_token: Optional[SecretStr] = Field(default=None, max_length=8192)
+    firebase_key: Optional[StrictStr] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
 
 
 class AdminDeleteRequest(Strict):
@@ -1188,7 +1191,7 @@ def add_routes(router, ctx):
         return {"nonce": nonce, "provider": provider}
 
     @router.delete("/api/account", summary="회원 탈퇴와 개인정보 삭제")
-    async def delete_account(req: DeleteAccountRequest, token=Depends(member)):
+    async def delete_account(req: DeleteAccountRequest, request: Request, response: Response, token=Depends(member)):
         uid = token["uid"]
         provider = _sign_in_provider(token)
         if provider in ("kakao", "naver"):
@@ -1208,11 +1211,27 @@ def add_routes(router, ctx):
             raise HTTPException(409, "자동 갱신 구독을 먼저 해지해 주세요.") from None
         except Exception:
             raise HTTPException(503, "탈퇴를 처리하지 못했습니다. 다시 시도해 주세요.") from None
+        result = {"deleted": True, "removed": removed}
+        if provider != "password":
+            from web_starter.social import COOKIE, revoke_grant
+            if provider in ("kakao", "naver"):
+                credential = request.cookies.get(COOKIE)
+                response.delete_cookie(COOKIE, path="/api/account", httponly=True, secure=True, samesite="strict")
+            else:
+                credential = req.provider_token.get_secret_value() if req.provider_token else None
+            # Apple needs the still-valid Firebase ID token. A provider outage
+            # must not prevent deletion of the user's remaining login record.
+            try:
+                result["unlinked"] = await run_in_threadpool(
+                    revoke_grant, ctx.social_config, provider, uid, req.withdrawal, credential, token,
+                    req.firebase_key, request.headers["authorization"].partition(" ")[2].strip())
+            except Exception:
+                result["unlinked"] = False
         try:
             await run_in_threadpool(ctx.backend().delete_auth_user, uid)
         except Exception:
             raise HTTPException(503, "로그인 정보 삭제에 실패했습니다. 다시 시도해 주세요.") from None
-        return {"deleted": True, "removed": removed}
+        return result
 
 
 class ReviewQuota:
