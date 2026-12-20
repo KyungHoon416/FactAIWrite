@@ -164,12 +164,15 @@ class MemberData(unittest.TestCase):
         for provider, address in (("google.com", "reader@example.test"),
                                   ("apple.com", "relay@privaterelay.appleid.com"),
                                   ("naver", "reader@naver.com"), ("naver", None),
-                                  ("kakao", None), ("google.com", None)):
+                                  ("kakao", "reader@kakao.com"), ("kakao", None), ("google.com", None)):
             key = "social" + str(len(expected))
             custom = provider in ("naver", "kakao")
             token = {"uid": key, "firebase": {"sign_in_provider": "custom" if custom else provider}}
             if custom:
-                token.update(provider=provider, naver_email=address or ("ignore@example.test" if provider=="kakao" else None))
+                token.update(provider=provider, email="ignore@example.test")
+                token[provider + "_email"] = address
+                if provider == "kakao":
+                    token["naver_email"] = "ignore@example.test"
             else:
                 token["email"] = address or "declined@example.test"
             self.auth.tokens[key] = token
@@ -180,6 +183,12 @@ class MemberData(unittest.TestCase):
             self.assertEqual(session(key, receipt).status_code, 200)
             self.assertEqual(ref.get().get("emailLower"), address)
             expected[key] = address
+        self.auth.tokens["kakaodeclined"] = {
+            "uid": "kakaodeclined", "provider": "kakao", "firebase": {"sign_in_provider": "custom"},
+            "kakao_email": "declined@kakao.com"}
+        self.assertEqual(session("kakaodeclined", dict(receipt, privacy_agreed=False)).status_code, 200)
+        self.assertIsNone(self.db.collection("users").document("kakaodeclined").get().get("emailLower"))
+        expected["kakaodeclined"] = None
         self.db.collection("users").document("alice1").update({"recoveryEmailLower": "private@example.test"})
         self.assertEqual(self.call("GET", "/api/admin/accounts", "alice").status_code, 403)
         result = self.call("GET", "/api/admin/accounts", "admin")

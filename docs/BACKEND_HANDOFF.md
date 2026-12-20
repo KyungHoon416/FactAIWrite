@@ -247,7 +247,7 @@ Firebase 인증에는 카카오·네이버 제공자가 없다. 그래서 서버
 **보안·개인정보**
 - **쿠키:** Firebase Hosting은 `__session` 쿠키만 Cloud Run에 넘긴다. 그래서 state(10분)와 토큰(2분) 모두 이 이름 하나를 쓴다. 쿠키는 HttpOnly, Secure, SameSite=Lax, `Path=/api/auth`이다.
 - **토큰 수령:** 토큰은 URL에 싣지 않는다. 같은 출처의 JSON 요청으로 1회만 받는다.
-- **수집 범위:** 카카오는 회원번호만 사용한다. 네이버는 회원번호와 함께 제공된 이메일을 서명된 커스텀 토큰의 `naver_email`로 전달한다. Google·Apple은 Firebase ID 토큰의 이메일을 사용한다. 가입 시 `privacy_agreed`에 동의한 회원만 해당 주소를 저장하며 관리자 회원 목록에 `email`로 제공한다. 복구 이메일과 별개이며 이메일로 계정을 연결하지 않는다.
+- 카카오와 네이버는 제공받은 이메일을 서명된 커스텀 토큰의 `kakao_email`, `naver_email`로 각각 전달한다. 카카오의 `account_email`은 선택 동의로 두며 추가 동의가 필요하거나 유효하지 않은 주소는 제외한다. Google·Apple은 Firebase ID 토큰의 이메일을 사용한다. 가입 시 `privacy_agreed`에 동의한 회원만 해당 주소를 저장하며 관리자 회원 목록에 `email`로 제공한다. 복구 이메일과 별개이며 이메일로 계정을 연결하지 않는다.
 - **uid:** `kakao`나 `naver` 뒤에 sha256(공급자:회원번호)의 앞 32자리를 붙인다. 회원번호 원값은 저장하지 않는다.
 - **로그인 방식 표시:** 커스텀 토큰에 `provider` 클레임을 넣는다. 세션 응답의 `sign_in_provider`는 `kakao` 또는 `naver`가 된다.
 - **기록하지 않는 것:** 코드, 액세스 토큰, 커스텀 토큰, 회원번호는 로그나 URL에 남기지 않는다.

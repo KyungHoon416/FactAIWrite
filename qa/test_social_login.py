@@ -162,6 +162,32 @@ class SocialLoginTests(unittest.TestCase):
         self.assertEqual(self.backend.minted, [(social.social_uid("naver", "nv-AbC_9-x"), "naver")])
         self.assertEqual(self.exchange().json()["provider"], "naver")
 
+    def test_kakao_email_is_optional_and_bound_to_signed_provider(self):
+        from unittest.mock import Mock
+        from web_starter.accounts import FirebaseBackend
+        auth = Mock()
+        auth.create_custom_token.return_value = b"header.payload.signature"
+        backend = FirebaseBackend(auth=auth, db=Mock())
+        address = "reader@kakao.com"
+        for account, allowed in (
+                ({"email": address, "is_email_valid": True, "email_needs_agreement": False}, True),
+                ({"email": address, "email_needs_agreement": True}, False),
+                ({"email": address, "is_email_valid": False}, False),
+                ({"email": "member@id.factaiwrite.web.app"}, False),
+                ({"email": "broken"}, False), (None, False)):
+            with self.subTest(account=account):
+                _, state = self.start("kakao")
+                profile = {"id": 4242, "kakao_account": account}
+                with patch.object(social, "get_json", return_value=profile), patch.object(
+                        self.backend, "custom_token", backend.custom_token):
+                    response = self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")
+                self.assertEqual(response.headers["location"], "/pages/login/#login?social=kakao")
+                claims = {"provider": "kakao"}
+                if allowed:
+                    claims["kakao_email"] = address
+                auth.create_custom_token.assert_called_with(social.social_uid("kakao", "4242"), claims)
+                self.assertEqual(self.exchange().json()["provider"], "kakao")
+
     def test_naver_email_only_in_signed_profile_claim(self):
         from unittest.mock import Mock
         from web_starter.accounts import FirebaseBackend

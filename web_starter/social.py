@@ -16,7 +16,8 @@ Flow (every step stays on the user site's origin, behind Firebase Hosting):
      custom token once and clears the cookie
 
 Firebase Hosting forwards only the cookie named ``__session`` to Cloud Run, so
-both steps use that one HttpOnly cookie, scoped to /api/auth. Naver may also supply a consented email address for the member profile. Codes,
+both steps use that one HttpOnly cookie, scoped to /api/auth. Both providers
+may also supply a consented email address for the member profile. Codes,
 tokens and member numbers are never logged, stored or put in a URL we build.
 
 Configuration (all four absent = the routes answer 404):
@@ -182,7 +183,7 @@ def get_json(url, access_token):
 
 
 def exchange_code(provider, config, code, state, origin=None):
-    """Authorization code -> (member number, optional Naver email). Raises SocialError."""
+    """Authorization code -> (member number, optional profile email). Raises SocialError."""
     client_id, secret = config.client(provider.name)
     data = {"grant_type": "authorization_code", "client_id": client_id, "client_secret": secret, "code": code}
     if provider.name == "kakao":
@@ -204,7 +205,14 @@ def exchange_code(provider, config, code, state, origin=None):
     member_id = provider.member_id(profile)
     if not member_id or len(member_id) > 256:
         raise SocialError("profile:no_member_id")
-    email = profile["response"].get("email") if provider.name == "naver" else None
+    email = None
+    if provider.name == "naver":
+        email = profile["response"].get("email")
+    elif provider.name == "kakao":
+        account = profile.get("kakao_account")
+        if (isinstance(account, dict) and not account.get("email_needs_agreement")
+                and account.get("is_email_valid") is not False):
+            email = account.get("email")
     return member_id, email
 
 

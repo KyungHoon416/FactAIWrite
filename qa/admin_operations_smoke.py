@@ -67,7 +67,8 @@ def main():
                 if path.startswith('/api/admin/accounts'):
                     return r.fulfill(json={'next_cursor':'another','accounts':[{'uid':'member','username':'fixture','status':'active','created_at':'2025-12-24T16:00:00Z','payment_status':'unpaid','total_review_count':0,**grant},
                         dict(uid='social',email='relay@privaterelay.appleid.com',status='active',role='admin',plan_code='free'),
-                        *[dict(uid='x'+str(i),status='active',role='admin',plan_code='free') for i in range(17)],
+                        dict(uid='kakao1',email='reader@kakao.com',status='active',role='member',plan_code='free'),
+                        *[dict(uid='x'+str(i),status='active',role='admin',plan_code='free') for i in range(16)],
                         {'uid':'another','username':'second','status':'active','plan_code':'team','paid_plan':'review20',
                          'paid_at':'2026-12-24T16:20:00Z','subscription_plan':'plus','subscription_end':'2027-01-31T15:00:00Z','subscription_state':'expired'}]})
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
@@ -129,6 +130,7 @@ def main():
         row=page.locator('#accounts-body tr').first
         expect(page.locator('#accounts-body tr')).to_have_count(20)
         expect(page.locator('#accounts-body tr').nth(1).locator('td').first).to_have_text('relay@privaterelay.appleid.com')
+        expect(page.locator('#accounts-body tr').nth(2).locator('td').first).to_have_text('reader@kakao.com')
         expect(row).to_contain_text('2025-12-25')
         expect(page.locator('#accounts-body tr').nth(1).locator('.remove-account')).to_have_count(0)
         page.locator('#members-next').click()
