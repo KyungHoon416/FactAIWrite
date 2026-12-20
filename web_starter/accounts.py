@@ -96,6 +96,16 @@ CUSTOM_EMAIL_CLAIMS = {"naver": "naver_email", "kakao": "kakao_email"}
 SOCIAL_EMAIL_PROVIDERS = ("google.com", "apple.com", *CUSTOM_EMAIL_CLAIMS)
 
 
+EMAIL_CHOICE_PROVIDERS = ("google.com", *CUSTOM_EMAIL_CLAIMS)
+
+
+def _email_allowed(data, provider):
+    choice = data.get("socialEmailChoice")
+    if provider in EMAIL_CHOICE_PROVIDERS and choice is not None:
+        return choice.get("provider") == provider and choice.get("agreed") is True
+    return (data.get("signupAcknowledgement") or {}).get("privacy_agreed") is True
+
+
 def _social_email(value):
     if not isinstance(value, str) or len(value) > 254:
         return None
@@ -164,7 +174,7 @@ class FirebaseBackend:
         token = self._auth.create_custom_token(uid, claims)
         return token.decode() if isinstance(token, bytes) else token
 
-    def upsert_user(self, uid, email, display_name, role, consent=None, social_provider=None, contact_email=None):
+    def upsert_user(self, uid, email, display_name, role, consent=None, social_provider=None, contact_email=None, email_choice=None):
         from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
         now = self._server_time
@@ -181,14 +191,17 @@ class FirebaseBackend:
             needs_receipt = not snap.exists or (social and not existing.get("signupAcknowledgement"))
             if needs_receipt and role != "admin":
                 if consent is None:
-                    raise HTTPException(428, "가입 안내 확인이 필요합니다.")
+                    raise HTTPException(428, "가입 안내 확인이 필요합니다.",
+                                        headers={"X-Social-Email": social_provider}
+                                        if social_provider in EMAIL_CHOICE_PROVIDERS and _social_email(email) else None)
                 values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
                 values["marketingChoices"] = {**consent.active_choices().model_dump(), "updatedAt": now}
             if social:
-                # Re-login must use the stored receipt, not a replacement sent by the client.
-                receipt = values.get("signupAcknowledgement") or existing.get("signupAcknowledgement") or {}
                 values["socialProvider"] = social_provider
-                if receipt.get("privacy_agreed") is True:
+                if email_choice is not None:
+                    values["socialEmailChoice"] = {"provider": social_provider, "agreed": email_choice,
+                                                   "version": "1.0", "recordedAt": now}
+                if _email_allowed({**existing, **values}, social_provider):
                     values["emailLower"] = _social_email(email)
             if snap.exists:
                 if display_name and not existing.get("displayName"):
@@ -457,6 +470,7 @@ class LookupRequest(BaseModel):
 
 
 class SessionRequest(BaseModel):
+    social_email_agreed: Optional[bool] = None
     contact_email: Optional[ContactEmail] = None
     signup_acknowledgement: Optional[SignupAcknowledgement | ChannelSignupAcknowledgement] = Field(
         default=None, discriminator="version")
@@ -522,7 +536,7 @@ def _admin_row(data, stats=None):
            "must_change_password": bool(data.get("mustChangePassword")),
            "created_at": _timestamp(data.get("createdAt")), "last_login_at": _timestamp(data.get("lastLoginAt"))}
     if (not row["username"] and data.get("socialProvider") in SOCIAL_EMAIL_PROVIDERS
-            and (data.get("signupAcknowledgement") or {}).get("privacy_agreed") is True):
+            and _email_allowed(data, data["socialProvider"])):
         row["email"] = _social_email(data.get("emailLower"))
     # Omitted (not guessed) when member stats are unavailable; the console shows 미확인/미집계.
     if stats:
@@ -671,6 +685,11 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                 contact["contact_email"] = req.contact_email
             provider = _sign_in_provider(token)
             email = token.get(CUSTOM_EMAIL_CLAIMS.get(provider, "email"))
+            if req.social_email_agreed is not None:
+                if (provider not in EMAIL_CHOICE_PROVIDERS or role == "admin"
+                        or (req.social_email_agreed and not _social_email(email))):
+                    raise HTTPException(422, "SNS 이메일 제공 여부를 확인해 주세요.")
+                contact["email_choice"] = req.social_email_agreed
             created, data = backend().upsert_user(token["uid"], email, name[:DISPLAY_NAME_MAX], role,
                                                   req.signup_acknowledgement, provider, **contact)
             members = getattr(backend(), "members", None)
@@ -680,6 +699,12 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         except Exception:
             raise HTTPException(503, "계정 서비스를 사용할 수 없습니다.") from None
         profile = _profile(token, data, created)
+        if provider in EMAIL_CHOICE_PROVIDERS and role != "admin":
+            choice = data.get("socialEmailChoice") or {}
+            allowed = _email_allowed(data, provider)
+            profile["social_email"] = {"available": bool(_social_email(email)), "agreed": allowed,
+                                       "ask": bool(_social_email(email)) and not allowed
+                                       and choice.get("provider") != provider and not created}
         if isinstance(ent, dict) and ent.get("plan_code"):
             # The plan the member can use now: an unexpired purchase, else an admin grant, else free.
             profile.update(plan_code=ent["plan_code"], plan_source=ent.get("source"))

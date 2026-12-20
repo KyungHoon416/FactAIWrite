@@ -14,7 +14,7 @@
   const listeners = new Set();
   let localDemo = false, betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
-  let signingUp = false, pendingUid = null;
+  let signingUp = false, pendingUid = null, pendingEmailProvider = null;
   let syncGeneration = 0;
   let paymentMode = 'off';
   let socialProviders = [];
@@ -62,7 +62,7 @@
     });
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
-    if (!response.ok) throw {status: response.status, code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
+    if (!response.ok) throw {status: response.status, emailProvider:response.headers?.get?.("X-Social-Email"), code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
     return includeHeaders ? {data, headers:response.headers} : data;
   }
 
@@ -90,6 +90,7 @@
     } catch (error) {
       if (generation !== syncGeneration || uid !== auth.currentUser?.uid) return;
       pendingUid = error?.status === 428 ? uid : null;
+      pendingEmailProvider = pendingUid ? error.emailProvider : null;
       profile = null;
       lastError = explain(error);
       // A suspended account or rejected token must not stay half signed in.
@@ -261,10 +262,18 @@
       await user.getIdToken(true);
     }),
     get needsAcknowledgement() { return !!pendingUid && auth?.currentUser?.uid === pendingUid; },
-    finishSignup: acknowledgement => guarded(async () => {
+    get pendingEmailProvider() { return pendingUid && !pendingContact ? pendingEmailProvider : null; },
+    saveSocialEmail: (uid, agreed) => guarded(async () => {
+      if (!uid || uid !== auth.currentUser?.uid || uid !== profile?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
+      const data = await api('/api/session', {social_email_agreed:agreed});
+      if (uid !== auth.currentUser?.uid || uid !== profile?.uid) return;
+      profile = data;
+      emit();
+    }),
+    finishSignup: (acknowledgement, emailChoice) => guarded(async () => {
       const uid = pendingUid;
       if (!uid || uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
-      const data = await api('/api/session', {signup_acknowledgement:acknowledgement,
+      const data = await api('/api/session', {signup_acknowledgement:acknowledgement, social_email_agreed:emailChoice,
         ...(pendingContact?.uid === uid && {contact_email:pendingContact.email, display_name:pendingContact.name})});
       if (uid !== auth.currentUser?.uid) return;
       pendingContact = null;
@@ -381,7 +390,7 @@
       emit();
     }),
     updateName: name => guarded(async () => {
-      profile = await api('/api/account/profile', {display_name: name});
+      profile = {...profile, ...await api('/api/account/profile', {display_name: name})};
       await auth.currentUser.updateProfile({displayName: name});
       emit();
     }),
