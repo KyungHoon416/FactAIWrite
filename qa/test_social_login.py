@@ -32,7 +32,7 @@ class SocialBackend(FakeBackend):
         super().__init__()
         self.minted = []
 
-    def custom_token(self, uid, provider):
+    def custom_token(self, uid, provider, email=None):
         self.minted.append((uid, provider))
         return f"header.payload-{len(self.minted)}.signature"
 
@@ -161,6 +161,26 @@ class SocialLoginTests(unittest.TestCase):
         self.assertNotIn("redirect_uri", data)
         self.assertEqual(self.backend.minted, [(social.social_uid("naver", "nv-AbC_9-x"), "naver")])
         self.assertEqual(self.exchange().json()["provider"], "naver")
+
+    def test_naver_email_only_in_signed_profile_claim(self):
+        from unittest.mock import Mock
+        from web_starter.accounts import FirebaseBackend
+        auth = Mock()
+        auth.create_custom_token.return_value = b"header.payload.signature"
+        backend = FirebaseBackend(auth=auth, db=Mock())
+        for supplied, expected in (("Reader@Example.test", "reader@example.test"),
+                                   ("reader@id.factaiwrite.web.app", None), (None, None), ("broken", None)):
+            _, state = self.start("naver")
+            profile = {"resultcode": "00", "response": {"id": "member", "email": supplied}}
+            with patch.object(social, "get_json", return_value=profile), patch.object(
+                    self.backend, "custom_token", backend.custom_token):
+                response = self.client.get(f"/api/auth/naver/callback?code={CODE}&state={state}")
+            self.assertEqual(response.headers["location"], "/pages/login/#login?social=naver")
+            claims = {"provider": "naver"}
+            if expected:
+                claims["naver_email"] = expected
+            auth.create_custom_token.assert_called_with(social.social_uid("naver", "member"), claims)
+            self.assertNotIn("email", self.exchange().text)
 
     def test_naver_account_switch_reauthenticates_each_time(self):
         kakao, _ = self.start("kakao")

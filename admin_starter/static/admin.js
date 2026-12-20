@@ -104,13 +104,13 @@
       for (const account of data.accounts) {
         const row = document.createElement('tr');
         const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
-        row.append(cell(account.username || '(아이디 없음)'), cell(account.display_name || '—'),
+        row.append(cell(account.username || account.email || '—'), cell(account.display_name || '—'),
           cell(account.created_at?kstDay(Date.parse(account.created_at)):'미확인'),
           cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(payments.get(account.payment_status) || '미확인'));
         const historyButton=document.createElement('button');
         historyButton.type='button';historyButton.className='history-link';
         historyButton.textContent=row.cells[0].textContent;
-        historyButton.setAttribute('aria-label',(account.username||account.display_name||account.uid)+' 전체 결제 내역');
+        historyButton.setAttribute('aria-label',(account.username||account.email||account.display_name||account.uid)+' 전체 결제 내역');
         historyButton.setAttribute('aria-haspopup','dialog');
         row.cells[0].replaceChildren(historyButton);
         row.onclick=e=>{
