@@ -101,6 +101,7 @@
       $('members-page').textContent=data.accounts.length?
         (cursors.length+1)+'페이지 · '+(offset+1)+'–'+(offset+data.accounts.length)+'번째 · 페이지당 20명':'0명';
       body.replaceChildren();
+      const headings = Array.from($('accounts-table').tHead.rows[0].cells, th => th.textContent);
       for (const account of data.accounts) {
         const row = document.createElement('tr');
         const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
@@ -146,14 +147,19 @@
         price.type='button';price.className='quiet';price.textContent='상품 금액';
         price.setAttribute('aria-label',(account.username || account.display_name || '회원')+' 상품 금액');
         price.onclick=()=>openPrices(account);
-        actionCell.append(price,button);
+        const controls = document.createElement('div');
+        controls.className = 'member-actions';
+        controls.append(price,button);
+        actionCell.append(controls);
         if(account.role!=='admin'&&account.uid!==auth.currentUser.uid){
           const remove=document.createElement('button');
           remove.type='button';remove.className='remove-account';remove.textContent='삭제';
           remove.setAttribute('aria-label',(account.username||account.display_name||account.uid)+' 계정 삭제');
-          remove.onclick=()=>openDelete(account);actionCell.append(remove);
+          remove.onclick=()=>openDelete(account);controls.append(remove);
         }
-        row.append(actionCell); body.append(row);
+        row.append(actionCell);
+        Array.from(row.cells).forEach((td,index)=>{ td.dataset.label = headings[index]; });
+        body.append(row);
       }
       $('accounts-table').hidden = !data.accounts.length;
       const now=Date.now();

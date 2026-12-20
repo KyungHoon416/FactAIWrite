@@ -62,7 +62,7 @@ body:has(#operations:not([hidden])) main{max-width:1350px;padding-top:24px}
   .ticket-controls strong{flex-basis:100%}
   .ticket-controls select{flex:1}
 }
-#accounts-table{min-width:740px}#accounts-table td{vertical-align:middle}.grant-change{margin-inline-start:7px;padding:0 10px}#grant-plan{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px}
+#accounts-table td{vertical-align:middle}.grant-change{margin-inline-start:7px;padding:0 10px}#grant-plan{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px}
 .traffic-table{margin:14px 0}.traffic-table caption{text-align:left;font-weight:700;padding:4px 0 8px}.traffic-table th:not(:first-child),.traffic-table td{text-align:right;font-variant-numeric:tabular-nums}.traffic-table tbody th{color:var(--ink);font-size:13px}.overview-card .traffic-table th,.overview-card .traffic-table td{padding:7px 4px}
 
 /* FactAI */
@@ -192,15 +192,45 @@ header{flex-wrap:wrap;padding-block:12px}.brand{font-size:24px}.brand small{disp
 .guest-ranking strong{white-space:nowrap;color:var(--accent)}
 #price-default{width:auto;min-height:0}
 #price-result{color:var(--accent)}
-#accounts-body td:last-child button{margin:3px}
-#accounts-table{min-width:1230px}
+#console-view .table-wrap{container:members / inline-size}
+#accounts-table{table-layout:fixed}
+#accounts-table :is(th,td){padding:10px 5px;overflow-wrap:anywhere;line-height:1.5}
+#accounts-table th{width:7%;text-wrap:balance}
+#accounts-table th:first-child{width:15%}
+#accounts-table th:nth-child(2){width:8%}
+#accounts-table th:nth-child(3){width:10%}
+#accounts-table th:nth-child(6),#accounts-table th:nth-child(7),#accounts-table th:nth-child(8){width:11%}
+#accounts-table th:nth-child(9){width:6%}
+#accounts-table th:last-child{width:14%;text-align:center}
+#accounts-body .history-link{max-width:100%;white-space:normal}
+#accounts-body .pill{display:inline-block;padding:3px 6px}
+#accounts-body .grant-change{padding:0 8px;margin:3px 0 3px 4px}
+.member-actions{display:grid;grid-template-columns:1fr auto;gap:5px}
+.member-actions button,#accounts-body .grant-change{font-size:12px;min-height:34px;border-radius:10px}
+.member-actions button{padding:4px 6px}
+.member-actions button:first-child,.member-actions button:nth-child(2):last-child{grid-column:1/-1}
+@container members (max-width:979px){
+  #accounts-table:not([hidden]),#accounts-body{display:block}
+  #accounts-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #accounts-body tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:16px;margin-bottom:14px;border:1px solid var(--line);border-radius:16px}
+  #accounts-body tr td{border:0;padding:0;min-width:0;text-align:left}
+  #accounts-body td:first-child,#accounts-body td:last-child{grid-column:1/-1}
+  #accounts-body td:first-child{border-bottom:1px solid var(--line);padding-bottom:8px}
+  #accounts-body td:not(:last-child)::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:600;margin-bottom:4px}
+  #accounts-body .history-link{min-height:32px;font-size:16px}
+  .member-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .member-actions button{flex:1 1 auto;min-height:40px}
+}
+@container members (max-width:560px){
+  #accounts-body tr{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px;gap:12px}
+  #accounts-body .grant-change{min-height:40px}
+}
 #accounts-body .remove-account{color:#b12639;background:white;border:1px solid #efc9ce}
 #accounts-body .remove-account:hover{background:#fff2f4}
 #delete-key{overflow-wrap:anywhere;color:var(--ink);font-weight:700}
 .member-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:18px auto 0;font-size:13px;color:var(--muted);text-align:center}
 .member-pager button{flex-shrink:0;padding:0 14px;min-height:38px}
 .member-pager button:disabled{cursor:default}
-#accounts-table th,#accounts-table td:nth-child(n+3):nth-child(-n+8){white-space:nowrap}
 #accounts-body small{display:block;margin-top:5px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 #grant-period input{display:block;width:100%;margin:6px 0}
 #accounts-body tr{cursor:pointer}
