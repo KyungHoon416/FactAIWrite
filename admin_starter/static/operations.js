@@ -67,9 +67,13 @@ window.createOperations = function (api) {
       ['페이지 조회',report.pages.guest,report.pages.member],['버튼·링크 클릭',report.clicks.guest,report.clicks.member]]);
   }
   function dashboard(ticket,note){
-    note.textContent='매출과 방문 흐름을 확인하고, 사용자 홈페이지가 어떻게 소개되는지 살펴보세요.';
+    const banner=el('div');banner.className='dashboard-banner';
+    const heading=root.querySelector('h2');
+    heading.replaceChildren('운영 ',el('em','대시보드'));
+    note.textContent='매출과 방문 흐름, 회원 현황을 한눈에 확인하세요.';
+    root.prepend(banner);banner.append(heading,note);
     const toggle=el('div');toggle.className='period';toggle.setAttribute('aria-label','집계 기간');
-    for(const n of [7,30]){const b=button('최근 '+n+'일',()=>{days=n;render();});b.setAttribute('aria-pressed',String(days===n));toggle.append(b);}add(toggle);
+    for(const n of [7,30]){const b=button('최근 '+n+'일',()=>{days=n;render();});b.setAttribute('aria-pressed',String(days===n));toggle.append(b);}banner.append(toggle);
     const grid=el('div');grid.className='overview-grid';add(grid);
     function block(code,title,scope){
       const box=el('article');box.className='overview-card';const label=el('small',code);label.className='overline';

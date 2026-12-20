@@ -41,7 +41,7 @@ def main():
                         'pages':[{'page':'editor','guest':6,'member':4}],
                         'clicks':[{'page':'editor','action':'review','guest':3,'member':2}]})
                 return r.fulfill(status=404,json={})
-            if path in ('/','/style.css','/operations.js','/admin.js'):
+            if path in ('/','/style.css','/operations.js','/admin.js','/check.webp','/mascots.webp','/FactType.woff2'):
                 return r.fulfill(path=STATIC/(path[1:] or 'index.html'))
             return r.abort()
         page.route('**/*',route)
@@ -56,7 +56,7 @@ def main():
         expect(box.locator('.overview-card').first).to_contain_text('연동 대기')
         box.get_by_role('button',name='최근 30일').click()
         expect(box.locator('.hero-number')).to_have_text('3,000원')
-        expect(box.locator('.share-preview')).to_contain_text('한국어 문서 첨삭과 문장 교정')
+        expect(box.locator('.share-preview')).to_contain_text('AI가 쓴 글도, 내가 쓴 것처럼')
         expect(box.get_by_role('table',name='회원·비회원 이용 통계').get_by_role('row',name='페이지 조회 6 4 10')).to_be_visible()
         expect(box).to_contain_text('네이버 (4세션)')
         box.get_by_text('태그별 실제 값 보기').click()
@@ -68,6 +68,7 @@ def main():
         box.get_by_role('button',name='최근 7일').click()
         def tab(key): page.locator('[data-page="'+key+'"]').click()
         tab('accounts');expect(page.locator('#accounts-body')).to_contain_text('fixture')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         row=page.locator('#accounts-body tr').first
         expect(row).to_contain_text('미결제');expect(row).to_contain_text('0회')
         expect(page.locator('#accounts-body tr').last).to_contain_text('미집계')
