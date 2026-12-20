@@ -78,14 +78,51 @@ window.createOperations = function (api) {
     return trafficTable('회원·비회원 이용 통계',[['방문 세션',report.sources.guest,report.sources.member],
       ['페이지 조회',report.pages.guest,report.pages.member],['버튼·링크 클릭',report.clicks.guest,report.clicks.member]]);
   }
+  let customPeriod=null;
+  const reportQuery=()=>customPeriod?new URLSearchParams(customPeriod).toString():'days='+days;
+  function dateFilter(container,banner=false){
+    const day=offset=>new Date(Date.now()+9*3600000-offset*86400000).toISOString().slice(0,10);
+    const form=el('form'),hint=el('p'),today=day(0);
+    form.className='report-dates';form.setAttribute('aria-label','날짜 검색');
+    function field(label,value){
+      const wrap=el('label',label),input=el('input');
+      input.type='date';input.required=true;input.max=today;input.value=value;
+      wrap.append(input);form.append(wrap);return input;
+    }
+    function preset(n){days=n;customPeriod=null;render();}
+    if(banner){
+      const toggle=el('div');toggle.className='period';toggle.setAttribute('aria-label','집계 기간');
+      for(const n of [1,7,30]){
+        const b=button(n===1?'오늘':'최근 '+n+'일',()=>preset(n));
+        b.setAttribute('aria-pressed',String(!customPeriod&&days===n));toggle.append(b);
+      }
+      container.append(toggle);
+    }else{
+      const filter=el('select');filter.setAttribute('aria-label','조회 기간');
+      for(const n of [1,7,30])filter.add(new Option(n===1?'오늘':'최근 '+n+'일',n));
+      if(customPeriod)filter.add(new Option('직접 지정','custom'));
+      filter.value=customPeriod?'custom':days;filter.onchange=()=>preset(Number(filter.value));form.append(filter);
+    }
+    const start=field('시작일',customPeriod?.start||day(days-1));
+    const end=field('종료일',customPeriod?.end||today);
+    const submit=el('button','조회');submit.type='submit';form.append(submit);
+    hint.className='report-error';hint.setAttribute('role','alert');
+    form.oninput=()=>{hint.textContent='';};
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(start.value>end.value){hint.textContent='종료일은 시작일과 같거나 늦어야 합니다.';end.focus();return;}
+      customPeriod={start:start.value,end:end.value};render();
+    };
+    container.append(form,hint);
+    return start.value===end.value?start.value:start.value+' ~ '+end.value;
+  }
   function dashboard(ticket,note){
     const banner=el('div');banner.className='dashboard-banner';
     const heading=root.querySelector('h2');
     heading.replaceChildren('운영 ',el('em','대시보드'));
     note.textContent='매출과 방문 흐름, 회원 현황을 한눈에 확인하세요.';
     root.prepend(banner);banner.append(heading,note);
-    const toggle=el('div');toggle.className='period';toggle.setAttribute('aria-label','집계 기간');
-    for(const n of [7,30]){const b=button('최근 '+n+'일',()=>{days=n;render();});b.setAttribute('aria-pressed',String(days===n));toggle.append(b);}banner.append(toggle);
+    const period=dateFilter(banner,true), query=reportQuery();
     const grid=el('div');grid.className='overview-grid';add(grid);
     function block(code,title,scope){
       const box=el('article');box.className='overview-card';const label=el('small',code);label.className='overline';
@@ -96,14 +133,14 @@ window.createOperations = function (api) {
       catch(e){if(seq!==ticket)return;target.replaceChildren(el('strong',[404,405].includes(e.status)?'연동 대기':e.status===403?'조회 권한 없음':'조회할 수 없음'),el('p','현재 값을 확인할 수 없습니다.'),button('다시 확인',()=>load(target,read,draw)));}
     }
     const money=v=>Number.isSafeInteger(v)?v.toLocaleString('ko-KR')+'원':'—';
-    const sales=block('01   /   SALES','매출 현황','최근 '+days+'일 · 원화 결제 승인 및 환불');
-    load(sales,()=>api('/api/admin/revenue?days='+days),d=>{
+    const sales=block('01   /   SALES','매출 현황',period+' · 원화 결제 승인 및 환불');
+    load(sales,()=>api('/api/admin/revenue?'+query),d=>{
       if(d?.currency!=='KRW')throw Error();
       const total=el('strong',money(d.net));total.className='hero-number';
       sales.append(el('small','순매출'),total,cards([['승인 금액',money(d.approved)],['환불 금액',money(d.refunded)]]),button('매출 상세',()=>render('revenue')));
     });
-    const traffic=block('02   /   TRAFFIC','방문과 클릭','최근 '+days+'일 · 한국 시간 · 이용 통계 제공에 동의한 방문만 집계');
-    load(traffic,()=>api('/api/admin/traffic?days='+days),d=>{
+    const traffic=block('02   /   TRAFFIC','방문과 클릭',period+' · 한국 시간 · 이용 통계 제공에 동의한 방문만 집계');
+    load(traffic,()=>api('/api/admin/traffic?'+query),d=>{
       const report=trafficReport(d);traffic.append(trafficSummary(report));
       const first=report.sources.rows[0];
       traffic.append(el('p',first?'최다 유입 경로 · '+caption(channelNames,first.source)+' ('+number(first.guest+first.member)+'세션)':'기간 내 집계된 방문 세션이 없습니다.'),
@@ -411,9 +448,10 @@ window.createOperations = function (api) {
         note.textContent='공개 문서를 펼쳐 내용을 수정한 뒤 저장 및 게시하면 factai.co.kr에 반영됩니다.';
       }else{
         const traffic=page==='traffic';
-        const filter=el('select');filter.setAttribute('aria-label','조회 기간');for(const n of [7,30]){const o=el('option','최근 '+n+'일');o.value=n;filter.append(o);}filter.value=days;filter.onchange=()=>{days=Number(filter.value);render();};add(filter);
+        const period=dateFilter(root);
         note.textContent=traffic?'한국 시간 기준 · 통계에 동의한 이용만 표시합니다. 유입은 세션 시작 시 로그인 여부, 조회와 클릭은 이벤트 당시 로그인 여부로 구분합니다. 클릭에는 링크가 포함됩니다.':'PG 승인·환불 기준 집계입니다. 결제 수단과 PG 비밀키는 표시하지 않습니다.';
-        const data=await api('/api/admin/'+(traffic?'traffic':'revenue')+'?days='+days);if(ticket!==seq)return;
+        add(el('h3',period+' · 한국 시간'));
+        const data=await api('/api/admin/'+(traffic?'traffic':'revenue')+'?'+reportQuery());if(ticket!==seq)return;
         if(traffic){const report=trafficReport(data);add(trafficSummary(report));
           const ranking=el('div');ranking.className='guest-ranking';add(ranking);
           for(const [key,,label] of reportKinds.slice(1)){
@@ -435,5 +473,5 @@ window.createOperations = function (api) {
     }catch(e){if(ticket!==seq)return;note.textContent=[404,405].includes(e.status)?'집계 API 연결 전입니다. 아직 조회할 수 있는 데이터가 없습니다.':e.status===403?'관리자 권한이 필요합니다.':'데이터를 불러오지 못했습니다.';add(button('다시 조회',()=>render()));}
   }
   $('ops-nav').onclick=e=>{const b=e.target.closest('button[data-page]');if(b)render(b.dataset.page);};
-  return {start(){active=true;render('dashboard');},clear(){active=false;seq++;days=7;root.replaceChildren();$('console-view').hidden=true;}};
+  return {start(){active=true;render('dashboard');},clear(){active=false;seq++;days=7;customPeriod=null;root.replaceChildren();$('console-view').hidden=true;}};
 };

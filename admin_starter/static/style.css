@@ -100,6 +100,18 @@ em{color:var(--accent);font-style:normal}
 .dashboard-banner .hint,.lead{font-size:16px;color:#344968;font-weight:530}
 .period{margin:22px 0 0;padding:4px;background:white;border-radius:30px;box-shadow:0 3px 18px #1b479818}
 .period button{min-height:39px;border:0;font-size:14px;color:var(--muted)}
+#ops-content .report-dates{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0 0;max-width:100%;text-align:left}
+#ops-content .dashboard-banner .report-dates{padding:10px 14px 12px;background:#ffffffed;box-shadow:0 4px 18px #174aac14;border:1px solid #e0eaff;border-radius:20px}
+#ops-content .report-dates label{margin:0;font-size:12px;color:#42577a;font-weight:650;min-width:0}
+#ops-content .report-dates input,#ops-content .report-dates select{font:inherit;font-size:14px;color:var(--ink);padding:0 10px;height:40px;min-width:0;min-height:40px;background:white;border:1px solid #ccdafa;border-radius:11px;margin:5px 0 0;box-sizing:border-box}
+#ops-content .report-dates button{min-height:40px;padding:0 25px}
+#ops-content .report-error{color:#a02a32;font-size:13px;background:white;border-radius:10px;padding:6px 10px;margin:6px 0 0}
+.report-error:empty{display:none}
+@media(max-width:600px){
+ #ops-content .report-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:calc(100% - 20px);gap:8px}
+ #ops-content .report-dates input{width:100%;font-size:13px;padding:0 5px}
+ #ops-content .report-dates button,#ops-content .report-dates select{grid-column:1/-1;width:100%}
+}
 .overview-grid{gap:22px;margin-top:24px}
 .panel,.overview-card,.overview-card:first-child,dialog{border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 24px #16458e09}
 #ops-content:has(.overview-grid){box-shadow:none}

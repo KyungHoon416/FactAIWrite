@@ -64,6 +64,10 @@ def main():
                          'paid_at':'2026-12-24T16:20:00Z','subscription_plan':'plus','subscription_end':'2027-01-31T15:00:00Z','subscription_state':'expired'}]})
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
                     return r.fulfill(json={'currency':'KRW','approved':4000,'refunded':1000,'net':3000})
+                if path=='/api/admin/revenue?start=2025-01-02&end=2025-01-02':
+                    return r.fulfill(json={'currency':'KRW','approved':8000,'refunded':1000,'net':7000})
+                if path=='/api/admin/traffic?start=2025-01-02&end=2025-01-02':
+                    return r.fulfill(json={'version':1,'sources':[],'pages':[{'page':'home','guest':12,'member':4}],'clicks':[]})
                 if path.startswith('/api/admin/traffic'):
                     if traffic['response']=='absent': return r.fulfill(status=404,json={})
                     if traffic['response']=='malformed': return r.fulfill(json={'version':1,'sources':[],'pages':[]})
@@ -96,6 +100,20 @@ def main():
             page.screenshot(path=os.environ['HWT_DASHBOARD_SCREENSHOT'],full_page=True)
         page.set_viewport_size({'width':390,'height':844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        box.get_by_label('시작일').fill('2025-01-02')
+        box.get_by_label('종료일').fill('2025-01-01')
+        box.get_by_role('button',name='조회',exact=True).click()
+        expect(box.get_by_role('alert')).to_contain_text('종료일은')
+        box.get_by_label('종료일').fill('2025-01-02')
+        box.get_by_role('button',name='조회',exact=True).click()
+        expect(box.locator('.hero-number')).to_have_text('7,000원')
+        expect(box.get_by_role('row',name='페이지 조회 12 4 16')).to_be_visible()
+        box.get_by_text('유입·조회·클릭 상세').click()
+        expect(box.get_by_label('시작일')).to_have_value('2025-01-02')
+        expect(box.get_by_role('row',name='페이지 조회 12 4 16')).to_be_visible()
+        page.locator('[data-page="dashboard"]').click()
+        box.get_by_role('button',name='오늘',exact=True).click()
+        assert box.get_by_label('시작일').input_value()==box.get_by_label('종료일').input_value()
         box.get_by_role('button',name='최근 7일').click()
         def tab(key): page.locator('[data-page="'+key+'"]').click()
         tab('accounts');expect(page.locator('#accounts-body')).to_contain_text('fixture')

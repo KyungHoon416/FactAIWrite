@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 
 from web_starter.accounts import ContactEmail, Username
 from web_starter.plan_dates import active_grant, grant_end, payment_dates
+from web_starter.report_dates import report_dates
 
 KST = timezone(timedelta(hours=9))
 POLICY_VERSIONS = {"document_storage": "2026-12-07", "feedback_stats": "2026-12-07"}
@@ -543,14 +544,19 @@ class MemberStore:
             result["next_cursor"] = docs[limit - 1].id
         return result
 
-    def revenue(self, days):
+    def revenue(self, days, period=None):
         """KRW approved, refunded and net amounts for payments in the last ``days``."""
         from google.cloud.firestore_v1.base_query import FieldFilter
-        since = datetime.now(timezone.utc) - timedelta(days=days)
+        first, last = period or report_dates(days)
+        since = datetime.combine(first, datetime.min.time(), KST)
+        until = datetime.combine(last + timedelta(days=1), datetime.min.time(), KST)
         payments = self.db.collection("payments")
+        def in_period(field):
+            return (payments.where(filter=FieldFilter(field, ">=", since))
+                    .where(filter=FieldFilter(field, "<", until)).stream())
         approved = refunded = paid_count = refund_count = skipped = 0
         test = 0
-        for doc in payments.where(filter=FieldFilter("paidAt", ">=", since)).stream():
+        for doc in in_period("paidAt"):
             d = doc.to_dict() or {}
             if d.get("pgMode") == "test":      # test PG payments are never revenue
                 test += 1
@@ -560,7 +566,7 @@ class MemberStore:
                 skipped += 1
                 continue
             approved += amount; paid_count += 1
-        for doc in payments.where(filter=FieldFilter("refundedAt", ">=", since)).stream():
+        for doc in in_period("refundedAt"):
             d = doc.to_dict() or {}
             if d.get("pgMode") == "test":
                 continue
@@ -569,7 +575,8 @@ class MemberStore:
                 skipped += 1
                 continue
             refunded += amount; refund_count += 1
-        return {"currency": "KRW", "days": days, "since": since.isoformat(), "approved": approved,
+        return {"currency": "KRW", "days": (last-first).days+1, "since": since.isoformat(), "approved": approved,
+                "from": first.isoformat(), "to": last.isoformat(),
                 "refunded": refunded, "net": approved - refunded, "paid_count": paid_count,
                 "refund_count": refund_count, "skipped_records": skipped, "test_records": test}
 
@@ -1057,8 +1064,10 @@ def add_routes(router, ctx):
         return await call(store().payment_history, uid, after)
 
     @router.get("/api/admin/revenue", summary="결제 승인·환불 집계 (관리자)")
-    async def admin_revenue(days: int = Query(default=7, ge=1, le=90), token=Depends(ctx.admin)):
-        return await call(store().revenue, days)
+    async def admin_revenue(days: int = Query(default=7, ge=1, le=90),
+                            start: Optional[str] = None, end: Optional[str] = None, token=Depends(ctx.admin)):
+        period = report_dates(days, start, end)
+        return await call(store().revenue, days, period)
 
     @router.get("/api/operator-info", summary="공개 운영자 및 문의 정보")
     async def public_operator():

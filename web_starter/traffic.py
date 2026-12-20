@@ -18,6 +18,7 @@ from typing import Literal, Optional
 
 from fastapi import Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from web_starter.report_dates import report_dates
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 
 KST = timezone(timedelta(hours=9))
@@ -114,10 +115,12 @@ class TrafficStore:
             return False
         return True
 
-    def report(self, days: int, now: datetime | None = None) -> dict:
-        today = (now or datetime.now(timezone.utc)).astimezone(KST).date()
-        ids = [(today - timedelta(days=i)).isoformat() for i in range(days)]
-        refs = [self.db.collection("trafficDaily").document(i) for i in ids]
+    def report(self, days: int, now: datetime | None = None, period=None) -> dict:
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        first, last = period or report_dates(days, now=now)
+        query = (self.db.collection("trafficDaily")
+                 .where(filter=FieldFilter("day", ">=", first.isoformat()))
+                 .where(filter=FieldFilter("day", "<=", last.isoformat())))
         sources, pages, clicks = {}, {}, {}
 
         def add(table, key, counts):
@@ -126,7 +129,7 @@ class TrafficStore:
                 value = (counts or {}).get(seg, 0)
                 row[seg] += value if isinstance(value, int) and value > 0 else 0
 
-        for snap in self.db.get_all(refs):
+        for snap in query.stream():
             data = snap.to_dict() or {} if snap.exists else {}
             for source, counts in (data.get("sources") or {}).items():
                 add(sources, source, counts)
@@ -140,7 +143,7 @@ class TrafficStore:
             out = [{**dict(zip(names, key if isinstance(key, tuple) else (key,))), **v} for key, v in table.items()]
             return sorted(out, key=lambda r: (-(r["guest"] + r["member"]), [r[n] for n in names]))
 
-        return {"version": 1, "days": days, "from": ids[-1], "to": ids[0],
+        return {"version": 1, "days": (last-first).days+1, "from": first.isoformat(), "to": last.isoformat(),
                 "sources": rows(sources, ("source",)), "pages": rows(pages, ("page",)),
                 "clicks": rows(clicks, ("page", "action"))}
 
@@ -173,10 +176,12 @@ def add_routes(router, ctx, enabled: bool):
 
     @router.get("/api/admin/traffic", summary="이용 통계 기간 합계 (관리자)")
     async def traffic_report(response: Response, days: int = Query(default=7, ge=1, le=90),
+                             start: Optional[str] = None, end: Optional[str] = None,
                              token=Depends(ctx.admin)):
         response.headers["Cache-Control"] = "no-store"
         try:
-            return await run_in_threadpool(store().report, days)
+            period = report_dates(days, start, end)
+            return await run_in_threadpool(store().report, days, period=period)
         except HTTPException:
             raise
         except Exception:
