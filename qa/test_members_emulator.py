@@ -154,6 +154,42 @@ class MemberData(unittest.TestCase):
         self.assertEqual(response.json()["marketing_choices"], choices)
         self.assertEqual(ref.get().to_dict()["signupAcknowledgement"], old)
 
+    def test_admin_social_email_requires_signup_privacy_consent(self):
+        receipt = dict(version="2.1", age_15_or_older=True, terms_agreed=True,
+                       marketing=False, advertising=False, privacy_agreed=True)
+        def session(key, consent):
+            return self.call("POST", "/api/session", key, {"signup_acknowledgement": consent})
+
+        expected = {}
+        for provider, address in (("google.com", "reader@example.test"),
+                                  ("apple.com", "relay@privaterelay.appleid.com"),
+                                  ("naver", "reader@naver.com"), ("naver", None),
+                                  ("kakao", None), ("google.com", None)):
+            key = "social" + str(len(expected))
+            custom = provider in ("naver", "kakao")
+            token = {"uid": key, "firebase": {"sign_in_provider": "custom" if custom else provider}}
+            if custom:
+                token.update(provider=provider, naver_email=address or ("ignore@example.test" if provider=="kakao" else None))
+            else:
+                token["email"] = address or "declined@example.test"
+            self.auth.tokens[key] = token
+            self.assertEqual(self.call("POST", "/api/session", key, {}).status_code, 428)
+            ref = self.db.collection("users").document(key)
+            self.assertFalse(ref.get().exists)
+            self.assertEqual(session(key, dict(receipt, privacy_agreed=bool(address) or custom)).status_code, 200)
+            self.assertEqual(session(key, receipt).status_code, 200)
+            self.assertEqual(ref.get().get("emailLower"), address)
+            expected[key] = address
+        self.db.collection("users").document("alice1").update({"recoveryEmailLower": "private@example.test"})
+        self.assertEqual(self.call("GET", "/api/admin/accounts", "alice").status_code, 403)
+        result = self.call("GET", "/api/admin/accounts", "admin")
+        self.assertEqual(result.status_code, 200)
+        rows = {row["uid"]: row for row in result.json()["accounts"]}
+        for key, address in expected.items():
+            self.assertEqual(rows[key].get("email"), address)
+        self.assertNotIn("private@example.test", result.text)
+        self.assertNotIn("@id.factaiwrite.web.app", result.text)
+
     def test_signup_advertising_consent_leaves_delivery_channels_off(self):
         self.auth.tokens["signup"] = {"uid": "signup", "firebase": {"sign_in_provider": "google.com"}}
         receipt = {"version": "2.1", "age_15_or_older": True, "terms_agreed": True,

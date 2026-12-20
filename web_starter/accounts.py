@@ -92,6 +92,18 @@ def split_identity(email):
     return None, email or None
 
 
+SOCIAL_EMAIL_PROVIDERS = ("google.com", "apple.com", "naver")
+
+
+def _social_email(value):
+    if not isinstance(value, str) or len(value) > 254:
+        return None
+    try:
+        return _contact_email(value)
+    except ValueError:
+        return None
+
+
 class AccountsUnavailable(RuntimeError):
     pass
 
@@ -134,20 +146,25 @@ class FirebaseBackend:
     def revoke(self, uid):
         self._auth.revoke_refresh_tokens(uid)
 
-    def custom_token(self, uid, provider):
+    def custom_token(self, uid, provider, email=None):
         """Firebase custom token for a Kakao/Naver member (see web_starter/social.py).
 
         On Cloud Run this signs through the IAM Credentials API, so the service
         account needs roles/iam.serviceAccountTokenCreator on itself.
         """
-        token = self._auth.create_custom_token(uid, {"provider": provider})
+        claims = {"provider": provider}
+        # A signed profile field only. Never bind Naver to a Firebase email login.
+        if provider == "naver" and (address := _social_email(email)):
+            claims["naver_email"] = address
+        token = self._auth.create_custom_token(uid, claims)
         return token.decode() if isinstance(token, bytes) else token
 
-    def upsert_user(self, uid, email, display_name, role, consent=None, social=False, contact_email=None):
+    def upsert_user(self, uid, email, display_name, role, consent=None, social_provider=None, contact_email=None):
         from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
         now = self._server_time
-        username, real_email = split_identity(email)
+        social = social_provider in (*SOCIAL_EMAIL_PROVIDERS, "kakao")
+        username, real_email = (None, None) if social else split_identity(email)
 
         @firestore.transactional
         def save(tx):
@@ -162,6 +179,12 @@ class FirebaseBackend:
                     raise HTTPException(428, "가입 안내 확인이 필요합니다.")
                 values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
                 values["marketingChoices"] = {**consent.active_choices().model_dump(), "updatedAt": now}
+            if social_provider in SOCIAL_EMAIL_PROVIDERS:
+                # Re-login must use the stored receipt, not a replacement sent by the client.
+                receipt = values.get("signupAcknowledgement") or existing.get("signupAcknowledgement") or {}
+                values["socialProvider"] = social_provider
+                if receipt.get("privacy_agreed") is True:
+                    values["emailLower"] = _social_email(email)
             if snap.exists:
                 if display_name and not existing.get("displayName"):
                     values.update(displayName=display_name, updatedAt=now)
@@ -493,6 +516,9 @@ def _admin_row(data, stats=None):
            "grant_expires_at": _timestamp(data.get("grantExpiresAt")),
            "must_change_password": bool(data.get("mustChangePassword")),
            "created_at": _timestamp(data.get("createdAt")), "last_login_at": _timestamp(data.get("lastLoginAt"))}
+    if (not row["username"] and data.get("socialProvider") in SOCIAL_EMAIL_PROVIDERS
+            and (data.get("signupAcknowledgement") or {}).get("privacy_agreed") is True):
+        row["email"] = _social_email(data.get("emailLower"))
     # Omitted (not guessed) when member stats are unavailable; the console shows 미확인/미집계.
     if stats:
         row.update(payment_status=stats["payment_status"], total_review_count=stats["total_review_count"])
@@ -638,8 +664,10 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                         or not split_identity(token.get("email"))[0] or _sign_in_provider(token) != "password"):
                     raise HTTPException(422, "아이디 가입 정보를 확인해 주세요.")
                 contact["contact_email"] = req.contact_email
-            created, data = backend().upsert_user(token["uid"], token.get("email"), name[:DISPLAY_NAME_MAX], role, req.signup_acknowledgement,
-                                                  _sign_in_provider(token) in ("google.com", "apple.com", "kakao", "naver"), **contact)
+            provider = _sign_in_provider(token)
+            email = token.get("naver_email") if provider == "naver" else token.get("email")
+            created, data = backend().upsert_user(token["uid"], email, name[:DISPLAY_NAME_MAX], role,
+                                                  req.signup_acknowledgement, provider, **contact)
             members = getattr(backend(), "members", None)
             ent = members.write_entitlement(token["uid"]) if members is not None else None
         except HTTPException:

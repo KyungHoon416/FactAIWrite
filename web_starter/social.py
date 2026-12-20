@@ -16,8 +16,7 @@ Flow (every step stays on the user site's origin, behind Firebase Hosting):
      custom token once and clears the cookie
 
 Firebase Hosting forwards only the cookie named ``__session`` to Cloud Run, so
-both steps use that one HttpOnly cookie, scoped to /api/auth. Only the provider
-member number is requested (no name, e-mail, birthday or phone number). Codes,
+both steps use that one HttpOnly cookie, scoped to /api/auth. Naver may also supply a consented email address for the member profile. Codes,
 tokens and member numbers are never logged, stored or put in a URL we build.
 
 Configuration (all four absent = the routes answer 404):
@@ -183,7 +182,7 @@ def get_json(url, access_token):
 
 
 def exchange_code(provider, config, code, state, origin=None):
-    """Authorization code -> provider member number (string). Raises SocialError."""
+    """Authorization code -> (member number, optional Naver email). Raises SocialError."""
     client_id, secret = config.client(provider.name)
     data = {"grant_type": "authorization_code", "client_id": client_id, "client_secret": secret, "code": code}
     if provider.name == "kakao":
@@ -205,7 +204,8 @@ def exchange_code(provider, config, code, state, origin=None):
     member_id = provider.member_id(profile)
     if not member_id or len(member_id) > 256:
         raise SocialError("profile:no_member_id")
-    return member_id
+    email = profile["response"].get("email") if provider.name == "naver" else None
+    return member_id, email
 
 
 class EmptyRequest(BaseModel):
@@ -213,7 +213,7 @@ class EmptyRequest(BaseModel):
 
 
 def add_routes(router, ctx, config: SocialConfig):
-    """ctx.backend() must offer custom_token(uid, provider) -> str."""
+    """ctx.backend() must offer custom_token(uid, provider, email) -> str."""
     router.hwt_social = config.providers
 
     def configured(provider):
@@ -288,7 +288,8 @@ def add_routes(router, ctx, config: SocialConfig):
                 result = "cancelled"
             elif valid_state and code and len(code) <= 1024:
                 try:
-                    uid = social_uid(provider, exchange_code(spec, config, code, state, config.site(request)))
+                    member_id, _ = exchange_code(spec, config, code, state, config.site(request))
+                    uid = social_uid(provider, member_id)
                     result = "ok" if ctx.backend().members.withdrawal_proof(uid, provider, nonce) else "mismatch"
                 except Exception:
                     log_failure(provider, "withdrawal:verification_failed")
@@ -310,7 +311,7 @@ def add_routes(router, ctx, config: SocialConfig):
             clear(response, secure(request))
             return response
         try:
-            member_id = exchange_code(spec, config, code, state, config.site(request))
+            member_id, email = exchange_code(spec, config, code, state, config.site(request))
         except Exception as error:  # provider failure; only the reason code is logged
             log_failure(provider, _reason(error, "") if isinstance(error, SocialError)
                         else "exchange:" + type(error).__name__)
@@ -318,7 +319,7 @@ def add_routes(router, ctx, config: SocialConfig):
             clear(response, secure(request))
             return response
         try:
-            token = ctx.backend().custom_token(social_uid(provider, member_id), provider)
+            token = ctx.backend().custom_token(social_uid(provider, member_id), provider, email)
         except HTTPException:
             raise
         except Exception as error:  # signing failure (IAM, credentials); class name only
