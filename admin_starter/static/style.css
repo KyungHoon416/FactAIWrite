@@ -149,3 +149,27 @@ header{flex-wrap:wrap;padding-block:12px}.brand{font-size:24px}.brand small{disp
 }
 .table-wrap{position:relative}
 @media(max-width:760px){.intro{padding-bottom:80px}.intro .lead{max-width:90%}}
+
+#ops-content .published{margin-top:20px;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+#ops-content .published h3{margin:0;padding:20px 20px 4px;font-size:19px}
+.published>.hint{padding:0 20px 16px}
+#ops-content .published details{padding:0}
+.published summary{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:15px 20px;font-weight:680}
+.published summary small{color:var(--accent);font-size:13px;flex-shrink:0}
+.published summary:after{content:'＋';color:var(--accent)}
+.published summary small{margin-left:auto}
+.published details[open] summary:after{content:'−'}
+.published details[open] summary,.published summary:hover{background:#f1f6ff}
+.published a{display:inline-block;margin:14px 20px;color:var(--accent);font-weight:650;font-size:14px}
+.policy-body{padding:0 20px 20px;max-height:62vh;overflow:auto;overflow-wrap:anywhere;line-height:1.75;font-size:15px}
+.policy-body h1,.policy-body h2{font-size:19px;letter-spacing:-.03em;margin:18px 0 8px}
+.policy-body table{min-width:580px;white-space:normal}
+.policy-body td:last-child{text-align:left}
+.policy-body li{display:list-item;margin-left:18px;padding:6px 0;border:0}
+.policy-body ol{list-style:decimal}
+.policy-body ol,.policy-body ul{margin:10px 0;padding-left:12px}
+@media(max-width:620px){
+ .published summary{padding:12px;font-size:14px;gap:6px}
+ .published summary small{display:none}
+ .policy-body{padding:0 12px 14px;font-size:14px}
+}

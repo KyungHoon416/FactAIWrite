@@ -51,6 +51,15 @@
         ]
       },
       {
+        "source": "/{privacy-policy.html,terms.html,payment-refund.html,notices/signup.html,notices/marketing.html,notices/advertising.html,portal.js}",
+        "headers": [
+          {
+            "key": "Access-Control-Allow-Origin",
+            "value": "https://factaiwrite-admin.web.app"
+          }
+        ]
+      },
+      {
         "source": "/",
         "headers": [
           {

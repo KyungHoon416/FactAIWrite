@@ -111,11 +111,87 @@ window.createOperations = function (api) {
       const detail=el('details');detail.append(el('summary','태그별 실제 값 보기'));const dl=el('dl');for(const [k,v] of tags)dl.append(el('dt',k),el('dd',v||'미설정'));detail.append(dl);meta.append(preview,detail);
     });
   }
-  async function operatorSettings(ticket, container) {
+  const policySources=[
+    ['개인정보 처리방침','privacy-policy.html'],
+    ['서비스 이용약관','terms.html'],
+    ['청약철회·해지·환불 정책','payment-refund.html'],
+    ['회원가입 개인정보 수집·이용 안내','notices/signup.html'],
+    ['마케팅 목적 개인정보 이용 동의서','notices/marketing.html'],
+    ['광고성 정보 수신 동의서','notices/advertising.html'],
+    ['이용 통계 제공 안내 (선택)','portal.js']
+  ];
+  // Render only document text and structural elements. Never execute fetched markup.
+  const policyTags=new Set('article aside div h1 h2 h3 h4 p em strong b span time ol ul li table caption thead tbody tr td th br dl dt dd'.split(' '));
+  function policyNode(source,info) {
+    if(source.nodeType===3)return document.createTextNode(source.textContent);
+    if(source.nodeType!==1 || ['script','style','iframe','object','template','nav'].includes(source.localName))return '';
+    const when=source.dataset.whenOperator;
+    if(when?!info?.[when]:source.hidden)return '';
+    const tag=source.localName;
+    const item=el(policyTags.has(tag)?tag:'span');
+    if(tag==='td'||tag==='th'){item.colSpan=source.colSpan;item.rowSpan=source.rowSpan;}
+    const field=source.dataset.operator;
+    if(field && info){
+      const value=field==='contact'?[info.department,info.email,info.phone].filter(Boolean).join(' · '):info[field];
+      item.textContent=value || source.dataset.empty || '';
+    }else for(const child of source.childNodes)item.append(policyNode(child,info));
+    return item;
+  }
+  function trafficPolicy(text,info){
+    // Read the public notice's literal strings as data only.
+    const raw=text.match(/const TRAFFIC_NOTICE = (\[[\s\S]*?\n\s*\]);/)?.[1];
+    const fields=text.match(/const TRAFFIC_OPERATOR = \{name: '([^']+)', contact: '([^']+)', effectiveDate: '([^']+)'/) ;
+    const intro=text.match(/card\('이용 통계 \(선택\)', '([^']+)'\)/);
+    if(!raw || !fields || !intro)throw Error();
+    const groups=JSON.parse(raw.replace(/'([^']*)'/g,(_,v)=>JSON.stringify(v)));
+    const body=el('article');body.append(el('p',intro[1]));
+    for(const [title,items] of groups){
+      const ul=el('ul');for(const line of items)ul.append(el('li',line));
+      body.append(el('h2',title),ul);
+    }
+    body.append(el('h2','운영 정보'),el('p','운영 주체 · '+(info?.operator||fields[1])),
+      el('p','문의처 · '+(info?[info.department,info.email,info.phone].filter(Boolean).join(' · '):fields[2])),
+      el('p','시행일 · '+fields[3]));
+    return body;
+  }
+  function publishedPolicies(ticket,operator) {
+    const panel=el('section'), heading=el('h3','공개 중인 정책·동의 안내'), status=el('p','원문을 불러오는 중입니다.');
+    panel.className='published';status.className='hint';status.setAttribute('role','status');
+    panel.append(heading,status);add(panel);
+    let loaded=0,failed=0;
+    for(const [title,path] of policySources){
+      const detail=el('details'),summary=el('summary',title),state=el('small','조회 중'),copy=el('div');
+      const link=el('a','사용자 사이트에서 원문 보기 ↗');
+      link.href='https://factai.co.kr/'+(path==='portal.js'?'#privacy':path);
+      link.target='_blank';link.rel='noopener noreferrer';copy.className='policy-body';
+      summary.append(state);detail.append(summary,link,copy);panel.append(detail);
+      (async()=>{
+        try{
+          const response=await fetch('https://factaiwrite.web.app/'+path,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+          if(!response.ok)throw Error();
+          const text=await response.text(),info=await operator;
+          if(ticket!==seq)return;
+          if(path==='portal.js')copy.append(trafficPolicy(text,info));
+          else{
+            const doc=new DOMParser().parseFromString(text,'text/html');
+            const main=doc.querySelector('main');
+            if(!main?.querySelector('article.legal-copy'))throw Error();
+            copy.append(policyNode(main,info));
+          }
+          state.textContent='원문 보기';loaded++;
+        }catch{
+          failed++;state.textContent='원문 연결 확인 필요';
+          copy.textContent='문서를 불러오지 못했습니다. 위 링크에서 원문을 확인해 주세요.';
+        }
+        if(ticket===seq)status.textContent='전체 '+policySources.length+'건 · 불러온 문서 '+loaded+'건'+(failed?' · 조회 실패 '+failed+'건':'')+' · 제목을 눌러 전문을 확인하세요.';
+      })();
+    }
+  }
+  async function operatorSettings(ticket, container, operator) {
     const status = el('p','운영 정보를 불러오는 중입니다.'); status.setAttribute('role','status');
     container.append(el('h3','운영자 및 공개 문의 정보'),status);
     try {
-      const current = await api('/api/operator-info');
+      const current = await operator; if(!current)throw Error();
       if(ticket!==seq)return;
       const form=el('form'); form.className='form';
       const fields=[['operator','운영 주체',120],['department','개인정보 담당 부서',120],['email','개인정보 문의 이메일',254],
@@ -134,7 +210,7 @@ window.createOperations = function (api) {
         const values=Object.fromEntries(new FormData(form));save.disabled=true;
         try{
           const result=await api('/api/admin/operator-info',{method:'PUT',body:JSON.stringify({...values,version:current.version})});
-          current.version=result.version;status.textContent='공개 정보를 저장했습니다.';
+          current.version=result.version;status.textContent='공개 정보를 저장했습니다. 정책·설정을 다시 열면 원문에 반영됩니다.';
         }catch(error){status.textContent=error.status===409?'다른 관리자가 수정했습니다. 설정을 다시 열어 확인해 주세요.':String(error.detail || error.message || '저장하지 못했습니다.');}
         finally{save.disabled=false;}
       };
@@ -264,12 +340,16 @@ window.createOperations = function (api) {
       }else if(page==='support'){
         await supportInbox(ticket,note);
       }else if(page==='settings'){
-        const operatorPanel=el('section');add(operatorPanel);operatorSettings(ticket,operatorPanel);
+        const operator=api('/api/operator-info').catch(()=>null);
+        publishedPolicies(ticket,operator);
+        const operatorPanel=el('section');add(operatorPanel);operatorSettings(ticket,operatorPanel,operator);
+        const draftNote=el('p');draftNote.className='hint';add(el('h3','정책 문서 작성'),draftNote);
         let rows,local=false;
         try{rows=(await api('/api/admin/policies')).policies;if(!Array.isArray(rows))throw Error();}
         catch(e){if(![404,405].includes(e.status))throw e;local=true;rows=drafts;}
         if(ticket!==seq)return;
-        note.textContent=local?'정책 API 연결 전입니다. 이 세션에서 초안을 관리할 수 있으며 로그아웃·새로고침하면 삭제됩니다. 사용자에게 게시되지 않습니다.':'서버에 저장된 정책 문서를 관리합니다.';
+        note.textContent='사용자 사이트에 표시되는 원문을 조회하고 운영자 정보를 관리합니다.';
+        draftNote.textContent=local?'이 탭에서만 보이는 초안입니다. 새로고침하거나 로그아웃하면 삭제되며 공개 문서에는 반영되지 않습니다.':'서버에 저장된 정책 문서를 관리합니다.';
         const form=el('form');form.className='form';const kind=el('select'),title=el('input'),body=el('textarea');body.rows=6;title.required=body.required=true;title.maxLength=120;body.maxLength=60000;
         for(const v of ['개인정보방침','이용약관','기타 설정'])kind.append(el('option',v));
         for(const [label,input] of [['문서 유형',kind],['제목',title],['내용',body]]){const l=el('label',label);l.append(input);form.append(l);}
@@ -282,7 +362,7 @@ window.createOperations = function (api) {
           }catch{if(ticket===seq)note.textContent='변경을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도하세요.';}finally{btn.disabled=false;}
         }
         form.onsubmit=e=>{e.preventDefault();if(title.value.trim()&&body.value.trim())change(editing?'PUT':'POST',editing,{kind:kind.value,title:title.value.trim(),body:body.value.trim()},save);};
-        add(el('h3','문서 목록'));if(!rows.length)add(el('p','등록된 문서가 없습니다.'));
+        add(el('h3',local?'저장한 초안':'저장한 문서'));if(!rows.length)add(el('p',local?'저장한 초안이 없습니다.':'등록된 문서가 없습니다.'));
         for(const r of rows){const detail=el('details');detail.append(el('summary',r.kind+' · '+r.title),el('pre',r.body),
           button('수정',()=>{editing=r.id;kind.value=r.kind;title.value=r.title;body.value=r.body;title.focus();}),
           button('삭제',e=>{if(confirm('이 문서를 삭제할까요?'))change('DELETE',r.id,null,e.currentTarget);}));add(detail);}

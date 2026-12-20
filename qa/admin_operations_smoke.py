@@ -18,7 +18,15 @@ def main():
             if r.request.url == 'https://factaiwrite.web.app/':
                 assert 'authorization' not in r.request.headers
                 return r.fulfill(body=(ROOT/'web_starter/static/index.html').read_text(), content_type='text/html',headers={'Access-Control-Allow-Origin':BASE})
+            if r.request.url.startswith('https://factaiwrite.web.app/'):
+                assert 'authorization' not in r.request.headers
+                resource = r.request.url.split('.app/')[1]
+                assert resource in ('portal.js','terms.html','privacy-policy.html','payment-refund.html',
+                                    'notices/signup.html','notices/advertising.html','notices/marketing.html')
+                return r.fulfill(path=ROOT/'web_starter/static'/resource, headers={'Access-Control-Allow-Origin':BASE})
             path = r.request.url.removeprefix(BASE)
+            if path == '/api/operator-info':
+                return r.fulfill(json={'operator':'테스트 운영자','department':'고객지원','email':'test@example.test'})
             if path == '/__/firebase/init.json':
                 return r.fulfill(json={'apiKey': 'mock'})
             if path.startswith('/__/firebase/'):
@@ -76,11 +84,18 @@ def main():
         row.get_by_role('button',name='fixture 이용권 변경').click()
         page.locator('#grant-plan').select_option('plus');page.locator('#grant-reason').fill('테스트 이용권');page.locator('#grant-save').click()
         expect(row).to_contain_text('Plus');expect(row).to_contain_text('미결제')
-        tab('settings');box.get_by_label('제목').fill('초안');box.get_by_label('내용').fill('문구')
-        box.get_by_text('세션 초안 저장').click();box.locator('summary').click();box.get_by_text('수정',exact=True).click()
+        tab('settings')
+        expect(box.locator('.published>.hint')).to_contain_text('불러온 문서 7건')
+        for detail in box.locator('.published details').all():
+            detail.locator('summary').click()
+            expect(detail.locator('.policy-body')).to_contain_text('테스트 운영자')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            detail.locator('summary').click()
+        box.get_by_label('제목').fill('초안');box.get_by_label('내용').fill('문구')
+        box.get_by_text('세션 초안 저장').click();box.locator(':scope > details > summary').click();box.get_by_text('수정',exact=True).click()
         box.get_by_label('제목').fill('수정안');box.get_by_text('세션 초안 저장').click()
-        box.locator('summary').click();page.once('dialog',lambda d:d.accept());box.get_by_text('삭제',exact=True).click()
-        expect(box).to_contain_text('등록된 문서가 없습니다')
+        box.locator(':scope > details > summary').click();page.once('dialog',lambda d:d.accept());box.get_by_text('삭제',exact=True).click()
+        expect(box).to_contain_text('저장한 초안이 없습니다')
         tab('traffic')
         for title,row in [('유입 경로별 방문 세션','네이버 3 1 4'),('페이지별 조회수','문서 편집실 6 4 10'),('화면·버튼별 클릭 수','문서 편집실 · 문서 분석 3 2 5')]:
             expect(box.get_by_role('table',name=title).get_by_role('row',name=row)).to_be_visible()
