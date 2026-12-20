@@ -147,23 +147,34 @@ window.createOperations = function (api) {
     const controls = el('div'), filter = el('select'), list = el('div');
     controls.className='ticket-controls';
     filter.setAttribute('aria-label','문의 상태');
-    for (const [key,label] of Object.entries({...statuses,all:'전체 상태'})) {
+    for (const [key,label] of Object.entries({all:'전체 상태',...statuses})) {
       const option=el('option',label); option.value=key; filter.append(option);
     }
     const more=button('더 보기',()=>load(cursor));
     const refresh=button('새로고침',()=>load());
     filter.onchange=()=>load();
-    controls.append(filter,refresh);
+    const categories={account:'계정',billing:'결제',bug:'오류',quality:'교정 품질',other:'기타'};
+    const box=el('section'), header=el('div'), empty=el('div'), count=el('strong','문의 목록');
+    box.className='ticket-list';box.setAttribute('aria-label','문의 목록');
+    header.className='ticket-head';header.setAttribute('aria-hidden','true');
+    for (const label of ['상태','유형','문의 제목','작성자','접수일시']) header.append(el('span',label));
+    empty.className='ticket-empty';empty.hidden=true;
+    box.append(header,list,empty);
+    controls.append(count,filter,refresh);
     more.hidden=true;
-    add(controls,list,more);
+    add(controls,box,more);
     note.setAttribute('role','status');
     let cursor=null, generation=0;
     function entry(row,current) {
       const detail=el('details'), summary=el('summary'), body=el('div');
       detail.className='ticket';
       const stamp=new Date(row.created_at);
-      summary.append(el('span',statuses[row.status] || '확인 필요'),el('strong',row.subject),
-        el('small',(row.guest?'비회원':'회원')+' · '+(Number.isFinite(+stamp)?date.format(stamp):'일시 미확인')));
+      const badge=el('span',statuses[row.status] || '확인 필요');
+      badge.className='ticket-state';badge.dataset.status=row.status;
+      const author=row.guest?'비회원':(row.username || '회원');
+      summary.append(badge,el('small',categories[row.category] || '기타'),
+        el('strong',row.subject || '제목 없음'),el('bdi',author),
+        el('time',row.created_at && Number.isFinite(+stamp)?date.format(stamp):'일시 미확인'));
       detail.append(summary,body);
       const field=(key,value)=>{
         const text=el('p');
@@ -209,7 +220,7 @@ window.createOperations = function (api) {
     }
     async function load(after) {
       const current=after?generation:++generation;
-      if (!after) { list.replaceChildren(); cursor=null; }
+      if (!after) { list.replaceChildren(); cursor=null; count.textContent='문의 목록'; empty.hidden=true; }
       more.hidden=true;
       note.textContent='문의를 불러오고 있습니다.';
       const params=new URLSearchParams();
@@ -221,10 +232,18 @@ window.createOperations = function (api) {
         list.append(...data.tickets.map(row=>entry(row,current)));
         cursor=data.next_cursor;
         more.hidden=!cursor;
-        note.textContent=list.childElementCount?'최근 접수 순 · 한국 시간 기준입니다. 제목을 눌러 문의 내용을 확인하세요.':'해당하는 문의가 없습니다.';
+        const n=list.childElementCount;
+        count.textContent='문의 목록 '+number(n)+'건'+(cursor?' 이상':'');
+        note.textContent='최근 접수 순 · 한국 시간 기준입니다. 문의를 선택하면 내용을 확인할 수 있습니다.';
+        empty.hidden=n>0;
+        if (!n) {
+          const all=filter.value==='all';
+          empty.replaceChildren(el('strong',all?'아직 접수된 문의가 없습니다.':'해당하는 문의가 없습니다.'),
+            el('p',all?'회원과 비회원이 접수한 문의가 여기에 표시됩니다.':'다른 상태를 선택해 주세요.'));
+        }
       } catch (err) {
         if(epoch!==seq || current!==generation) return;
-        list.replaceChildren();
+        if (after) more.hidden=false;
         note.textContent=err.status===403?'관리자 권한이 필요합니다.':'문의를 불러오지 못했습니다. 새로고침해 주세요.';
       }
     }

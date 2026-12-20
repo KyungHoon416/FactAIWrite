@@ -479,7 +479,7 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
         writes.push([path,req.postDataJSON()]);ticket.status='closed';return r.fulfill({json:{}});
       }
       reads.push(url.search);
-      return r.fulfill({json:{tickets:url.searchParams.get('status')===ticket.status?[ticket]:[]}});
+      return r.fulfill({json:{tickets:!url.searchParams.has('status') || url.searchParams.get('status')===ticket.status?[ticket]:[]}});
     }
     return r.fulfill({json:{accounts:[]}});
   });
@@ -488,6 +488,9 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
   await $('#login-password').fill('test-only');
   await $('#login-submit').click();
   await $('#ops-nav [data-page=support]').click();
+  await page.getByText('문의 목록 1건').waitFor();
+  assert.equal(await $('.ticket-controls select').inputValue(),'all');
+  await $('.ticket-controls select').selectOption('open');
   await $('.ticket summary').click();
   assert.match(await $('.ticket').innerText(),/아이디 확인 문의/);
   assert.match(await $('.ticket').innerText(),/본인 확인 전/);
@@ -504,7 +507,7 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
   await $('.ticket-controls select').selectOption('closed');
   await $('.ticket summary').click();
   assert.doesNotMatch(await $('.ticket').innerText(),/guest@example/);
-  assert.deepEqual(reads,['?status=open','?status=open','?status=closed']);
+  assert.deepEqual(reads,['','?status=open','?status=open','?status=closed']);
   await $('#admin-logout').click();
   await $('#login-submit').waitFor();
   assert.equal(await $('.ticket').count(),0);
