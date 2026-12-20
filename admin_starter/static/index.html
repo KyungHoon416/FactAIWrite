@@ -54,7 +54,7 @@
     <section id="console-view" class="panel" aria-labelledby="console-title" hidden>
       <div class="panel-head">
         <div><p class="eyebrow">ACCOUNTS</p><h2 id="console-title">회원 목록</h2></div>
-        <p class="hint">결제 상태와 관리자 이용권은 별도로 관리합니다. 분석 횟수는 회원이 완료한 문서 분석의 누적 횟수입니다.</p>
+        <p class="hint">회원 행을 클릭하면 전체 결제 내역을 볼 수 있습니다. 관리자 지급 이용권은 결제 내역에서 제외됩니다.</p>
       </div>
       <form id="search-form" class="search" role="search">
         <label for="search-id">아이디 검색</label>
@@ -73,6 +73,23 @@
     </div></div>
   </main>
 
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <div class="history-heading">
+      <div><h2 id="history-title">전체 결제 내역</h2><strong id="history-user"></strong></div>
+      <button type="button" class="quiet" id="history-close" autofocus>닫기</button>
+    </div>
+    <p class="hint">최근 결제순 · 한국 시간 기준 · 만료일은 각 주문의 마지막 이용 가능일입니다.</p>
+    <div id="history-scroll" class="table-wrap" hidden>
+      <table aria-label="회원 결제 내역">
+        <thead><tr><th scope="col">상품</th><th scope="col">결제 금액</th><th scope="col">결제 일시</th><th scope="col">만료일</th><th scope="col">상태</th></tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+    <div class="history-footer">
+      <span id="history-status" role="status"></span>
+      <button type="button" class="quiet" id="history-more" hidden>이전 결제 더 보기</button>
+    </div>
+  </dialog>
   <dialog id="price-dialog" aria-labelledby="price-title">
     <form id="price-form" class="form">
       <h2 id="price-title">회원별 상품 금액</h2>

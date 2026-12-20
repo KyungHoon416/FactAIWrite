@@ -35,6 +35,15 @@ def main():
                 return r.fulfill(content_type='text/javascript', body='')
             if path.startswith('/api/admin/'):
                 assert r.request.headers.get('authorization') == 'Bearer fixture'
+                if path=='/api/admin/accounts/member/payments':
+                    return r.fulfill(json={'payments':[]})
+                if path=='/api/admin/accounts/another/payments':
+                    return r.fulfill(json={'payments':[dict(plan_code='review20',cycle='once',amount=5000,
+                        currency='KRW',paid_at='2026-12-24T16:20:00Z',status='paid')],'next_cursor':'next'})
+                if path=='/api/admin/accounts/another/payments?after=next':
+                    return r.fulfill(json={'payments':[dict(plan_code='plus',cycle='monthly',amount=7500,
+                        currency='KRW',paid_at='2026-11-01T00:20:00Z',expires_at='2026-11-30T15:00:00Z',
+                        status='partial_refund',refunded=1500)]})
                 if path.startswith('/api/admin/published-policies/'):
                     body=r.request.post_data_json
                     assert r.request.method=='PUT' and len(body['changes'])==1
@@ -96,6 +105,19 @@ def main():
         expect(page.locator('#accounts-body tr').last).to_contain_text('미집계')
         expect(page.locator('#accounts-body tr').last).to_contain_text('미확인')
         other=page.locator('#accounts-body tr').last
+        history=page.locator('#history-dialog')
+        other.locator('td').nth(1).click()
+        expect(history).to_contain_text('5,000원')
+        expect(history).to_contain_text('기한 없음')
+        page.locator('#history-more').click()
+        for text in ['전체 2건','7,500원','2026-11-30','부분 환불','환불 1,500원','20회 횟수권']:
+            expect(history).to_contain_text(text)
+        assert history.evaluate('d=>d.scrollWidth<=d.clientWidth')
+        page.keyboard.press('Escape')
+        row.locator('.history-link').press('Enter')
+        expect(history).to_contain_text('결제 내역이 없습니다.')
+        expect(history).not_to_contain_text('7,500원')
+        page.locator('#history-close').click()
         for expected in ['만료일 미지정','2026-12-25 01:20','20회 횟수권','Plus · 만료','2027-01-31까지']:
             expect(other).to_contain_text(expected)
         row.get_by_role('button',name='fixture 이용권 변경').click()

@@ -503,6 +503,46 @@ class MemberStore:
                         "total_review_count": total}
         return out
 
+    def payment_history(self, uid, after, limit=30):
+        """Join each settlement to its own order, never the latest subscription."""
+        payments = self.db.collection("payments")
+        query = payments.where(filter=self._eq("uid", uid)).order_by(
+            "createdAt", direction=self.fs.Query.DESCENDING)
+        if after:
+            cursor = payments.document(after).get()
+            if not cursor.exists or (cursor.to_dict() or {}).get("uid") != uid:
+                raise Missing()
+            query = query.start_after(cursor)
+        docs = list(query.limit(limit + 1).stream())
+        rows = [doc.to_dict() or {} for doc in docs[:limit]]
+        ids = {p["orderId"] for p in rows if isinstance(p.get("orderId"), str)
+               and p["orderId"] and "/" not in p["orderId"]}
+        refs = [self.db.collection("paymentOrders").document(key) for key in ids]
+        orders = {}
+        if refs:
+            for snap in self.db.get_all(refs, field_paths=["uid", "periodEnd", "planName", "kind"]):
+                order = snap.to_dict() or {}
+                if order.get("uid") == uid:
+                    orders[snap.id] = order
+        result = {"payments": []}
+        for p in rows:
+            order = orders.get(p.get("orderId"), {})
+            paid = p.get("paidAt") or p.get("createdAt")
+            end = order.get("periodEnd") or p.get("periodEnd")
+            status = payment_status(p)
+            result["payments"].append({
+                "plan_code": p.get("planCode"), "name": order.get("planName"),
+                "cycle": p.get("cycle"), "kind": order.get("kind") or p.get("kind"),
+                "amount": p.get("amount"), "currency": p.get("currency", "KRW"),
+                "status": status, "test": p.get("pgMode") == "test",
+                "refunded": p.get("refundedAmount", p.get("amount") if status == "refunded" else None),
+                "paid_at": paid.isoformat() if isinstance(paid, datetime) else None,
+                "expires_at": end.isoformat() if isinstance(end, datetime) else None,
+            })
+        if len(docs) > limit:
+            result["next_cursor"] = docs[limit - 1].id
+        return result
+
     def revenue(self, days):
         """KRW approved, refunded and net amounts for payments in the last ``days``."""
         from google.cloud.firestore_v1.base_query import FieldFilter
@@ -1009,6 +1049,13 @@ def add_routes(router, ctx):
         return await call(store().answer_ticket, token["uid"], ticket_id, req.status, reply)
 
     # -- admin operations dashboard ---------------------------------------------
+    @router.get("/api/admin/accounts/{uid}/payments", summary="회원별 결제 내역 (관리자)")
+    async def admin_payments(uid: str = Path(pattern=UID_PATTERN),
+                             after: Optional[str] = Query(default=None, min_length=1, max_length=1500,
+                                                          pattern=r"^[^/]+$"),
+                             token=Depends(ctx.admin)):
+        return await call(store().payment_history, uid, after)
+
     @router.get("/api/admin/revenue", summary="결제 승인·환불 집계 (관리자)")
     async def admin_revenue(days: int = Query(default=7, ge=1, le=90), token=Depends(ctx.admin)):
         return await call(store().revenue, days)

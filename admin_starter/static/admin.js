@@ -95,6 +95,16 @@
         const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
         row.append(cell(account.username || '(아이디 없음)'), cell(account.display_name || '—'),
           cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(payments.get(account.payment_status) || '미확인'));
+        const historyButton=document.createElement('button');
+        historyButton.type='button';historyButton.className='history-link';
+        historyButton.textContent=row.cells[0].textContent;
+        historyButton.setAttribute('aria-label',(account.username||account.display_name||account.uid)+' 전체 결제 내역');
+        historyButton.setAttribute('aria-haspopup','dialog');
+        row.cells[0].replaceChildren(historyButton);
+        row.onclick=e=>{
+          if(e.target.closest('button')!==historyButton && (e.target.closest('button')||window.getSelection()?.toString()))return;
+          openHistory(account);
+        };
         paymentCells(row,account);
         const grant = cell(planNames.get(account.plan_code) || '미확인');
         const change = document.createElement('button'); change.type='button'; change.className='quiet grant-change';
@@ -139,6 +149,65 @@
       $('search-error').textContent = error.detail || '회원 정보를 불러오지 못했습니다.';
     }
   }
+
+  const historyDialog=$('history-dialog'), historyBody=$('history-body'), more=$('history-more');
+  let historyTarget=null;
+  function historyRow(p){
+    const pack=p.plan_code==='review20'||p.kind==='review_pack';
+    const row=document.createElement('tr');
+    const product=cell(p.name||planNames.get(p.plan_code)||(pack?'20회 횟수권':p.plan_code||'상품 미확인'));
+    const cycle={monthly:'1개월',yearly:'1년',once:'1회 결제'}[p.cycle];
+    const kind={renewal:'자동 갱신',billing_setup:'첫 정기결제',pass:'단건 결제'}[p.kind];
+    subline(product,[cycle,kind].filter(Boolean).join(' · '));
+    const money=n=>Number.isSafeInteger(n)?n.toLocaleString('ko-KR')+(p.currency==='KRW'?'원':' '+p.currency):'미확인';
+    const amountCell=cell(money(p.amount));
+    if(p.refunded>0)subline(amountCell,'환불 '+money(p.refunded));
+    const paid=cell(p.paid_at?kstDay(Date.parse(p.paid_at)):'미확인');
+    if(p.paid_at)subline(paid,paidTime.format(new Date(p.paid_at)));
+    const expiry=cell(pack?'기한 없음':lastDay(p.expires_at)||'미확인');
+    if(pack)subline(expiry,'소진 또는 탈퇴 시 종료');
+    else if(p.expires_at&&Date.parse(p.expires_at)<=Date.now())subline(expiry,'기간 만료');
+    const state=cell(payments.get(p.status)||'미확인',p.status==='paid'?'pill':'pill warn');
+    if(p.test)subline(state,'테스트 결제');
+    row.append(product,amountCell,paid,expiry,state);
+    return row;
+  }
+  function openHistory(account){
+    historyTarget={uid:account.uid,epoch:session,cursor:null};
+    $('history-user').textContent=[account.username||account.uid,account.display_name].filter(Boolean).join(' · ');
+    historyBody.replaceChildren();$('history-scroll').hidden=true;
+    historyDialog.showModal();
+    loadHistory();
+  }
+  async function loadHistory(){
+    const target=historyTarget;
+    if(!target||target.busy)return;
+    const message=$('history-status');
+    more.hidden=true;target.busy=true;message.textContent='결제 내역을 불러오는 중입니다.';
+    const current=()=>target===historyTarget&&target.epoch===session&&historyDialog.open;
+    try{
+      const suffix=target.cursor?'?after='+encodeURIComponent(target.cursor):'';
+      const result=await api('/api/admin/accounts/'+encodeURIComponent(target.uid)+'/payments'+suffix);
+      if(!current())return;
+      const first=historyBody.rows.length;
+      historyBody.append(...result.payments.map(historyRow));
+      target.cursor=result.next_cursor;
+      const count=historyBody.rows.length;
+      $('history-scroll').hidden=!count;
+      if(first&&count>first)historyBody.rows[first].scrollIntoView({block:'nearest'});
+      message.textContent=count?(target.cursor?count+'건 표시 중':'전체 '+count+'건'):'결제 내역이 없습니다.';
+      more.textContent='이전 결제 더 보기';more.hidden=!target.cursor;
+    }catch(err){
+      if(!current())return;
+      message.textContent=typeof err.detail==='string'?err.detail:'결제 내역을 불러오지 못했습니다.';
+      more.textContent='다시 조회';more.hidden=false;
+    }finally{target.busy=false;}
+  }
+  more.onclick=loadHistory;
+  $('history-close').onclick=()=>historyDialog.close();
+  historyDialog.onclose=()=>{
+    historyTarget=null;historyBody.replaceChildren();$('history-user').textContent='';$('history-status').textContent='';
+  };
 
   const priceDialog=$('price-dialog'), products=$('price-product'), amount=$('price-amount');
   let pricing=null;
@@ -212,6 +281,7 @@
   }
 
   async function refreshAdmin(user) {
+    if(historyDialog.open)historyDialog.close();
     clearTimeout(expiryTimer);
     const epoch = ++session;
     if(priceDialog.open)priceDialog.close();

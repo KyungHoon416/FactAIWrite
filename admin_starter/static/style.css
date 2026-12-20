@@ -185,6 +185,34 @@ header{flex-wrap:wrap;padding-block:12px}.brand{font-size:24px}.brand small{disp
 #accounts-table th,#accounts-table td:nth-child(n+3):nth-child(-n+8){white-space:nowrap}
 #accounts-body small{display:block;margin-top:5px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 #grant-period input{display:block;width:100%;margin:6px 0}
+#accounts-body tr{cursor:pointer}
+#accounts-body tr:hover,#accounts-body tr:focus-within{background:#f4f8ff}
+#accounts-body .history-link{background:none;border:0;color:var(--accent);font-weight:700;padding:0;text-align:left;overflow-wrap:anywhere}
+#accounts-body .history-link:hover{text-decoration:underline}
+#history-dialog{max-width:860px;max-height:90dvh;padding:24px;overflow:auto}
+#history-dialog[open]{display:flex;flex-direction:column;gap:12px}
+.history-heading,.history-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.history-heading button,.history-footer button{flex-shrink:0}
+.history-heading h2{margin:0 0 6px;font-size:22px}
+#history-user{color:var(--accent);overflow-wrap:anywhere}
+#history-dialog .hint{margin:0}
+#history-scroll{margin:0;overflow:auto;min-height:90px;border:1px solid var(--line);border-radius:14px}
+#history-scroll th{position:sticky;top:0;background:#f2f6ff}
+#history-scroll td,#history-scroll th{text-align:left;padding:14px 10px;font-variant-numeric:tabular-nums}
+#history-scroll td:nth-child(2){font-weight:700}
+#history-scroll small{display:block;color:var(--muted);margin-top:4px;font-weight:400}
+.history-footer{font-size:14px;color:var(--muted);min-height:36px}
+@media(max-width:720px){
+ #history-dialog{padding:16px;width:calc(100% - 20px)}
+ #history-scroll thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #history-scroll table,#history-scroll tbody{display:block;min-width:0}
+ #history-scroll tr{display:grid;grid-template-columns:1fr 1fr;padding:12px;border-bottom:1px solid var(--line);gap:12px}
+ #history-scroll td{padding:0;border:none;overflow-wrap:anywhere}
+ #history-scroll td:nth-child(2n){text-align:right}
+ #history-scroll td:nth-child(3)::before,#history-scroll td:nth-child(4)::before{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}
+ #history-scroll td:nth-child(3)::before{content:'결제 일시'}
+ #history-scroll td:nth-child(4)::before{content:'만료일'}
+}
 .policy-body ol,.policy-body ul{margin:10px 0;padding-left:12px}
 @media(max-width:620px){
  .published summary{padding:12px;font-size:14px;gap:6px}
