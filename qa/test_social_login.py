@@ -123,16 +123,6 @@ class SocialLoginTests(unittest.TestCase):
         self.assertEqual(parse_qs(urlsplit(second.headers["location"]).query)["prompt"], ["login"])
         self.assertNotEqual(state, other)
 
-    def test_email_consent_uses_provider_flow_without_changing_withdrawal(self):
-        for provider, param, value in (("kakao", "scope", "account_email"), ("naver", "auth_type", "reprompt")):
-            url = f"/api/auth/{provider}/start?consent=email"
-            response = self.client.get(url)
-            query = parse_qs(urlsplit(response.headers["location"]).query)
-            self.assertEqual(query[param], [value])
-            self.assertIn(query["state"][0], response.headers["set-cookie"])
-            withdrawal = self.client.get(url + "&withdraw=" + "a"*32)
-            self.assertNotEqual(parse_qs(urlsplit(withdrawal.headers["location"]).query).get(param), [value])
-
     def test_kakao_full_flow_and_one_time_exchange(self):
         _, state = self.start("kakao")
         r = self.client.get(f"/api/auth/kakao/callback?code={CODE}&state={state}")

@@ -176,20 +176,9 @@ class MemberData(unittest.TestCase):
             else:
                 token["email"] = address or "declined@example.test"
             self.auth.tokens[key] = token
-            pending = self.call("POST", "/api/session", key, {})
-            self.assertEqual(pending.status_code, 428)
+            self.assertEqual(self.call("POST", "/api/session", key, {}).status_code, 428)
             ref = self.db.collection("users").document(key)
             self.assertFalse(ref.get().exists)
-            if custom:
-                self.assertEqual(pending.headers["X-Signup-Provider"], provider)
-                if not address:
-                    self.assertEqual(pending.headers["X-Signup-Email"], "missing")
-                    self.assertEqual(session(key, receipt).status_code, 428)
-                    self.assertFalse(ref.get().exists)
-                    continue
-                self.assertNotIn("X-Signup-Email", pending.headers)
-                self.assertEqual(session(key, dict(receipt, privacy_agreed=False)).status_code, 428)
-                self.assertFalse(ref.get().exists)
             self.assertEqual(session(key, dict(receipt, privacy_agreed=bool(address) or custom)).status_code, 200)
             self.assertEqual(session(key, receipt).status_code, 200)
             self.assertEqual(ref.get().get("emailLower"), address)
@@ -197,11 +186,7 @@ class MemberData(unittest.TestCase):
         self.auth.tokens["kakaodeclined"] = {
             "uid": "kakaodeclined", "provider": "kakao", "firebase": {"sign_in_provider": "custom"},
             "kakao_email": "declined@kakao.com"}
-        from google.cloud import firestore
-        self.db.collection("users").document("kakaodeclined").set({
-            "createdAt": firestore.SERVER_TIMESTAMP,
-            "status": "active", "planCode": "free", "signupAcknowledgement": dict(receipt, privacy_agreed=False)})
-        self.assertEqual(session("kakaodeclined", receipt).status_code, 200)
+        self.assertEqual(session("kakaodeclined", dict(receipt, privacy_agreed=False)).status_code, 200)
         self.assertIsNone(self.db.collection("users").document("kakaodeclined").get().get("emailLower"))
         expected["kakaodeclined"] = None
         self.db.collection("users").document("alice1").update({"recoveryEmailLower": "private@example.test"})

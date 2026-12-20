@@ -15,7 +15,6 @@
   let localDemo = false, betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
   let signingUp = false, pendingUid = null;
-  let pendingEmailConsent = null;
   let syncGeneration = 0;
   let paymentMode = 'off';
   let socialProviders = [];
@@ -63,12 +62,6 @@
     });
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
-    if (path === '/api/session' && response.status === 428) {
-      const provider = response.headers?.get?.('X-Signup-Provider');
-      const emailConsent = ['kakao','naver'].includes(provider)
-        ? {provider, missing:response.headers.get('X-Signup-Email') === 'missing'} : null;
-      throw {status:428, detail:data?.detail, emailConsent};
-    }
     if (!response.ok) throw {status: response.status, code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
     return includeHeaders ? {data, headers:response.headers} : data;
   }
@@ -97,7 +90,6 @@
     } catch (error) {
       if (generation !== syncGeneration || uid !== auth.currentUser?.uid) return;
       pendingUid = error?.status === 428 ? uid : null;
-      pendingEmailConsent = error?.emailConsent || null;
       profile = null;
       lastError = explain(error);
       // A suspended account or rejected token must not stay half signed in.
@@ -265,7 +257,6 @@
       await user.getIdToken(true);
     }),
     get needsAcknowledgement() { return !!pendingUid && auth?.currentUser?.uid === pendingUid; },
-    get signupEmailConsent() { return this.needsAcknowledgement ? pendingEmailConsent : null; },
     finishSignup: acknowledgement => guarded(async () => {
       const uid = pendingUid;
       if (!uid || uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};

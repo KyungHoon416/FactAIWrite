@@ -526,7 +526,7 @@
     form.setAttribute('aria-busy', String(busy));
   }
   const signupNoticeUrl = '/notices/signup.html';
-  function signupConsentFields(signup, saved={}, emailProvider='') {
+  function signupConsentFields(signup, saved={}) {
     const box = node('fieldset',null,'signup-consents');
     box.append(signup ? node('legend','가입 안내 및 선택 동의') :
       add(node('legend','마케팅·광고 동의'),node('span','선택 사항','consent-kind')));
@@ -543,19 +543,12 @@
     }
     const age = signup && check('age_15_or_older','만 15세 이상입니다.',{required:true});
     const terms = signup && check('terms_agreed','서비스 이용약관 동의',{required:true,href:'/terms.html'});
-    const privacy = signup && check('privacy_agreed',emailProvider
-      ? emailProvider+' 이메일 수집 및 이용 동의' : '개인정보 수집 및 이용 동의',
-      {required:!!emailProvider,href:signupNoticeUrl});
+    const privacy = signup && check('privacy_agreed','개인정보 수집 및 이용 동의',{href:signupNoticeUrl});
     const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
     if (signup) {
       const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
       function validate(error) {
-        if (age.checked && terms.checked) {
-          if (!privacy.required || privacy.checked) return true;
-          error.textContent = '이메일 수집 및 이용에 동의해 주세요.';
-          privacy.focus();
-          return false;
-        }
+        if (age.checked && terms.checked) return true;
         const missing = age.checked ? terms : age;
         error.textContent = age.checked ? '서비스 이용약관에 동의해 주세요.' : '만 15세 이상인지 확인해 주세요.';
         missing.focus();
@@ -625,22 +618,7 @@
   }
 
   function finishSocialSignup() {
-    const request = auth.signupEmailConsent;
-    const provider = request?.provider;
-    const label = provider === 'kakao' ? '카카오' : provider === 'naver' ? '네이버' : '';
-    if (label && request.missing) {
-      const panel = card('SNS 개인정보 제공 동의');
-      add(panel,node('p',label+'에서 이메일을 받지 못했습니다. FactAI는 회원 계정 관리를 위해 이메일이 필요합니다.'),
-        node('p',label+' 동의 화면에서 이메일 제공을 허용해 주세요. 이메일을 제공하지 않으면 이 계정으로 가입할 수 없습니다.'),
-        button(label+' 이메일 제공 동의하러 가기',()=>{
-          location.assign('/api/auth/'+provider+'/start?consent=email');
-        },'primary'),
-        button('로그인으로 돌아가기',cancelSocialSignup,'secondary'));
-      portal.append(panel);
-      return;
-    }
-    const panel = card('가입 안내 확인'), fields = signupConsentFields(true,{},label);
-    if (label) panel.append(node('p',label+'에서 제공한 이메일은 회원 계정 관리를 위해 탈퇴 시까지 보관합니다. 동의하지 않으면 이 계정으로 가입할 수 없습니다.'));
+    const panel = card('가입 안내 확인'), fields = signupConsentFields(true);
     const form = node('form',null,'portal-form');
     form.noValidate = true;
     const error = node('p','','portal-form-error',{role:'alert'});
