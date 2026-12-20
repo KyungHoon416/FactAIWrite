@@ -243,6 +243,11 @@ def add_routes(router, ctx, config: SocialConfig):
         state = secrets.token_urlsafe(32)
         query = {"response_type": "code", "client_id": client_id,
                  "redirect_uri": config.redirect_uri(provider, config.site(request)), "state": state}
+        # FactAI logout leaves the provider's own browser session intact.
+        if provider == "naver":
+            query["auth_type"] = "reauthenticate"
+        elif provider == "kakao":
+            query["prompt"] = "login"
         response = RedirectResponse(spec.authorize_url + "?" + urlencode(query), status_code=302)
         cookie(response, f"st.{provider}.{state}", STATE_SECONDS, secure(request))
         return response

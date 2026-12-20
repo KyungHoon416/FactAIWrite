@@ -145,13 +145,25 @@
       if (!window.firebase.apps.length) window.firebase.initializeApp(config);
       auth = window.firebase.auth();
       auth.languageCode = 'ko';
+      const returning = new URLSearchParams(location.hash.split('?')[1]);
+      const freshRedirect = location.hash.startsWith('#login?') && returning.has('social');
       let callbackError = await finishSocialRedirect();
+      let restoring = !freshRedirect || !!callbackError;
       available = true;
       await new Promise(resolve => {
         auth.onAuthStateChanged(async user => {
           if (signingUp) return;
           if (pendingContact?.uid !== user?.uid) pendingContact = null;
+          const restored = restoring;
+          restoring = false;
           if (user) await sync(); else { profile = null; pendingUid = null; }
+          // A restored Firebase identity alone is not a completed signup.
+          if (restored && user && pendingUid === user.uid && auth.currentUser?.uid === user.uid) {
+            await auth.signOut();
+            pendingUid = null;
+            lastError = '';
+            location.replace('#login');
+          }
           if (callbackError) {
             lastError = callbackError;
             window.dispatchEvent(new CustomEvent('hwt-social-error',{detail:callbackError}));

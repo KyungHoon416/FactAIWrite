@@ -222,7 +222,6 @@ body.fa-landing footer .fa-write,body.fa-landing #engine-status,#fact-home[hidde
 .fa-landing>footer a{color:#344762;text-decoration:none}
 .fa-landing>footer a:hover{color:var(--accent);text-decoration:underline}
 .fa-landing>footer .business-details{color:#586983;font-size:14px}
-.fa-landing #traffic-consent:not([hidden]){width:100%;max-width:none}
 
 @media(max-width:1150px){
   #fact-home .fa-copy p{font-size:clamp(15px,1.62vw,18px)}

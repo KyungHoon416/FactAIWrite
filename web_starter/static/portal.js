@@ -9,9 +9,10 @@
   const genres = {...editorGenres, resume:'자기소개서', report:'보고서', academic:'학술 문서'};
   // Keep owner-supplied publication details empty until the operator provides them.
   const TRAFFIC_OPERATOR = {name: 'HaeDab', contact: 'HaeDab 정보보호팀 · dbwjdals99@gmail.com', effectiveDate: '2026년 12월 19일'};
+  const trafficConsent = document.getElementById('traffic-consent');
   const TRAFFIC_NOTICE = [
     ['동의하거나 철회하는 방법', [
-      '수집이 활성화된 환경에서 화면 하단의 “이 탭의 이용 통계 제공 (선택)”을 체크하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
+      '수집이 활성화된 환경에서 개인정보 설정에서 이용 통계 제공에 동의하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
       '동의는 현재 탭에 적용됩니다. 같은 체크를 해제하면 이후 전송이 중단되고 이 탭에 저장한 세션 번호가 지워집니다. 교정 제안에 대한 피드백 동의는 바뀌지 않습니다.',
       '브라우저의 추적 안 함(Do Not Track) 또는 Global Privacy Control이 켜져 있거나 인증 상태를 확인할 수 없으면 수집하지 않습니다. 관리자 계정의 활동도 집계에서 제외합니다.']],
     ['무엇을 집계하나요?', [
@@ -605,13 +606,24 @@
     return {box,choices,restore};
   }
 
+  async function cancelSocialSignup() {
+    if (!auth.needsAcknowledgement) return;
+    try {
+      await auth.signOut(false);
+      if (!realProfile()) location.replace('#login');
+    } catch (failure) {
+      renderRoute(false);
+      notify(failure.message, true);
+    }
+  }
+
   function finishSocialSignup() {
     const panel = card('가입 안내 확인'), fields = signupConsentFields(true);
     const form = node('form',null,'portal-form');
     form.noValidate = true;
     const error = node('p','','portal-form-error',{role:'alert'});
     add(form,fields.box,error,node('button','필수 안내 확인 후 계속','',{type:'submit'}),
-      button('로그아웃',()=>window.HWTAuth.signOut(false),'secondary'));
+      button('로그인으로 돌아가기',cancelSocialSignup,'secondary'));
     form.addEventListener('submit',async e=>{
       e.preventDefault();
       error.textContent = '';
@@ -1856,6 +1868,7 @@
   function trafficNoticeCard() {
     const notice = card('이용 통계 (선택)', '방문 경로와 화면 이용 횟수를 집계하는 방법을 안내합니다. 이 안내를 읽는 것만으로 동의 처리되지는 않습니다.');
     notice.id = 'traffic-notice';
+    add(notice, trafficConsent);
     const fields = [['운영 주체', TRAFFIC_OPERATOR.name], ['문의처', TRAFFIC_OPERATOR.contact], ['시행일', TRAFFIC_OPERATOR.effectiveDate]];
     const ready = fields.every(([, value]) => value.trim() && !value.trim().startsWith('['));
     if (!ready) notice.append(node('p', '검토용 초안 · 운영 정보와 시행일 확정 전', 'portal-pill'));
@@ -1988,6 +2001,10 @@
   }
   loginDialog.addEventListener('click',closeOnBackdrop);
   loginDialog.addEventListener('close', () => {
+    if (!loginDialog.open && auth.needsAcknowledgement) {
+      cancelSocialSignup();
+      return;
+    }
     if (!loginDialog.open && routeName === 'login') location.replace('#editor');
   });
   function showLogin() {

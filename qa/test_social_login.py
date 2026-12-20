@@ -109,6 +109,7 @@ class SocialLoginTests(unittest.TestCase):
         query = parse_qs(target.query)
         self.assertEqual(f"{target.scheme}://{target.netloc}{target.path}", "https://kauth.kakao.com/oauth/authorize")
         self.assertEqual(query["client_id"], ["kakao-rest-key"])
+        self.assertEqual(query["prompt"], ["login"])
         self.assertEqual(query["redirect_uri"], ["https://factaiwrite.web.app/api/auth/kakao/callback"])
         self.assertEqual(query["response_type"], ["code"])
         self.assertGreaterEqual(len(state), 40)
@@ -118,7 +119,8 @@ class SocialLoginTests(unittest.TestCase):
             self.assertIn(part, cookie)
         self.assertNotIn(SECRET, r.headers["location"] + cookie)
         self.assertEqual(r.headers["cache-control"], "no-store")
-        _, other = self.start("kakao")
+        second, other = self.start("kakao")
+        self.assertEqual(parse_qs(urlsplit(second.headers["location"]).query)["prompt"], ["login"])
         self.assertNotEqual(state, other)
 
     def test_kakao_full_flow_and_one_time_exchange(self):
@@ -159,6 +161,20 @@ class SocialLoginTests(unittest.TestCase):
         self.assertNotIn("redirect_uri", data)
         self.assertEqual(self.backend.minted, [(social.social_uid("naver", "nv-AbC_9-x"), "naver")])
         self.assertEqual(self.exchange().json()["provider"], "naver")
+
+    def test_naver_account_switch_reauthenticates_each_time(self):
+        kakao, _ = self.start("kakao")
+        self.assertNotIn("auth_type", parse_qs(urlsplit(kakao.headers["location"]).query))
+        for member_id in ("first-account", "second-account"):
+            self.provider.naver_id = member_id
+            start, state = self.start("naver")
+            query = parse_qs(urlsplit(start.headers["location"]).query)
+            self.assertEqual(query["auth_type"], ["reauthenticate"])
+            self.assertNotIn("prompt", query)
+            self.client.get(f"/api/auth/naver/callback?code={CODE}&state={state}")
+            self.assertEqual(self.exchange().json()["provider"], "naver")
+            self.assertEqual(self.backend.minted[-1], (social.social_uid("naver", member_id), "naver"))
+        self.assertNotEqual(self.backend.minted[0], self.backend.minted[1])
 
     def test_state_must_match_before_any_provider_call(self):
         _, state = self.start("kakao")

@@ -78,7 +78,10 @@ def run(browser, member, width):
         expect(notice).to_contain_text('저장하거나 학습에 사용하지 않아요')
         expect(notice.locator('a')).to_have_attribute('href','/privacy-policy.html#article-2')
     notices()
-    if member: p.locator('#traffic-consent input').check()
+    if member:
+        p.evaluate("location.hash='privacy'")
+        p.locator('#traffic-consent input').check()
+        p.evaluate("location.hash='editor'")
     def review(original, required):
         p.locator('#review').click()
         expect(p.locator('#confirm-review')).to_be_visible()

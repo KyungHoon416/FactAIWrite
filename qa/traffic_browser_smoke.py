@@ -101,25 +101,32 @@ def main():
         enabled = True
         page.goto(BASE+'/?utm_source=naver&private_query=never-store')
         check=page.locator('#traffic-consent input')
+        expect(page.locator('footer #traffic-consent')).to_have_count(0)
+        expect(check).to_be_hidden()
+        page.locator('footer a[href="#privacy"]').click()
         expect(check).to_be_visible()
         assert not events
         expect(check).not_to_be_checked()
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['kind']=='page_view'):
             check.check()
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['kind']=='page_view'):
+            page.evaluate("location.hash='home'")
+        with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['page']=='editor'):
             page.locator('.fa-copy .fa-go').click()
         page.evaluate("window.HWTAuth.user={getIdToken:async()=>'fixture'}")
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json.get('action')=='example'):
             page.locator('#example').click()
         with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['kind']=='page_view'):
             page.reload()
+        with page.expect_request_finished(lambda r:r.url.endswith('/traffic/events') and r.post_data_json['page']=='privacy'):
+            page.evaluate("location.hash='privacy'")
         expect(check).to_be_checked()
         check.uncheck()
         page.locator('.site-header .brand').click()
         expect(page.locator('#fact-home')).to_be_visible()
-        assert len(events)==6,events
+        assert len(events)==8,events
         assert sum(d['kind']=='session_start' for d,_ in events)==1
-        assert [d['page'] for d,_ in events if d['kind']=='page_view']==['home','editor','editor']
+        assert [d['page'] for d,_ in events if d['kind']=='page_view']==['privacy','home','editor','editor','privacy']
         assert [(d['action'],auth) for d,auth in events if d['kind']=='click']==[('open_editor',None),('example','Bearer fixture')]
         assert {d['source'] for d,_ in events}=={'naver'}
         assert len({d['session_id'] for d,_ in events})==1

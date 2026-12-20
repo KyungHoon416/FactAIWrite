@@ -8,9 +8,10 @@ STATIC = Path(__file__).resolve().parents[1] / 'web_starter/static'
 SDK = """(() => {
   let observer;
   const service = {
-    onAuthStateChanged(fn) {observer=fn; queueMicrotask(()=>fn(null));},
+    onAuthStateChanged(fn) {observer=fn; queueMicrotask(()=>sessionStorage.pending ? this.start('google') : fn(null));},
+    async signOut() {delete sessionStorage.pending; this.currentUser=null; observer(null);},
     async createUserWithEmailAndPassword() {return this.start('password');},
-    async signInWithPopup() {return this.start('google');},
+    async signInWithPopup() {sessionStorage.pending='yes'; return this.start('google');},
     start(uid) {this.currentUser={uid,getIdToken:async()=>uid,updateProfile:async()=>{},reload:async()=>{}}; observer(this.currentUser); return {user:this.currentUser};}
   };
   function auth(){return service;}
@@ -84,6 +85,22 @@ def main():
             check_social_layout(page, social)
             if social:
                 expect(page.locator('.signup-privacy-note')).to_have_count(0)
+                expect(page.get_by_text('QR코드 로그인',exact=False)).to_have_count(0)
+                for action in ('close','cancel','reload','back'):
+                    page.get_by_role('button',name='구글 로그인').click()
+                    cancel = page.get_by_role('button',name='로그인으로 돌아가기')
+                    expect(cancel).to_be_visible()
+                    if action == 'close':
+                        page.locator('#login-close').click()
+                    elif action == 'cancel':
+                        cancel.click()
+                    elif action == 'back':
+                        page.evaluate("location.hash='editor'")
+                    else:
+                        page.reload()
+                    expect(page.locator('#auth-submit')).to_be_visible()
+                    assert not page.evaluate('!!window.HWTAuth.user')
+                    assert not writes
                 page.get_by_role('button',name='구글 로그인').click()
                 submit=page.get_by_role('button',name='필수 안내 확인 후 계속')
             else:
@@ -197,22 +214,20 @@ def main():
             assert writes == [{'version':'2.1','age_15_or_older':True,'terms_agreed':True,
                                'privacy_agreed':social,'marketing':social,'advertising':social}]
             page.locator('#account-link').click()
-            page.get_by_role('tab',name='수신 설정').click()
+            page.locator('#account-tab-marketing').click()
             settings = page.locator('#account-marketing')
             channels = settings.locator('#advertising-channels input')
             expect(channels).to_have_count(4)
             for channel in channels.all():
                 expect(channel).not_to_be_checked()
-                expect(channel).to_be_enabled(enabled=social)
-            for key in ('marketing', 'advertising'):
-                field = settings.locator(f'input[name="{key}"]')
-                expect(field).to_be_checked(checked=social)
-                if not social:
-                    field.check()
+                expect(channel).to_be_enabled()
+            field = settings.locator('input[name=marketing]')
+            expect(field).to_be_checked(checked=social)
+            if not social:
+                field.check()
             settings.locator('[name=email]').check()
-            settings.locator('[name=app_push]').check()
-            save = settings.get_by_role('button',name='수신 설정 저장')
-            save.click()
+            with page.expect_response(lambda r: r.url.endswith('/api/account/marketing') and r.request.post_data_json.get('app_push')):
+                settings.locator('[name=app_push]').check()
             expect(page.get_by_text('수신 설정을 저장했습니다.',exact=True)).to_be_visible()
             assert preferences == dict(version='1.0',marketing=True,advertising=True,
                                        email=True,sms=False,kakao=False,app_push=True)

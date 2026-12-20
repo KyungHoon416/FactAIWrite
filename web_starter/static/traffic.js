@@ -3,8 +3,8 @@
   'use strict';
   const key = 'factaiwrite.traffic.v1';
   function forget() { try { sessionStorage.removeItem(key); } catch (_) {} }
-  const health = await window.HWTServiceHealth;
   const label = document.getElementById('traffic-consent');
+  const health = await window.HWTServiceHealth;
   if (!label || health?.traffic_collection !== true || health.traffic_version !== 1 ||
       navigator.globalPrivacyControl === true || navigator.doNotTrack === '1') { forget(); return; }
   const auth = window.HWTAuth;
