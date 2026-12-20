@@ -433,6 +433,9 @@
       }
       group.append(control);
     }
+    if (auth?.supportsSocial?.('kakao') || auth?.supportsSocial?.('naver')) {
+      group.append(node('small','카카오·네이버로 처음 가입할 때 회원 계정 관리를 위해 이메일 제공 동의를 요청할 수 있어요.','portal-muted'));
+    }
     if (pending.length) group.append(node('small',pending.join('·')+' 로그인은 준비 중입니다.','portal-muted',{id:'social-pending'}));
     return group;
   }

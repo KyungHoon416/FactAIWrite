@@ -147,6 +147,10 @@ class FirebaseBackend:
     def revoke(self, uid):
         self._auth.revoke_refresh_tokens(uid)
 
+    def has_member(self, uid):
+        # A Firebase identity can exist before the FactAI signup form is submitted.
+        return self._db.collection("users").document(uid).get(field_paths=["status"]).exists
+
     def custom_token(self, uid, provider, email=None):
         """Firebase custom token for a Kakao/Naver member (see web_starter/social.py).
 
