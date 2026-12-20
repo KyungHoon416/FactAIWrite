@@ -92,7 +92,8 @@ def split_identity(email):
     return None, email or None
 
 
-SOCIAL_EMAIL_PROVIDERS = ("google.com", "apple.com", "naver")
+CUSTOM_EMAIL_CLAIMS = {"naver": "naver_email", "kakao": "kakao_email"}
+SOCIAL_EMAIL_PROVIDERS = ("google.com", "apple.com", *CUSTOM_EMAIL_CLAIMS)
 
 
 def _social_email(value):
@@ -153,9 +154,9 @@ class FirebaseBackend:
         account needs roles/iam.serviceAccountTokenCreator on itself.
         """
         claims = {"provider": provider}
-        # A signed profile field only. Never bind Naver to a Firebase email login.
-        if provider == "naver" and (address := _social_email(email)):
-            claims["naver_email"] = address
+        # A signed profile field only. Never bind it to a Firebase email login.
+        if provider in CUSTOM_EMAIL_CLAIMS and (address := _social_email(email)):
+            claims[CUSTOM_EMAIL_CLAIMS[provider]] = address
         token = self._auth.create_custom_token(uid, claims)
         return token.decode() if isinstance(token, bytes) else token
 
@@ -163,7 +164,7 @@ class FirebaseBackend:
         from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
         now = self._server_time
-        social = social_provider in (*SOCIAL_EMAIL_PROVIDERS, "kakao")
+        social = social_provider in SOCIAL_EMAIL_PROVIDERS
         username, real_email = (None, None) if social else split_identity(email)
 
         @firestore.transactional
@@ -179,7 +180,7 @@ class FirebaseBackend:
                     raise HTTPException(428, "가입 안내 확인이 필요합니다.")
                 values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
                 values["marketingChoices"] = {**consent.active_choices().model_dump(), "updatedAt": now}
-            if social_provider in SOCIAL_EMAIL_PROVIDERS:
+            if social:
                 # Re-login must use the stored receipt, not a replacement sent by the client.
                 receipt = values.get("signupAcknowledgement") or existing.get("signupAcknowledgement") or {}
                 values["socialProvider"] = social_provider
@@ -665,7 +666,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                     raise HTTPException(422, "아이디 가입 정보를 확인해 주세요.")
                 contact["contact_email"] = req.contact_email
             provider = _sign_in_provider(token)
-            email = token.get("naver_email") if provider == "naver" else token.get("email")
+            email = token.get(CUSTOM_EMAIL_CLAIMS.get(provider, "email"))
             created, data = backend().upsert_user(token["uid"], email, name[:DISPLAY_NAME_MAX], role,
                                                   req.signup_acknowledgement, provider, **contact)
             members = getattr(backend(), "members", None)
