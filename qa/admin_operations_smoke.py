@@ -131,6 +131,24 @@ def main():
         expect(page.locator('#accounts-body tr')).to_have_count(20)
         expect(page.locator('#accounts-body tr').nth(1).locator('td').first).to_have_text('relay@privaterelay.appleid.com')
         expect(page.locator('#accounts-body tr').nth(2).locator('td').first).to_have_text('reader@kakao.com')
+        for width in (320,390,768,1024,1140,1220,1440,1920):
+            page.set_viewport_size({'width':width,'height':844})
+            page.evaluate('document.fonts.ready')
+            overflow = page.evaluate('''() => {
+                const wrap = document.querySelector('#console-view .table-wrap');
+                const bounds = wrap.getBoundingClientRect();
+                return [document.documentElement,wrap,...wrap.querySelectorAll('tbody td,button')].filter(el=>{
+                    const rect = el.getBoundingClientRect();
+                    return el.scrollWidth > el.clientWidth + 1 ||
+                        (el.tagName === 'BUTTON' && (rect.left < bounds.left-1 || rect.right > bounds.right+1));
+                }).map(el=>[el.tagName,el.className,el.clientWidth,el.scrollWidth]).slice(0,3);
+            }''')
+            assert not overflow, (width,overflow)
+            if width in (390,1220) and (folder := os.environ.get("HWT_QA_SCREENSHOTS")):
+                page.locator('#console-view').scroll_into_view_if_needed()
+                page.evaluate("document.querySelector('#console-view').scrollIntoView()")
+                page.screenshot(path=Path(folder)/f'members-{width}.png')
+        page.set_viewport_size({'width':390,'height':844})
         expect(row).to_contain_text('2025-12-25')
         expect(page.locator('#accounts-body tr').nth(1).locator('.remove-account')).to_have_count(0)
         page.locator('#members-next').click()
