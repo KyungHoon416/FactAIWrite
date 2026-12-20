@@ -324,6 +324,7 @@
       await auth.signOut();
     }),
     plans: () => guarded(async () => {
+      if (auth?.currentUser) return (await api('/api/account/plans', null, 'GET')).plans;
       const response = await fetch('/api/plans');
       if (!response.ok) throw {detail: '요금제 정보를 불러오지 못했습니다.'};
       return (await response.json()).plans;

@@ -92,6 +92,12 @@ trait Orders
         if ($this->cfg->mode === 'live' && (!empty($plan['example']) || empty($plan['taxType']))) {
             conflict('price_not_final', '요금제 가격이 아직 확정되지 않아 결제할 수 없습니다.');
         }
+        // New orders only. Renewal charges use the subscription's agreed amount.
+        $personal = $this->db->get('memberPrices', $uid);
+        $amount = $personal['prices'][$code.'_'.$cycle] ?? $amount;
+        if (!is_int($amount) || $amount <= 0) {
+            throw new HttpFailure(409, '회원 적용 금액을 확인해 주세요.');
+        }
         if ($req['expected_amount'] !== $amount) {
             conflict('price_changed', '가격이 변경되었습니다. 새 금액을 확인한 뒤 다시 결제해 주세요.', ['amount' => $amount]);
         }

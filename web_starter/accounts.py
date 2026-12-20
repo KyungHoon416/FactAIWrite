@@ -744,6 +744,10 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     ctx = SimpleNamespace(backend=backend, claims=claims, admin=admin, recovery_limits=limits, enforce_quota=enforce_quota,
                           engine_accept=engine_accept, accept_model=accept_model)
     member_routes.add_routes(router, ctx)
+    from web_starter import published_policies
+    published_policies.add_routes(router, ctx)
+    from web_starter import member_prices
+    member_prices.add_routes(router, ctx, plans)
     from web_starter import model_admin, traffic as traffic_routes
     model_admin.add_routes(router, ctx)
     traffic_routes.add_routes(router, ctx, enabled=traffic)
