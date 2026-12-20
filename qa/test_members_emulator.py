@@ -675,8 +675,10 @@ class MemberData(unittest.TestCase):
         self.assertEqual(self.call("POST",path,body=body).status_code,429)
 
     def test_support_ticket_flow(self):
-        r = self.call("POST", "/api/support/tickets", "alice",
-                      {"category": "account", "subject": "비밀번호", "message": "로그인이 안 됩니다."})
+        fields = {"category": "account", "subject": "로그인", "message": "로그인이 안 됩니다."}
+        for extra in ({}, {"contact_email": ""}, {"contact_email": "bad@domain"}, {"contact_email": None}):
+            self.assertEqual(self.call("POST", "/api/support/tickets", "alice", {**fields, **extra}).status_code, 422)
+        r = self.call("POST", "/api/support/tickets", "alice", dict(fields, contact_email="Alice@example.test"))
         self.assertEqual(r.status_code, 201, r.text)
         ticket = r.json()
         self.assertNotIn("uid", ticket)
@@ -684,21 +686,28 @@ class MemberData(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/admin/support/tickets", "alice").status_code, 403)
         admin_view = self.call("GET", "/api/admin/support/tickets?status=open", "admin").json()["tickets"]
         self.assertEqual(admin_view[0]["username"], "alice")
-        answered = self.call("POST", f"/api/admin/support/tickets/{ticket['id']}", "admin",
-                             {"status": "answered", "reply": "임시 비밀번호를 발급했습니다."})
-        self.assertEqual(answered.json()["status"], "answered")
+        self.assertEqual(ticket["contact_email"], "alice@example.test")
+        self.assertEqual(admin_view[0]["contact_email"], ticket["contact_email"])
+        endpoint = f"/api/admin/support/tickets/{ticket['id']}"
+        self.assertEqual(self.call("POST", endpoint, "alice", {"status":"closed"}).status_code, 403)
+        self.assertEqual(self.call("POST", endpoint, "admin", {"status":"answered"}).status_code, 422)
+        self.assertEqual(self.call("POST", endpoint, "admin", {"status":"closed"}).json()["status"], "closed")
         mine = self.call("GET", "/api/support/tickets", "alice").json()["tickets"][0]
-        self.assertEqual(mine["replies"][0]["message"], "임시 비밀번호를 발급했습니다.")
+        self.assertEqual((mine["status"], mine["replies"], mine["message"]), ("closed", [], fields["message"]))
+        self.db.collection("supportTickets").document(ticket["id"]).update({"status":"answered"})
+        completed = self.call("GET", "/api/admin/support/tickets?status=closed", "admin").json()["tickets"]
+        self.assertEqual(completed[0]["status"], "closed")
+        self.assertEqual(self.call("POST", endpoint, "admin", {"status":"open"}).json()["status"], "open")
         for i in range(4):
-            self.call("POST", "/api/support/tickets", "alice", {"category": "other", "subject": f"{i}", "message": "m"})
+            self.call("POST", "/api/support/tickets", "alice", {"category": "other", "contact_email": "alice@example.test", "subject": f"{i}", "message": "m"})
         self.assertEqual(self.call("POST", "/api/support/tickets", "alice",
-                                   {"category": "other", "subject": "6", "message": "m"}).status_code, 429)
+                                   {"category": "other", "contact_email": "alice@example.test", "subject": "6", "message": "m"}).status_code, 429)
 
     # -- deletion ----------------------------------------------------------------
     def test_account_deletion_removes_member_data(self):
         self.grant("alice", "document_storage")
         self.save()
-        self.call("POST", "/api/support/tickets", "alice", {"category": "other", "subject": "s", "message": "m"})
+        self.call("POST", "/api/support/tickets", "alice", {"category": "other", "contact_email": "alice@example.test", "subject": "s", "message": "m"})
         self.assertEqual(self.call("DELETE", "/api/account", "alice", {"confirm": "탈퇴"}).status_code, 422)
         r = self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"})
         self.assertEqual(r.status_code, 200, r.text)

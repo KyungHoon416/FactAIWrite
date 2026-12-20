@@ -14,6 +14,8 @@ def main():
         page = browser.new_page()
         grant={'plan_code':'free'}
         traffic = {'response': 'ok'}
+        inquiry = dict(id='sample123',subject='계정 문의',message='합성 문의',status='open',
+                       category='account',contact_email='writer@example.test',created_at='2026-12-01')
         def route(r):
             if r.request.url == 'https://factaiwrite.web.app/':
                 assert 'authorization' not in r.request.headers
@@ -35,6 +37,14 @@ def main():
                 return r.fulfill(content_type='text/javascript', body='')
             if path.startswith('/api/admin/'):
                 assert r.request.headers.get('authorization') == 'Bearer fixture'
+                if path=='/api/admin/support/tickets/sample123':
+                    assert r.request.method=='POST'
+                    data = r.request.post_data_json
+                    assert list(data)==['status'] and data['status'] in ('open','closed')
+                    inquiry.update(data)
+                    return r.fulfill(json=inquiry)
+                if path.startswith('/api/admin/support/tickets'):
+                    return r.fulfill(json={'tickets':[inquiry] if '?' not in path or path.endswith('='+inquiry['status']) else []})
                 if path=='/api/admin/accounts/member/payments':
                     return r.fulfill(json={'payments':[]})
                 if path=='/api/admin/accounts/another/payments':
@@ -125,6 +135,15 @@ def main():
         assert box.get_by_label('시작일').input_value()==box.get_by_label('종료일').input_value()
         box.get_by_role('button',name='최근 7일').click()
         def tab(key): page.locator('[data-page="'+key+'"]').click()
+        tab('support')
+        box.locator('.ticket-state').click()
+        expect(box.get_by_role('link',name='이메일로 회신')).to_have_attribute('href','mailto:writer@example.test')
+        box.get_by_role('button',name='처리완료로 변경').click()
+        expect(box.locator('.ticket-state')).to_have_text('처리완료')
+        box.get_by_role('button',name='미처리로 변경').click()
+        expect(box.locator('.ticket-state')).to_have_text('미처리')
+        box.get_by_label('문의 상태').select_option('closed')
+        expect(box).to_contain_text('해당하는 문의가 없습니다.')
         tab('accounts');expect(page.locator('#accounts-body')).to_contain_text('fixture')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         row=page.locator('#accounts-body tr').first

@@ -550,11 +550,6 @@
     const terms = signup && check('terms_agreed','서비스 이용약관 동의',{required:true,href:'/terms.html'});
     const privacy = signup && check('privacy_agreed','개인정보 수집 및 이용 동의',{href:signupNoticeUrl});
     const emailChoice = emailSource ? privacy : undefined;
-    if (emailChoice) {
-      const guide = node('p',emailSource+' 로그인 · '+emailNotice,'channel-guide',{id:'signup-email-guide'});
-      emailChoice.setAttribute('aria-describedby',guide.id);
-      box.append(guide);
-    }
     const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
     if (signup) {
       const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
@@ -1054,7 +1049,8 @@
           form.querySelector('.portal-form-error').textContent = '';
         }
       }
-      if (load[key]) { load[key](panels[key]); delete load[key]; }
+      if (key==='tickets' && !demo && !load[key]) openSupport(key);
+      else if (load[key]) { load[key](panels[key]); delete load[key]; }
       content.scrollTop = 0;
       if (moveFocus) {
         if (menu) labels.general.focus();
@@ -1082,18 +1078,18 @@
         nav.append(tab);
       }
     }
-    function openSupport(key) {
+    function openSupport(key,receipt) {
       const target = panels[key];
       target.replaceChildren();
-      showPage(root=>supportPage(root,{key,done:()=>{
+      showPage(root=>supportPage(root,{key,receipt,done:created=>{
         if (!target.isConnected) return;
         target.replaceChildren();
         load[key]=()=>openSupport(key);
-        load.tickets=()=>openSupport('tickets');
+        load.tickets=()=>openSupport('tickets',created);
         go('tickets');
       }}),true,target);
     }
-    if (!demo) for (const key of ['inquiry','tickets']) load[key]=()=>openSupport(key);
+    if (!demo) load.inquiry=()=>openSupport('inquiry');
     if (entry || profile?.must_change_password) trail.splice(0,trail.length,profile?.must_change_password ? 'security' : entry);
     accountView.resize = show;
     const general = panels.general;
@@ -1964,16 +1960,17 @@
   async function supportPage(root, inside) {
     const uid = realProfile()?.uid, deletion = !inside && location.hash === '#support?delete';
     if (!inside) add(root,heading('SUPPORT',deletion?'개인정보 삭제 요청':'고객 지원',
-      deletion?'담당자가 확인할 수 있도록 삭제할 항목을 적어 주세요. 요청 접수 후 처리 상태는 내 문의에서 확인할 수 있습니다.':'문의는 하루 5건까지 접수할 수 있습니다. 답변은 내 문의에서 확인하세요.',link('개인정보 관리','privacy')));
+      deletion?'담당자가 확인할 수 있도록 삭제할 항목을 적어 주세요. 요청 접수 후 처리 상태는 내 문의에서 확인할 수 있습니다.':'문의는 하루 5건까지 접수할 수 있습니다. 답변은 연락 이메일로 보내드리며, 내 문의에서 처리 상태를 확인할 수 있습니다.',link('개인정보 관리','privacy')));
     if (!uid) {
-      root.append(empty('로그인이 필요합니다.','본인 계정으로 문의를 접수하고 답변을 확인할 수 있습니다.',link('로그인','login')));
+      root.append(empty('로그인이 필요합니다.','본인 계정으로 문의를 접수하고 처리 상태를 확인할 수 있습니다.',link('로그인','login')));
       return;
     }
     const form = node('form',null,'portal-form');
     const prefix = inside ? 'account-'+inside.key+'-' : 'ticket-';
     const category = selectField('유형',prefix+'category',{account:'계정 및 개인정보',bug:'기능 오류',quality:'편집 품질',other:'기타'},deletion?'account':'other');
     const subject = inputField('제목',prefix+'subject',{maxLength:100,value:deletion?'개인정보 삭제 요청':'',attributes:{required:''}});
-    const email = inputField('연락 이메일 (선택)',prefix+'email',{type:'email',maxLength:120,autocomplete:'email',help:'담당자의 추가 연락이 필요한 경우에만 입력하세요.'});
+    const email = contactEmailField(prefix+'email','연락 이메일 (필수)');
+    email.wrap.append(node('small','담당자가 이 이메일로 직접 답변을 보내드립니다.','portal-field-help'));
     const message = node('textarea',null,'',{id:prefix+'message',required:'',maxlength:2000,rows:6,placeholder:deletion?'삭제를 원하는 정보와 범위를 입력해 주세요.':'어떤 도움이 필요하신가요?'});
     const error = node('p','','portal-form-error',{role:'alert'});
     const submit = node('button',deletion?'삭제 요청 접수':'문의 접수','',{type:'submit'});
@@ -1989,39 +1986,59 @@
       event.preventDefault();
       if (submit.disabled || !sameMember(uid)) return;
       const data = {category:category.input.value,subject:subject.input.value.trim(),message:message.value.trim()};
-      if (email.input.value.trim()) data.contact_email=email.input.value.trim();
+      if (!email.validate()) { email.input.focus(); return; }
+      data.contact_email=email.input.value.trim();
       if (!data.subject || !data.message) {
         error.textContent='제목과 내용을 모두 입력해 주세요.';
         (data.subject ? message : subject.input).focus(); return;
       }
       error.textContent=''; busyForm(form,true); message.disabled=category.input.disabled=true;
       try {
-        await memberApi('/api/support/tickets',data);
+        const receipt = await memberApi('/api/support/tickets',data);
         if (!sameMember(uid) || !form.isConnected) return;
         notify(deletion?'개인정보 삭제 요청을 접수했습니다.':'문의를 접수했습니다.');
-        if (inside) inside.done();
-        else navigate('support');
+        if (inside) inside.done(receipt);
+        else {
+          form.reset();
+          email.validate(false);
+          list.replaceChildren(node('h2','내 문의'));
+          await showTickets(receipt);
+        }
       } catch (failure) { error.textContent=failure.message; }
       finally { busyForm(form,false); message.disabled=category.input.disabled=false; }
     });
     if (inside && inside.key!=='tickets') return;
-    const status = node('p','문의를 불러오고 있습니다.','portal-muted',{role:'status'});
-    list.append(status);
-    try {
-      const {tickets} = await memberApi('/api/support/tickets');
-      if (!sameMember(uid) || !list.isConnected) return;
-      status.textContent=tickets.length?'최근 '+tickets.length+'건':'아직 접수한 문의가 없습니다.';
-      for (const ticket of tickets) {
-        const label = {open:'접수',answered:'답변 완료',closed:'종료'}[ticket.status] || ticket.status;
+    async function showTickets(receipt) {
+      const status = node('p','문의를 불러오고 있습니다.','portal-muted',{role:'status'});
+      function addTicket(ticket,expand=false) {
+        const label = ticket.status==='open' ? '미처리' : '처리완료';
         const detail = add(node('details',null,'ticket-detail'),
           add(node('summary'),node('span',label,'portal-pill'),document.createTextNode(' '+ticket.subject)),
-          node('small',date(ticket.created_at),'portal-muted'),node('p',ticket.message,'portal-muted'));
+          node('small',date(ticket.created_at),'portal-muted'),
+          node('p','접수 번호 · '+ticket.id,'portal-muted'),
+          node('p','연락 이메일 · '+(ticket.contact_email || '미등록'),'portal-muted'),
+          node('p',ticket.message,'portal-muted'));
+        detail.open=expand;
         for (const reply of ticket.replies || []) {
           add(detail,node('strong','담당자 답변 · '+date(reply.at)),node('p',reply.message,'portal-muted'));
         }
         list.append(detail);
       }
-    } catch (failure) { status.textContent=failure.message; }
+      if (receipt?.id) {
+        list.append(node('p','접수되었습니다. 담당자가 연락 이메일로 직접 답변을 보내드립니다.','portal-muted',{role:'status'}));
+        addTicket(receipt,true);
+      }
+      list.append(status);
+      try {
+        const {tickets} = await memberApi('/api/support/tickets');
+        if (!sameMember(uid) || !list.isConnected) return;
+        const previous=tickets.filter(ticket=>!receipt?.id || ticket.id!==receipt.id);
+        status.textContent=previous.length ? (receipt?.id?'이전 문의 ':'최근 ')+previous.length+'건' :
+          receipt?.id?'':'아직 접수한 문의가 없습니다.';
+        for (const ticket of previous) addTicket(ticket);
+      } catch (failure) { status.textContent=failure.message; }
+    }
+    await showTickets(inside?.receipt);
   }
 
   const renderers={

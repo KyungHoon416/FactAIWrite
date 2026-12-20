@@ -28,7 +28,7 @@ async function run() {
   let changed, signedOut=false, savedChoices;
   const auth=w.HWTAuth={
     ready:true,available:true,user:{uid:'fixture'},
-    profile:{uid:'fixture',display_name:'테스트',username:'example',plan_code:'free'},
+    profile:{uid:'fixture',display_name:'테스트',username:'example',sign_in_provider:'password',plan_code:'free'},
     betaFree:true,paymentMode:'off',onChange(fn){changed=fn;},
     plans:async()=>[{name:'무료',code:'free',description:'테스트 요금제'}],
     async signOut(all){
@@ -44,7 +44,7 @@ async function run() {
       if(url==='/api/payments/subscription')return {name:'Plus',mode:'one_time',start:'2026-12-01',end:'2027-01-01'};
       if(url==='/api/payments/history?limit=20')return {data:[{name:'Plus',date:'2026-12-01',amount:1000,status:'paid'}],headers:{get:()=>null}};
       if(url==='/api/support/tickets'){
-        if(body)tickets.push({...body,created_at:'2026-12-01',status:'open'});
+        if(body){tickets.push({...body,id:'ticket123',created_at:'2026-12-01',status:'open'});return tickets[0];}
         return {tickets};
       }
       calls.push(url);
@@ -228,7 +228,13 @@ async function run() {
   $('account-support').querySelectorAll('button')[1].click();await tick();
   $('account-inquiry-subject').value='테스트 문의';
   $('account-inquiry-message').value='로컬 입력';
-  $('account-inquiry').querySelector('button[type=submit]').click();await tick();
+  const send=$('account-inquiry').querySelector('button[type=submit]');
+  send.click();await tick();assert.equal(tickets.length,0);
+  $('account-inquiry-email').value='writer@example.test';
+  send.click();await tick();
+  assert.match($('account-tickets').textContent,/미처리/);
+  assert.match($('account-tickets').textContent,/writer@example.test/);
+  assert.equal($('account-tickets').querySelectorAll('.ticket-detail').length,1);
   assert.match($('account-tickets').textContent,/테스트 문의/);
   $('account-tab-privacy').click();await tick();
   checkPrivacy();

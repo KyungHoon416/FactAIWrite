@@ -449,7 +449,11 @@ class MemberStore:
         query = self.db.collection("supportTickets")
         if uid:
             query = query.where(filter=self._eq("uid", uid))
-        if status:
+        if status == "closed":
+            # Include replies recorded before the switch to manual email.
+            from google.cloud.firestore_v1.base_query import FieldFilter
+            query = query.where(filter=FieldFilter("status", "in", ["closed", "answered"]))
+        elif status:
             query = query.where(filter=self._eq("status", status))
         query = query.order_by("createdAt", direction=self.fs.Query.DESCENDING).limit(limit)
         if after:
@@ -459,25 +463,22 @@ class MemberStore:
             query = query.start_after(cursor)
         return [ticket_view(d.id, d.to_dict() or {}, admin=uid is None) for d in query.stream()]
 
-    def answer_ticket(self, actor, ticket_id, status, reply):
+    def set_ticket_status(self, actor, ticket_id, status):
         ref = self.db.collection("supportTickets").document(ticket_id)
         snap = ref.get()
         if not snap.exists:
             raise Missing
         changes = {"status": status, "updatedAt": self.fs.SERVER_TIMESTAMP}
         if (snap.to_dict() or {}).get("guest") is True:
-            if reply or status != "closed":
+            if status != "closed":
                 raise HTTPException(422, "비회원 문의는 별도 회신 후 완료 처리만 가능합니다.")
             # A guest has no signed-in inbox. Discard guest-supplied text and
             # contact data when the administrator explicitly finishes handling it.
             changes.update({key: self.fs.DELETE_FIELD for key in ("message", "username", "contactEmail", "guestDay")})
-        if reply:
-            changes["replies"] = self.fs.ArrayUnion([{"by": "support", "message": reply,
-                                                      "at": datetime.now(timezone.utc)}])
         batch = self.db.batch()
         batch.update(ref, changes)
         batch.set(self.db.collection("adminAuditLogs").document(), {
-            "actorUid": actor, "targetUid": (snap.to_dict() or {}).get("uid"), "action": "support_reply",
+            "actorUid": actor, "targetUid": (snap.to_dict() or {}).get("uid"), "action": "support_status",
             "ticketId": ticket_id, "after": status, "at": self.fs.SERVER_TIMESTAMP})
         batch.commit()
         return ticket_view(ticket_id, ref.get().to_dict() or {}, admin=True)
@@ -753,12 +754,13 @@ def document_detail(doc_id, d):
 
 def ticket_view(ticket_id, d, admin=False):
     view = {"id": ticket_id, "category": d.get("category"), "subject": d.get("subject"),
-            "message": d.get("message"), "status": d.get("status"),
+            "message": d.get("message"), "contact_email": d.get("contactEmail"),
+            "status": "closed" if d.get("status") == "answered" else d.get("status"),
             "replies": [{"by": r.get("by"), "message": r.get("message"), "at": _ts(r.get("at"))}
                         for r in d.get("replies") or []],
             "created_at": _ts(d.get("createdAt")), "updated_at": _ts(d.get("updatedAt"))}
     if admin:
-        view.update(uid=d.get("uid"), username=d.get("username"), contact_email=d.get("contactEmail"))
+        view.update(uid=d.get("uid"), username=d.get("username"))
         if d.get("guest") is True:
             view.update(guest=True, topic=d.get("topic"))
     return view
@@ -851,8 +853,7 @@ class TicketRequest(Strict):
     category: Literal["account", "billing", "bug", "quality", "other"]
     subject: StrictStr = Field(min_length=1, max_length=100)
     message: StrictStr = Field(min_length=1, max_length=2000)
-    contact_email: Optional[StrictStr] = Field(default=None, max_length=120,
-                                               pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    contact_email: ContactEmail
 
     @field_validator("subject", "message")
     @classmethod
@@ -872,9 +873,8 @@ class GuestTicketRequest(Strict):
         return _clean(value)
 
 
-class AnswerRequest(Strict):
-    status: Literal["open", "answered", "closed"]
-    reply: Optional[StrictStr] = Field(default=None, max_length=2000)
+class TicketStatusRequest(Strict):
+    status: Literal["open", "closed"]
 
 
 def payment_status(payment):
@@ -1115,7 +1115,7 @@ def add_routes(router, ctx):
         return {"tickets": await call(store().list_tickets, token["uid"])}
 
     @router.get("/api/admin/support/tickets", summary="문의 목록 (관리자)")
-    async def all_tickets(status: Optional[Literal["open", "answered", "closed"]] = None,
+    async def all_tickets(status: Optional[Literal["open", "closed"]] = None,
                           after: Optional[str] = Query(default=None, pattern=DOC_ID_PATTERN),
                           token=Depends(ctx.admin)):
         rows = await call(store().list_tickets, None, status, 51, after)
@@ -1124,10 +1124,9 @@ def add_routes(router, ctx):
             result["next_cursor"] = rows[49]["id"]
         return result
 
-    @router.post("/api/admin/support/tickets/{ticket_id}", summary="문의 답변·상태 변경 (관리자)")
-    async def answer_ticket(req: AnswerRequest, ticket_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(ctx.admin)):
-        reply = (req.reply or "").strip() or None
-        return await call(store().answer_ticket, token["uid"], ticket_id, req.status, reply)
+    @router.post("/api/admin/support/tickets/{ticket_id}", summary="문의 상태 변경 (관리자)")
+    async def set_ticket_status(req: TicketStatusRequest, ticket_id: str = Path(pattern=DOC_ID_PATTERN), token=Depends(ctx.admin)):
+        return await call(store().set_ticket_status, token["uid"], ticket_id, req.status)
 
     # -- admin operations dashboard ---------------------------------------------
     @router.get("/api/admin/accounts/{uid}/payments", summary="회원별 결제 내역 (관리자)")
