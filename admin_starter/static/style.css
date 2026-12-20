@@ -193,7 +193,13 @@ header{flex-wrap:wrap;padding-block:12px}.brand{font-size:24px}.brand small{disp
 #price-default{width:auto;min-height:0}
 #price-result{color:var(--accent)}
 #accounts-body td:last-child button{margin:3px}
-#accounts-table{min-width:1100px}
+#accounts-table{min-width:1230px}
+#accounts-body .remove-account{color:#b12639;background:white;border:1px solid #efc9ce}
+#accounts-body .remove-account:hover{background:#fff2f4}
+#delete-key{overflow-wrap:anywhere;color:var(--ink);font-weight:700}
+.member-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin:18px auto 0;font-size:13px;color:var(--muted);text-align:center}
+.member-pager button{flex-shrink:0;padding:0 14px;min-height:38px}
+.member-pager button:disabled{cursor:default}
 #accounts-table th,#accounts-table td:nth-child(n+3):nth-child(-n+8){white-space:nowrap}
 #accounts-body small{display:block;margin-top:5px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 #grant-period input{display:block;width:100%;margin:6px 0}

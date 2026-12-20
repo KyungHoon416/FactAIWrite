@@ -308,7 +308,7 @@ class FirebaseBackend:
         ref.update({"mustChangePassword": False, "updatedAt": self._server_time})
         return ref.get().to_dict() or {}
 
-    def search_users(self, prefix, limit):
+    def search_users(self, prefix, limit, after=None):
         from google.cloud.firestore_v1.base_query import FieldFilter
         users = self._db.collection("users")
         if prefix:
@@ -318,7 +318,12 @@ class FirebaseBackend:
         else:
             from google.cloud import firestore
             query = users.order_by("createdAt", direction=firestore.Query.DESCENDING)
-        return [{"uid": doc.id, **(doc.to_dict() or {})} for doc in query.limit(limit).stream()]
+        if after:
+            cursor = users.document(after).get()
+            if not cursor.exists or (prefix and not ((cursor.to_dict() or {}).get("username") or "").startswith(prefix)):
+                raise HTTPException(409, "회원 목록이 변경되었습니다. 다시 검색해 주세요.")
+            query = query.start_after(cursor)
+        return [{**(doc.to_dict() or {}), "uid": doc.id} for doc in query.limit(limit).stream()]
 
     def reset_password(self, actor_uid, target_uid, password, reason):
         ref = self._db.collection("users").document(target_uid)
@@ -687,12 +692,15 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         return token
 
     @router.get("/api/admin/accounts", summary="회원 검색 (관리자)")
-    def admin_accounts(q: str = Query(default="", max_length=20), token=Depends(admin)):
+    def admin_accounts(q: str = Query(default="", max_length=20),
+                       after: Optional[str] = Query(default=None, pattern=UID_PATTERN), token=Depends(admin)):
         prefix = q.strip().lower()
         if not SEARCH_PATTERN.match(prefix):
             raise HTTPException(422, "아이디는 영문 소문자·숫자·밑줄로 검색해 주세요.")
         try:
-            rows = backend().search_users(prefix, 20)
+            rows = backend().search_users(prefix, 21, after) if after else backend().search_users(prefix, 21)
+            next_cursor = rows[19]["uid"] if len(rows)>20 else None
+            rows = rows[:20]
         except HTTPException:
             raise
         except Exception:
@@ -704,7 +712,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                 stats = members.account_stats([row["uid"] for row in rows])
             except Exception:
                 stats = {}  # the list still loads; stats show as unavailable
-        return {"accounts": [_admin_row(row, stats.get(row["uid"])) for row in rows]}
+        return {"accounts": [_admin_row(row, stats.get(row["uid"])) for row in rows], "next_cursor": next_cursor}
 
     @router.post("/api/admin/accounts/{uid}/password-reset", summary="임시 비밀번호 발급 (관리자)")
     def admin_reset(req: ResetRequest, uid: str = Path(pattern=UID_PATTERN), token=Depends(admin)):

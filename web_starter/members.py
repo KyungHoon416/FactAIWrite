@@ -640,7 +640,53 @@ class MemberStore:
         return {"deleted": True, "id": policy_id}
 
     # -- deletion (14) --------------------------------------------------------
-    def delete_member(self, uid):
+    def admin_delete_member(self, backend, actor, uid, req, release):
+        if actor == uid:
+            raise HTTPException(403, "관리자 본인은 삭제할 수 없습니다.")
+        ref = self._user(uid)
+        audit = self.db.collection("adminAuditLogs").document()
+        try:
+            account = backend._auth.get_user(uid)
+        except backend._auth.UserNotFoundError:
+            account = None
+        if account and (account.custom_claims or {}).get("role", "member") != "member":
+            raise HTTPException(403, "관리자 계정은 삭제할 수 없습니다.")
+
+        @self.fs.transactional
+        def begin(tx):
+            user = ref.get(transaction=tx).to_dict()
+            if not user:
+                raise Missing()
+            if user.get("roleMirror", "member") != "member":
+                raise HTTPException(403, "관리자 계정은 삭제할 수 없습니다.")
+            if req.confirm != (user.get("username") or uid):
+                raise HTTPException(422, "확인 문구가 삭제 대상과 일치하지 않습니다.")
+            sub = self.db.collection("subscriptions").document(uid).get(transaction=tx).to_dict() or {}
+            if sub.get("renewalInFlight") or (sub.get("autoRenew") and sub.get("status") in ("active","past_due")):
+                raise HTTPException(409, "자동 갱신을 해지하고 진행 중인 결제가 끝난 뒤 다시 시도해 주세요.")
+            if user.get("status") == "deleting" and user.get("deletionStartedAt") and (
+                    datetime.now(timezone.utc) - user["deletionStartedAt"] < timedelta(minutes=2)):
+                raise HTTPException(409, "이미 삭제 처리 중입니다. 잠시 후 다시 확인해 주세요.")
+            tx.update(ref, {"status": "deleting", "deletionStartedAt": self.fs.SERVER_TIMESTAMP})
+            tx.create(audit, {"actorUid": actor, "targetUid": uid, "reason": req.reason,
+                              "action": "member_delete", "state": "started", "at": self.fs.SERVER_TIMESTAMP})
+
+        begin(self.db.transaction())
+        if account:
+            backend._auth.update_user(uid, disabled=True)
+        if release:
+            release(uid)
+        # Keep the disabled profile available for a retry until cleanup succeeds.
+        self.delete_member(uid, keep_profile=True)
+        if account:
+            backend.delete_auth_user(uid)
+        batch = self.db.batch()
+        batch.delete(ref)
+        batch.update(audit, {"state": "completed", "completedAt": self.fs.SERVER_TIMESTAMP})
+        batch.commit()
+        return {"deleted": True}
+
+    def delete_member(self, uid, keep_profile=False):
         sub = self.db.collection("subscriptions").document(uid).get()
         s = sub.to_dict() or {} if sub.exists else {}
         # An auto-renewing subscription must be cancelled first; a pass or a cancelled
@@ -655,9 +701,10 @@ class MemberStore:
             "support_tickets": self._delete_query(self.db.collection("supportTickets").where(filter=self._eq("uid", uid))),
             "usage_reservations": self._delete_query(self.db.collection("usageReservations").where(filter=self._eq("uid", uid))),
         }
-        for name in ("entitlements", "subscriptions", "billingKeys"):
+        for name in ("entitlements", "subscriptions", "billingKeys", "memberPrices", "passwordRecovery"):
             self.db.collection(name).document(uid).delete()
-        user_ref.delete()
+        if not keep_profile:
+            user_ref.delete()
         # consentEvents are kept as the record of what was agreed and withdrawn;
         # they hold only uid/purpose/version/decision/time.
         return removed
@@ -887,6 +934,11 @@ class DeleteAccountRequest(Strict):
     confirm: Literal["회원 탈퇴"]
 
 
+class AdminDeleteRequest(Strict):
+    confirm: StrictStr = Field(min_length=1, max_length=128)
+    reason: StrictStr = Field(min_length=1, max_length=200, pattern=r"\S")
+
+
 # ----------------------------------------------------------------------------
 # Routes
 # ----------------------------------------------------------------------------
@@ -1100,6 +1152,12 @@ def add_routes(router, ctx):
         return await call(store().set_plan, token["uid"], uid, req.plan_code, req.reason, req.expires_on)
 
     # -- deletion -------------------------------------------------------------
+    @router.delete("/api/admin/accounts/{uid}", summary="회원 계정 삭제 (관리자)")
+    async def admin_delete_account(req: AdminDeleteRequest, uid: str = Path(pattern=UID_PATTERN),
+                                   token=Depends(ctx.admin)):
+        return await call(store().admin_delete_member, ctx.backend(), token["uid"], uid, req,
+                          getattr(ctx, "release_billing", None))
+
     @router.delete("/api/account", summary="회원 탈퇴와 개인정보 삭제")
     async def delete_account(req: DeleteAccountRequest, token=Depends(member)):
         uid = token["uid"]

@@ -58,8 +58,15 @@ def main():
                     grant['plan_code']='plus'
                     grant['grant_expires_at']='2099-12-31T15:00:00+00:00'
                     return r.fulfill(json={'plan_code':'plus','source':'admin_grant'})
+                if path=='/api/admin/accounts/last' and r.request.method=='DELETE':
+                    assert r.request.post_data_json=={'confirm':'last','reason':'test'}
+                    grant['deleted']=True
+                    return r.fulfill(json={'deleted':True})
+                if path.endswith('&after=another'):
+                    return r.fulfill(json={'accounts':[] if grant.get('deleted') else [dict(uid='last',status='active',plan_code='free')]})
                 if path.startswith('/api/admin/accounts'):
-                    return r.fulfill(json={'accounts':[{'uid':'member','username':'fixture','status':'active','payment_status':'unpaid','total_review_count':0,**grant},
+                    return r.fulfill(json={'next_cursor':'another','accounts':[{'uid':'member','username':'fixture','status':'active','created_at':'2025-12-24T16:00:00Z','payment_status':'unpaid','total_review_count':0,**grant},
+                        *[dict(uid='x'+str(i),status='active',role='admin',plan_code='free') for i in range(18)],
                         {'uid':'another','username':'second','status':'active','plan_code':'team','paid_plan':'review20',
                          'paid_at':'2026-12-24T16:20:00Z','subscription_plan':'plus','subscription_end':'2027-01-31T15:00:00Z','subscription_state':'expired'}]})
                 if path.startswith('/api/admin/revenue') and 'days=30' in path:
@@ -119,6 +126,21 @@ def main():
         tab('accounts');expect(page.locator('#accounts-body')).to_contain_text('fixture')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         row=page.locator('#accounts-body tr').first
+        expect(page.locator('#accounts-body tr')).to_have_count(20)
+        expect(row).to_contain_text('2025-12-25')
+        expect(page.locator('#accounts-body tr').nth(1).locator('.remove-account')).to_have_count(0)
+        page.locator('#members-next').click()
+        expect(page.locator('#members-page')).to_contain_text('2페이지')
+        page.locator('#members-prev').click()
+        expect(page.locator('#members-page')).to_contain_text('1페이지')
+        page.locator('#members-next').click()
+        page.get_by_role('button',name='last 계정 삭제').click()
+        page.locator('#delete-reason').fill('test')
+        page.locator('#delete-check').fill('wrong')
+        expect(page.locator('#delete-submit')).to_be_disabled()
+        page.locator('#delete-check').fill('last')
+        page.locator('#delete-submit').click()
+        expect(page.locator('#members-page')).to_contain_text('1페이지')
         expect(row).to_contain_text('미결제');expect(row).to_contain_text('0회')
         expect(page.locator('#accounts-body tr').last).to_contain_text('미집계')
         expect(page.locator('#accounts-body tr').last).to_contain_text('미확인')

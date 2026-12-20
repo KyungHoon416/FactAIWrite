@@ -81,19 +81,31 @@
     if(end)subline(term,lastDay(end)+'까지');
     row.append(paid,term);
   }
-  let expiryTimer;
-  async function search(prefix) {
+  let expiryTimer, listing={prefix:'',cursors:[],next:null};
+  const prevPage=$('members-prev'), nextPage=$('members-next');
+  prevPage.onclick=()=>search(listing.prefix,listing.cursors.slice(0,-1));
+  nextPage.onclick=()=>search(listing.prefix,[...listing.cursors,listing.next]);
+  const refreshList=()=>search(listing.prefix,listing.cursors);
+  async function search(prefix,cursors=[]) {
     clearTimeout(expiryTimer);
+    prevPage.disabled=nextPage.disabled=true;
     $('search-error').textContent = '';
     const body = $('accounts-body'), ticket = ++query, epoch = session;
     try {
-      const data = await api('/api/admin/accounts?q=' + encodeURIComponent(prefix), {method: 'GET'});
+      const after=cursors.length?'&after='+encodeURIComponent(cursors.at(-1)):'';
+      const data = await api('/api/admin/accounts?q=' + encodeURIComponent(prefix)+after, {method: 'GET'});
       if (ticket !== query || epoch !== session) return;
+      if(!data.accounts.length && cursors.length)return search(prefix,cursors.slice(0,-1));
+      listing={prefix,cursors,next:data.next_cursor};
+      const offset=cursors.length*20;
+      $('members-page').textContent=data.accounts.length?
+        (cursors.length+1)+'페이지 · '+(offset+1)+'–'+(offset+data.accounts.length)+'번째 · 페이지당 20명':'0명';
       body.replaceChildren();
       for (const account of data.accounts) {
         const row = document.createElement('tr');
         const state = account.status !== 'active' ? '이용 제한' : account.must_change_password ? '변경 대기' : '이용 중';
         row.append(cell(account.username || '(아이디 없음)'), cell(account.display_name || '—'),
+          cell(account.created_at?kstDay(Date.parse(account.created_at)):'미확인'),
           cell(state, 'pill' + (state === '이용 중' ? '' : ' warn')), cell(payments.get(account.payment_status) || '미확인'));
         const historyButton=document.createElement('button');
         historyButton.type='button';historyButton.className='history-link';
@@ -134,21 +146,69 @@
         price.type='button';price.className='quiet';price.textContent='상품 금액';
         price.setAttribute('aria-label',(account.username || account.display_name || '회원')+' 상품 금액');
         price.onclick=()=>openPrices(account);
-        actionCell.append(price,button); row.append(actionCell); body.append(row);
+        actionCell.append(price,button);
+        if(account.role!=='admin'&&account.uid!==auth.currentUser.uid){
+          const remove=document.createElement('button');
+          remove.type='button';remove.className='remove-account';remove.textContent='삭제';
+          remove.setAttribute('aria-label',(account.username||account.display_name||account.uid)+' 계정 삭제');
+          remove.onclick=()=>openDelete(account);actionCell.append(remove);
+        }
+        row.append(actionCell); body.append(row);
       }
       $('accounts-table').hidden = !data.accounts.length;
       const now=Date.now();
       const next=Math.min(...data.accounts.flatMap(a=>[a.subscription_end,a.grant_expires_at])
         .map(v=>Date.parse(v)).filter(t=>t>now));
       if(next-now<2147480000)expiryTimer=setTimeout(()=>{
-        if(epoch===session&&ticket===query&&!$('accounts-table').hidden)search(prefix);
+        if(epoch===session&&ticket===query&&!$('accounts-table').hidden)refreshList();
       },next-now+1000);
       $('accounts-empty').hidden = !!data.accounts.length;
     } catch (error) {
       if (ticket !== query || epoch !== session) return;
       $('search-error').textContent = error.detail || '회원 정보를 불러오지 못했습니다.';
+    } finally {
+      if(ticket===query&&epoch===session){
+        prevPage.disabled=!listing.cursors.length;nextPage.disabled=!listing.next;
+      }
     }
   }
+
+  const deletion=$('delete-member'),deleteForm=$('delete-member-form'),deleteSubmit=$('delete-submit');
+  let deleteTarget=null;
+  function openDelete(account){
+    deleteTarget={uid:account.uid,key:account.username||account.uid,epoch:session};
+    deleteForm.reset();deleteSubmit.disabled=true;$('delete-cancel').disabled=false;
+    $('delete-who').textContent=(account.display_name||'이름 없음')+' · '+(account.username||'아이디 없음');
+    $('delete-key').textContent=deleteTarget.key;$('delete-error').textContent='';
+    deletion.showModal();
+  }
+  deleteForm.oninput=()=>{
+    deleteSubmit.disabled=!deleteTarget||deleteTarget.busy||$('delete-check').value!==deleteTarget.key||!$('delete-reason').value.trim();
+  };
+  $('delete-cancel').onclick=()=>deletion.close();
+  deletion.oncancel=e=>{if(deleteTarget?.busy)e.preventDefault();};
+  deletion.onclose=()=>{if(!deletion.open){deleteTarget=null;deleteForm.reset();$('delete-who').textContent=$('delete-key').textContent='';}};
+  deleteForm.onsubmit=async e=>{
+    e.preventDefault();
+    const item=deleteTarget;
+    if(!item||item.busy||deleteSubmit.disabled||item.epoch!==session)return;
+    const payload={confirm:$('delete-check').value,reason:$('delete-reason').value.trim()};
+    if(payload.confirm!==item.key||!payload.reason)return;
+    item.busy=deleteSubmit.disabled=$('delete-cancel').disabled=true;
+    $('delete-error').textContent='삭제 처리 중입니다.';
+    try{
+      const result=await api('/api/admin/accounts/'+encodeURIComponent(item.uid),{method:'DELETE',body:JSON.stringify(payload)});
+      if(item!==deleteTarget||item.epoch!==session)return;
+      if(!result?.deleted)throw Error();
+      deletion.close();status('회원 계정을 삭제했습니다.');refreshList();
+    }catch(err){
+      if(item!==deleteTarget||item.epoch!==session)return;
+      item.busy=$('delete-cancel').disabled=false;
+      $('delete-check').value='';
+      $('delete-error').textContent=err.status===503?'삭제 완료를 확인하지 못했습니다. 2분 후 회원 목록을 확인해 주세요.':
+        typeof err.detail==='string'?err.detail:'삭제 상태를 확인해 주세요.';
+    }
+  };
 
   const historyDialog=$('history-dialog'), historyBody=$('history-body'), more=$('history-more');
   let historyTarget=null;
@@ -282,6 +342,8 @@
   }
 
   async function refreshAdmin(user) {
+    if(deletion.open)deletion.close();
+    listing={prefix:'',cursors:[],next:null};
     if(historyDialog.open)historyDialog.close();
     clearTimeout(expiryTimer);
     const epoch = ++session;
@@ -359,11 +421,11 @@
       await api('/api/admin/accounts/'+encodeURIComponent(target.uid)+'/plan',{method:'POST',body:JSON.stringify({plan_code:plan,reason,expires_on})});
       if(epoch!==session)return;
       if(grantTarget===target && $('grant-dialog').open)$('grant-dialog').close();
-      status('관리자 이용권 변경을 저장했습니다.');search($('search-id').value.trim().toLowerCase());
+      status('관리자 이용권 변경을 저장했습니다.');refreshList();
     }catch(e){if(epoch===session && target===grantTarget){$('grant-error').textContent=e.detail||'변경하지 못했습니다.';$('grant-save').disabled=false;}}
   };
   $('reset-cancel').addEventListener('click', closeReset);
-  $('reset-done').addEventListener('click', () => { closeReset(); search($('search-id').value.trim().toLowerCase()); });
+  $('reset-done').addEventListener('click', () => { closeReset(); refreshList(); });
   $('reset-dialog').addEventListener('close', () => { $('reset-password').textContent = ''; });
   $('reset-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('reset-password').textContent); $('reset-copy').textContent = '복사됨'; }

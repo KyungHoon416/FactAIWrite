@@ -58,21 +58,40 @@
       </div>
       <form id="search-form" class="search" role="search">
         <label for="search-id">아이디 검색</label>
-        <input id="search-id" type="search" placeholder="아이디 앞부분 (비우면 최근 가입 20명)" autocapitalize="none" spellcheck="false" maxlength="20">
+        <input id="search-id" type="search" placeholder="아이디 앞부분 (비우면 최근 가입순)" autocapitalize="none" spellcheck="false" maxlength="20">
         <button type="submit">검색</button>
       </form>
       <p id="search-error" class="error" role="alert"></p>
       <div class="table-wrap">
         <table id="accounts-table" hidden>
-          <thead><tr><th scope="col">아이디</th><th scope="col">이름</th><th scope="col">상태</th><th scope="col">결제 상태</th><th scope="col">최근 결제 상품 · 일시</th><th scope="col">유료 이용권 · 만료일</th><th scope="col">관리자 이용권 · 만료일</th><th scope="col">누적 분석 횟수</th><th scope="col"><span class="sr-only">관리</span></th></tr></thead>
+          <thead><tr><th scope="col">아이디</th><th scope="col">이름</th><th scope="col">가입일</th><th scope="col">상태</th><th scope="col">결제 상태</th><th scope="col">최근 결제 상품 · 일시</th><th scope="col">유료 이용권 · 만료일</th><th scope="col">관리자 이용권 · 만료일</th><th scope="col">누적 분석 횟수</th><th scope="col">관리</th></tr></thead>
           <tbody id="accounts-body"></tbody>
         </table>
       </div>
       <p id="accounts-empty" class="muted" hidden>조건에 맞는 회원이 없습니다.</p>
+      <nav class="member-pager" aria-label="회원 목록 페이지">
+        <button id="members-prev" class="quiet" type="button" disabled>이전</button>
+        <span id="members-page" role="status">페이지당 20명</span>
+        <button id="members-next" class="quiet" type="button" disabled>다음</button>
+      </nav>
     </section>
     </div></div>
   </main>
 
+  <dialog id="delete-member" aria-labelledby="delete-heading">
+    <form id="delete-member-form" class="form">
+      <h2 id="delete-heading">회원 계정 삭제</h2>
+      <strong id="delete-who"></strong>
+      <p class="hint">로그인 계정, 문서, 이용 기록, 문의와 남은 이용권이 삭제되며 복구할 수 없습니다. 결제·동의 기록은 보존됩니다. 자동 갱신 중인 구독은 먼저 해지해야 합니다.</p>
+      <label for="delete-check">확인을 위해 다음 값을 입력하세요.</label>
+      <code id="delete-key"></code>
+      <input id="delete-check" required autocomplete="off" maxlength="128" spellcheck="false">
+      <label for="delete-reason">삭제 사유 (감사 기록)</label>
+      <input id="delete-reason" required maxlength="200" autocomplete="off">
+      <p id="delete-error" class="error" role="alert"></p>
+      <div class="actions"><button class="quiet" type="button" id="delete-cancel">취소</button><button class="danger" id="delete-submit" disabled>영구 삭제</button></div>
+    </form>
+  </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
     <div class="history-heading">
       <div><h2 id="history-title">전체 결제 내역</h2><strong id="history-user"></strong></div>
