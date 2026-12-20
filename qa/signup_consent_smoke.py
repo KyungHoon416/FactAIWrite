@@ -204,7 +204,7 @@ def main():
             assert not writes
             terms.check()
             if social:
-                expect(group.locator('#signup-email-guide')).to_contain_text('구글 로그인')
+                expect(group).not_to_contain_text('회원 식별과 고객 문의 처리를 위해')
                 privacy.check()
                 marketing.check()
                 expect(advertising).not_to_be_checked()

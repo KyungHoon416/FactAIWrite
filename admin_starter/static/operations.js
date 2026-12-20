@@ -320,7 +320,7 @@ window.createOperations = function (api) {
   }
 
   function supportInbox(epoch,note) {
-    const statuses = {open:'접수',answered:'답변 완료',closed:'처리 완료'};
+    const statuses = {open:'미처리',closed:'처리완료'};
     const date = new Intl.DateTimeFormat('ko-KR',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Seoul'});
     const controls = el('div'), filter = el('select'), list = el('div');
     controls.className='ticket-controls';
@@ -347,7 +347,7 @@ window.createOperations = function (api) {
       const detail=el('details'), summary=el('summary'), body=el('div');
       detail.className='ticket';
       const stamp=new Date(row.created_at);
-      const badge=el('span',statuses[row.status] || '확인 필요');
+      const badge=el('span',statuses[row.status==='answered'?'closed':row.status] || '확인 필요');
       badge.className='ticket-state';badge.dataset.status=row.status;
       const author=row.guest?'비회원':(row.username || '회원');
       summary.append(badge,el('small',categories[row.category] || '기타'),
@@ -373,27 +373,38 @@ window.createOperations = function (api) {
       field('회신 이메일',row.contact_email);
       field('문의 내용',row.message);
       for (const reply of row.replies || []) field('답변',reply.message);
-      if (row.guest && row.status==='open') {
-        const error=el('p');
-        error.setAttribute('role','alert');
-        const finish=button('처리 완료',async()=>{
-          if(epoch!==seq || current!==generation || finish.disabled) return;
-          if(!confirm('회신을 마쳤나요? 완료하면 문의 내용, 아이디, 이메일이 삭제되며 복구할 수 없습니다.')) return;
-          finish.disabled=true;
-          try {
-            await api('/api/admin/support/tickets/'+encodeURIComponent(row.id),
-              {method:'POST',body:JSON.stringify({status:'closed'})});
-            if(epoch===seq && current===generation) {
-              detail.remove();
-              await load();
-            }
-          } catch {
-            error.textContent='완료 처리하지 못했습니다. 새로고침 후 다시 확인해 주세요.';
-            finish.disabled=false;
-          }
-        });
-        body.append(finish,error);
+      const tools=el('div'), error=el('p');
+      tools.className='ticket-controls';
+      error.setAttribute('role','alert');
+      if (row.contact_email && /^[^@\s]+@[^@\s]+$/.test(row.contact_email)) {
+        const mail=el('a','이메일로 회신');
+        mail.href='mailto:'+row.contact_email.split('@').map(encodeURIComponent).join('@');
+        tools.append(mail);
       }
+      const pending=row.status==='open';
+      const finish=button(pending?'처리완료로 변경':'미처리로 변경',async()=>{
+        if(epoch!==seq || current!==generation || finish.disabled) return;
+        if(row.guest && !confirm('회신을 마쳤나요? 완료하면 문의 내용, 아이디, 이메일이 삭제되며 복구할 수 없습니다.')) return;
+        finish.disabled=true;
+        try {
+          const updated=await api('/api/admin/support/tickets/'+encodeURIComponent(row.id),
+            {method:'POST',body:JSON.stringify({status:pending?'closed':'open'})});
+          if(epoch!==seq || current!==generation) return;
+          if(filter.value!=='all') await load();
+          else {
+            const replacement=entry(updated,current);
+            replacement.open=true;
+            detail.replaceWith(replacement);
+            replacement.querySelector('summary').focus();
+          }
+          note.textContent='문의 상태를 '+statuses[updated.status]+'로 변경했습니다.';
+        } catch {
+          error.textContent='상태를 변경하지 못했습니다. 새로고침 후 다시 확인해 주세요.';
+          finish.disabled=false;
+        }
+      });
+      tools.append(finish);
+      body.append(el('p','회신은 이메일로 직접 보내 주세요. 상태를 변경해도 이메일은 발송되지 않습니다.'),tools,error);
       return detail;
     }
     async function load(after) {

@@ -18,6 +18,8 @@ class Element {
   nodes(){return [this,...this.children.flatMap(e=>e.nodes?.()||[])]}
   querySelectorAll(s){return this.nodes().filter(e=>s.split(/, */).includes(e.tag)||e.className===s.slice(1))}
   querySelector(s){return this.querySelectorAll(s)[0]}
+  after(){}
+  reset(){}
   cloneNode(){return new Element()}
   focus(){}
   scrollIntoView(){}
@@ -28,6 +30,9 @@ class Element {
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const els=Object.fromEntries([...read('index.html').matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],new Element()]));
+const brand=new Element();
+brand.className='modal-brand';
+els['login-dialog'].append(brand);
 const body=new Element(), changes={}, apiCalls=[];
 const portal=els['portal-view'];
 const id=k=>els[k]||[...portal.nodes(),...body.nodes()].find(e=>e.id===k);
@@ -38,7 +43,7 @@ const usage={plan_code:'free',period:'2026-12',reset_at:'2027-01-01',limits_enfo
 const prefs={default_genre:'resume',protected_terms:['서울','부산'],allow_structure:true,generation_mode:'suggest'};
 let doc, session, reviews=0;
 const auth={ready:true,available:true,betaFree:true,user:{uid:'test',getIdToken:async()=>'mock'},
-  profile:{uid:'test',username:'user',plan_code:'free'},onChange:fn=>session=fn,
+  profile:{uid:'test',username:'user',sign_in_provider:'password',plan_code:'free'},onChange:fn=>session=fn,
   plans:async()=>[{name:'Free',prices:{monthly:0,yearly:0},limits,example:true}],
   async api(path,payload,method){
     apiCalls.push([path,payload,method]);
@@ -104,6 +109,7 @@ async function submit(key){await id(key).parentElement.parentElement.emit('submi
   assert(!id('account-privacy').nodes().some(n=>/약관 및 동의|마케팅 및 광고 수신 동의/.test(n.textContent)));
   assert(id('account-privacy').nodes().some(n=>n.textContent==='개인정보 관리'));
   await route('support?delete');assert.equal(id('ticket-subject').value,'개인정보 삭제 요청');
+  id('ticket-email').value='reader@example.test';id('ticket-email').validity={typeMismatch:false};
   id('ticket-message').value='테스트';await portal.querySelector('form').emit('submit');
   assert(apiCalls.some(([p,b])=>b?.category==='account'));
   for(const view of ['home','account','help','pricing','usage'])await route(view);
