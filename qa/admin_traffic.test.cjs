@@ -17,6 +17,15 @@ async function tab(options={}) {
   return {req,storage,input,label,auth,clock,win,consent(v){input.checked=v;listeners.change();},route(v){loc.hash='#'+v;win.hashchange();},
     click(id='',extra={}){listeners.click({isTrusted:true,target:{closest:()=>({id,tagName:'BUTTON',type:'button',dataset:{},textContent:'비밀 문서 제목',classList:{contains:()=>false},...extra})}});}};
 }
+test('guest clicks distinguish CTA locations, examples and recovery without dynamic text',async()=>{
+  const t=await tab();t.consent(true);
+  for(const name of ['fa-open','fa-go'])t.click('',{tagName:'A',getAttribute:()=>'#editor',classList:{contains:k=>k===name},closest:()=>null});
+  t.click('',{dataset:{example:'slides'}});
+  t.click('',{tagName:'A',getAttribute:()=>'#login?find=password'});
+  t.click('',{dataset:{example:'private'}});
+  assert.deepEqual(t.req.filter(r=>r.data.kind==='click').map(r=>r.data.action),
+    ['editor_top','editor_bottom','demo_slides','find_password','other_button']);
+});
 test('explicit consent counts the first view, refresh, real navigation and back without component/anchor duplicates',async()=>{
   const a=await tab({search:'?utm_source=naver&token=private'});assert.equal(a.req.length,0);
   a.consent(true);a.route('editor');a.route('source');a.route('guide');a.route('result');a.route('editor');

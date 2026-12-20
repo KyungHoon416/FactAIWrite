@@ -41,7 +41,16 @@ NAMED_ACTIONS = frozenset((
     "save_name", "confirm_close_account", "send_feedback", "revoke_consent", "give_consent", "manage_consent"))
 OPEN_ACTIONS = frozenset("open_" + p for p in PAGES + ("source", "analysis", "guide"))
 FALLBACK_ACTIONS = frozenset(("other_link", "other_submit", "other_button"))
-CLICK_ACTIONS = CONTROL_ACTIONS | NAMED_ACTIONS | OPEN_ACTIONS | FALLBACK_ACTIONS
+SITE_ACTIONS = frozenset("""
+    editor_top editor_bottom demo_resume demo_blog demo_slides demo_paper demo_style demo_spacing motion
+    find_id find_password login_google login_apple login_naver login_kakao login_submit signup_submit
+    policy_terms policy_privacy policy_refund policy_signup policy_marketing policy_advertising
+    buy_pack buy_plan price_details check_account reset_password
+    desk-menu sample-back sample-cancel sample-retry sample-show-result sample-to-choices sample-to-preview login-close
+    account-tab-general account-tab-plan account-tab-billing account-tab-marketing account-tab-privacy
+    account-tab-security account-tab-support
+""".split())
+CLICK_ACTIONS = CONTROL_ACTIONS | NAMED_ACTIONS | OPEN_ACTIONS | FALLBACK_ACTIONS | SITE_ACTIONS
 MILESTONES = frozenset(("reviewed", "confirmed"))
 
 

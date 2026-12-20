@@ -23,13 +23,19 @@ def main():
                     'engine_version':'5.0','service_version':'0.3','traffic_collection':enabled,'traffic_version':1})
             if path == '/auth.js':
                 return req.fulfill(content_type='application/javascript', body="""window.HWTAuth={ready:true,available:true,
-                    user:null,profile:null,onChange(){}};""")
+                    user:null,profile:null,callbacks:[],onChange(fn){this.callbacks.push(fn)}};""")
             if path == '/api/traffic/events':
                 assert 'referer' not in req.request.headers
                 events.append((req.request.post_data_json,req.request.headers.get('authorization')))
                 return req.fulfill(status=204)
+            if path.startswith('/api/published-policies/'):
+                return req.fulfill(json={'version':0,'changes':[]})
+            if path=='/api/operator-info':
+                return req.fulfill(json=dict(operator='HaeDab',department='HaeDab 정보보호팀',email='dbwjdals99@gmail.com'))
             if path.startswith('/api/'): return req.fulfill(status=404,json={})
             file = ROOT / (path.lstrip('/') or 'index.html')
+            if req.request.is_navigation_request() and path.startswith('/pages/'):
+                file=ROOT/'index.html'
             if file.is_dir(): file = file / 'index.html'
             if file.is_file(): return req.fulfill(path=file)
             return req.fulfill(status=404)
@@ -51,8 +57,13 @@ def main():
         assert article.evaluate("""(el, html) => {
             const main = new DOMParser().parseFromString(html,'text/html').querySelector('main.policy');
             main.querySelector('nav').remove();
-            return [...main.children].map(n=>n.outerHTML).join('') ===
-                   [...el.children].map(n=>n.outerHTML).join('');
+            function structure(root) {
+                const copy=root.cloneNode(true);
+                copy.querySelectorAll('[data-operator]').forEach(n=>n.textContent='');
+                copy.querySelectorAll('[data-when-operator]').forEach(n=>n.hidden=false);
+                return [...copy.children].map(n=>n.outerHTML).join('');
+            }
+            return structure(main) === structure(el);
         }""", original)
         page.set_viewport_size({'width':320,'height':800})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -73,15 +84,15 @@ def main():
                 const granted = {granted:true,current_policy_version:'fixture'};
                 return {consents:{document_storage:granted, feedback_stats:granted}};
             };
+            HWTAuth.callbacks.forEach(fn=>fn());
             location.hash='account';
         }""")
         page.locator('#account-tab-privacy').click()
-        expect(page.locator('#consent-document_storage')).to_be_visible()
-        expect(page.get_by_role('link',name='개인정보 삭제 요청')).to_have_attribute('href','#support?delete')
+        expect(page.locator('#account-privacy a[href="/privacy-policy.html"]')).to_be_visible()
+        page.locator('#account-tab-security').click()
         expect(page.get_by_role('button',name='회원 탈퇴')).to_be_visible()
         expect(page.get_by_role('button',name='계정 동의 및 탈퇴 관리')).to_have_count(0)
-        expect(page.locator('#account-privacy-heading')).to_be_visible()
-        expect(page.get_by_role('link',name='고객 지원',exact=True).first).to_have_attribute('href','#support')
+        expect(page.locator('#account-tab-support')).to_be_visible()
         if captures:
             page.screenshot(path=folder/'member-account.png',full_page=True)
         page.evaluate("location.hash='privacy'")

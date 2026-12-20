@@ -26,6 +26,18 @@ window.createOperations = function (api) {
     sign_out_all:'모든 기기 로그아웃',more_documents:'문서 더 보기',save_settings:'설정 저장',submit_deletion:'삭제 요청 접수',close_dialog:'대화상자 닫기',
     save_name:'이름 저장',confirm_close_account:'회원 탈퇴 확인',send_feedback:'통계 전송',revoke_consent:'동의 철회 확인',give_consent:'동의하기',manage_consent:'동의 관리',
     open_source:'원문 입력으로 이동',open_analysis:'분석으로 이동',open_guide:'도움말로 이동',other_button:'기타 버튼',other_link:'기타 링크',other_submit:'기타 양식 제출',open_document:'문서 상세 보기',sign_out:'로그아웃',submit_ticket:'문의 접수'};
+  Object.assign(actionNames,{
+    editor_top:'문서 편집 시작 · 상단',editor_bottom:'문서 편집 시작 · 하단',demo_resume:'자기소개서 예시',demo_blog:'네이버 블로그 예시',
+    demo_slides:'PPT 예시',demo_paper:'논문 예시',demo_style:'문체 교정 예시',demo_spacing:'띄어쓰기 예시',motion:'애니메이션 재생·정지',
+    find_id:'아이디 찾기',find_password:'비밀번호 찾기',login_google:'Google 로그인',login_apple:'Apple 로그인',login_naver:'네이버 로그인',login_kakao:'카카오 로그인',
+    login_submit:'로그인 제출',signup_submit:'회원가입 제출',policy_terms:'이용약관',policy_privacy:'개인정보 처리방침',policy_refund:'환불 정책',
+    policy_signup:'회원가입 개인정보 안내',policy_marketing:'마케팅 동의서',policy_advertising:'광고 수신 동의서',
+    buy_pack:'횟수권 구매',buy_plan:'구매하기',price_details:'횟수권 상세',check_account:'계정 확인',reset_password:'비밀번호 변경',
+    'desk-menu':'편집실 메뉴','sample-back':'샘플 뒤로가기','sample-cancel':'샘플 취소','sample-retry':'샘플 다시 보기',
+    'sample-show-result':'샘플 결과 보기','sample-to-choices':'샘플 선택','sample-to-preview':'샘플 미리보기','login-close':'로그인 창 닫기',
+    'account-tab-general':'일반','account-tab-plan':'구독','account-tab-billing':'결제','account-tab-marketing':'알림',
+    'account-tab-privacy':'개인정보','account-tab-security':'계정','account-tab-support':'고객센터'
+  });
   const caption=(names,key)=>Object.hasOwn(names,key)?names[key]:key;
   const actionName=key=>key.startsWith('open_')&&Object.hasOwn(pageNames,key.slice(5))?pageNames[key.slice(5)]+' 열기':caption(actionNames,key);
   const reportKinds=[
@@ -437,7 +449,7 @@ window.createOperations = function (api) {
           }
           for(const [key,title,label] of reportKinds){
             const rows=report[key].rows;
-            if(rows.length)add(trafficTable(title,rows.map(r=>[label(r),r.guest,r.member])));
+            if(rows.length)add(trafficTable(title,rows.map(r=>[key==='clicks'&&r.page==='home'&&r.action==='open_editor'?'홈 · 문서 편집 시작 (메인)':label(r),r.guest,r.member])));
             else add(el('h3',title),el('p','이 기간에 기록이 없습니다.'));
           }
         }else{if(data.currency!=='KRW')throw Error();add(cards([['승인 금액',number(data.approved)+'원'],['환불 금액',number(data.refunded)+'원'],['순매출',Number.isSafeInteger(data.net)?data.net.toLocaleString('ko-KR')+'원':'—']]));}

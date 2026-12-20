@@ -10,7 +10,7 @@
   const auth = window.HWTAuth;
   if (!auth || !crypto.randomUUID) return;
   const input = label.querySelector('input'), timeout = 30 * 60 * 1000;
-  const pages = new Set('home about help editor result models login signup account pricing billing usage settings privacy support error'.split(' '));
+  const pages = new Set('home about help editor result models login signup account history pricing billing usage settings privacy support error'.split(' '));
   function route() {
     const raw = window.FactSEO.entry();
     return ['guide','analysis','source'].includes(raw) ? 'editor' : pages.has(raw) ? raw : 'error';
@@ -39,12 +39,29 @@
     '삭제':'delete','보기':'view','회원 탈퇴':'close_account','편집문 TXT 다운로드':'download_text','편집기에서 다시 열기':'reopen_editor',
     '검색 조건 초기화':'clear_search','취소':'cancel','새로고침':'refresh','연결 다시 확인':'reconnect','다시 시도':'retry','상세 보기 ↗':'open_document',
     '×':'close_dialog','저장':'save_name','영구 삭제 및 탈퇴':'confirm_close_account','통계 전송':'send_feedback','삭제하고 철회':'revoke_consent','동의하기':'give_consent','동의 철회':'manage_consent','동의 안내 보기':'manage_consent','문서 더 보기':'more_documents','저장하고 적용':'save_settings','문의 접수':'submit_ticket','삭제 요청 접수':'submit_deletion'}));
+  for(const id of 'desk-menu sample-back sample-cancel sample-retry sample-show-result sample-to-choices sample-to-preview login-close account-tab-general account-tab-plan account-tab-billing account-tab-marketing account-tab-privacy account-tab-security account-tab-support'.split(' '))ids.add(id);
+  const links=new Map(Object.entries({'#login?find=id':'find_id','#login?find=password':'find_password',
+    '/terms.html':'policy_terms','/privacy-policy.html':'policy_privacy','/payment-refund.html':'policy_refund',
+    '/notices/signup.html':'policy_signup','/notices/marketing.html':'policy_marketing','/notices/advertising.html':'policy_advertising'}));
+  for(const [label,key] of Object.entries({'횟수권 구매하기':'buy_pack','로그인 후 구매하기':'buy_plan','구매하기':'buy_plan',
+    '횟수권 자세히 보기':'price_details','계정 확인':'check_account','비밀번호 변경':'reset_password'}))named.set(label,key);
   function action(b) {
     if (b.tagName === 'A') {
-      const hash = (b.getAttribute('href') || '').match(/^#([a-z]+)(?:\?|$)/)?.[1];
+      const href=b.getAttribute('href')||'';
+      if(b.classList?.contains('fa-open'))return 'editor_top';
+      if(b.classList?.contains('fa-go')&&!b.closest('.fa-copy'))return 'editor_bottom';
+      if(links.has(href))return links.get(href);
+      if(links.has(href.split('#')[0]))return links.get(href.split('#')[0]);
+      const hash = href.match(/^(?:#|\/pages\/)([a-z]+)(?:\?|\/?$)/)?.[1];
       return pages.has(hash) || ['source','analysis','guide'].includes(hash) ? 'open_' + hash : 'other_link';
     }
+    if(['resume','blog','slides','paper'].includes(b.dataset?.example))return 'demo_'+b.dataset.example;
+    if(['google','apple','naver','kakao'].includes(b.dataset?.provider))return 'login_'+b.dataset.provider;
+    if(b.id==='auth-submit')return route()==='signup'?'signup_submit':'login_submit';
     if (ids.has(b.id)) return b.id;
+    if(b.classList.contains('fa-style'))return 'demo_style';
+    if(b.classList.contains('fa-check'))return 'demo_spacing';
+    if(b.classList.contains('fa-motion'))return 'motion';
     if (b.classList.contains('portal-document-title') || b.dataset.action === 'open-document') return 'open_document';
     if (b.classList.contains('edit-location')) return 'locate_edit';
     if (b.classList.contains('diagnostic-chip')) return 'locate_term';
