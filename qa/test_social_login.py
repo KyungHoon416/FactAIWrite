@@ -31,6 +31,10 @@ class SocialBackend(FakeBackend):
     def __init__(self):
         super().__init__()
         self.minted = []
+        self.existing = True
+
+    def has_member(self, uid):
+        return self.existing
 
     def custom_token(self, uid, provider, email=None):
         self.minted.append((uid, provider))
@@ -122,6 +126,44 @@ class SocialLoginTests(unittest.TestCase):
         second, other = self.start("kakao")
         self.assertEqual(parse_qs(urlsplit(second.headers["location"]).query)["prompt"], ["login"])
         self.assertNotEqual(state, other)
+
+    def test_first_signup_consent_before_token(self):
+        self.backend.existing = False
+        for provider in ("kakao", "naver"):
+            for outcome in ("accepted", "optional_declined", "cancelled", "changed", "stale"):
+                with self.subTest(provider=provider, outcome=outcome):
+                    self.backend.minted.clear()
+                    _, state = self.start(provider)
+                    base = f"/api/auth/{provider}/callback?"
+                    first = ({"id": 42, "kakao_account": {"email_needs_agreement": True}}
+                             if provider == "kakao" else {"resultcode": "00", "response": {"id": "42"}})
+                    with patch.object(social, "get_json", return_value=first):
+                        r = self.client.get(base + f"code={CODE}&state={state}")
+                    target = urlsplit(r.headers["location"])
+                    self.assertEqual(target.hostname, "kauth.kakao.com" if provider == "kakao" else "nid.naver.com")
+                    query = parse_qs(target.query)
+                    if provider == "kakao":
+                        self.assertEqual(query["scope"], ["account_email"])
+                        self.assertNotIn("prompt", query)
+                    else:
+                        self.assertEqual(query["auth_type"], ["reprompt"])
+                    fresh = query["state"][0]
+                    self.assertNotEqual(state, fresh)
+                    self.assertNotIn(social.social_uid(provider, "42"), target.query)
+                    self.assertFalse(self.backend.minted)
+                    member = 99 if outcome == "changed" else 42
+                    email = "member@example.test"
+                    final = ({"id": member, "kakao_account": {"email": email}}
+                             if provider == "kakao" else {"resultcode": "00", "response": {"id": str(member), "email": email}})
+                    params = "error=access_denied" if outcome == "cancelled" else "code=second"
+                    with patch.object(social, "get_json", return_value=first if outcome == "optional_declined" else final):
+                        r = self.client.get(base + params + "&state=" + (state if outcome == "stale" else fresh))
+                    if outcome in ("accepted", "optional_declined"):
+                        self.assertEqual(r.headers["location"], "/pages/login/#login?social=" + provider)
+                        self.assertEqual(self.exchange().json()["provider"], provider)
+                    else:
+                        self.assertIn("social_error=", r.headers["location"])
+                        self.assertFalse(self.backend.minted)
 
     def test_kakao_full_flow_and_one_time_exchange(self):
         _, state = self.start("kakao")

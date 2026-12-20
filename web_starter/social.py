@@ -183,7 +183,7 @@ def get_json(url, access_token):
 
 
 def exchange_code(provider, config, code, state, origin=None):
-    """Authorization code -> (member number, optional profile email). Raises SocialError."""
+    """Return member number, optional email and whether to request email consent."""
     client_id, secret = config.client(provider.name)
     data = {"grant_type": "authorization_code", "client_id": client_id, "client_secret": secret, "code": code}
     if provider.name == "kakao":
@@ -206,14 +206,17 @@ def exchange_code(provider, config, code, state, origin=None):
     if not member_id or len(member_id) > 256:
         raise SocialError("profile:no_member_id")
     email = None
+    needs_consent = False
     if provider.name == "naver":
         email = profile["response"].get("email")
+        needs_consent = not email
     elif provider.name == "kakao":
         account = profile.get("kakao_account")
+        needs_consent = isinstance(account, dict) and account.get("email_needs_agreement") is True
         if (isinstance(account, dict) and not account.get("email_needs_agreement")
                 and account.get("is_email_valid") is not False):
             email = account.get("email")
-    return member_id, email
+    return member_id, email, needs_consent
 
 
 class EmptyRequest(BaseModel):
@@ -221,7 +224,7 @@ class EmptyRequest(BaseModel):
 
 
 def add_routes(router, ctx, config: SocialConfig):
-    """ctx.backend() must offer custom_token(uid, provider, email) -> str."""
+    """The backend checks membership and signs the final login token."""
     router.hwt_social = config.providers
 
     def configured(provider):
@@ -243,27 +246,37 @@ def add_routes(router, ctx, config: SocialConfig):
     def secure(request):
         return config.site(request).startswith("https://")
 
-    @router.get("/api/auth/{provider}/start", summary="카카오·네이버 로그인 시작 (공급자 화면으로 이동)",
-                status_code=302, response_class=RedirectResponse)
-    def start(request: Request, provider: str = Path(pattern=PROVIDER_PATTERN)):
+    def authorize(request, provider, consent_uid=None):
         spec = configured(provider)
         client_id, _ = config.client(provider)
         state = secrets.token_urlsafe(32)
-        if "withdraw" in request.query_params:
+        if not consent_uid and "withdraw" in request.query_params:
             nonce = request.query_params["withdraw"]
             if not re.fullmatch("[a-f0-9]{32}", nonce):
                 raise HTTPException(400, "잘못된 인증 요청입니다.")
             state = f"withdraw.{nonce}.{state}"
         query = {"response_type": "code", "client_id": client_id,
                  "redirect_uri": config.redirect_uri(provider, config.site(request)), "state": state}
-        # FactAI logout leaves the provider's own browser session intact.
-        if provider == "naver":
+        # Initial login uses the provider's configured consent screen. A second
+        # authorization must keep that account and must never repeat itself.
+        if consent_uid:
+            if provider == "naver":
+                query["auth_type"] = "reprompt"
+            else:
+                query["scope"] = "account_email"
+        elif provider == "naver":
             query["auth_type"] = "reauthenticate"
         elif provider == "kakao":
             query["prompt"] = "login"
         response = RedirectResponse(spec.authorize_url + "?" + urlencode(query), status_code=302)
-        cookie(response, f"st.{provider}.{state}", STATE_SECONDS, secure(request))
+        binding = f"consent.{provider}.{state}.{consent_uid}" if consent_uid else f"st.{provider}.{state}"
+        cookie(response, binding, STATE_SECONDS, secure(request))
         return response
+
+    @router.get("/api/auth/{provider}/start", summary="카카오·네이버 로그인 시작 (공급자 화면으로 이동)",
+                status_code=302, response_class=RedirectResponse)
+    def start(request: Request, provider: str = Path(pattern=PROVIDER_PATTERN)):
+        return authorize(request, provider)
 
     @router.get("/api/auth/{provider}/callback", summary="카카오·네이버 로그인 완료 (로그인 화면으로 복귀)",
                 status_code=302, response_class=RedirectResponse)
@@ -273,10 +286,13 @@ def add_routes(router, ctx, config: SocialConfig):
         stored = request.cookies.get(COOKIE, "")
         kind, _, rest = stored.partition(".")
         saved_provider, _, saved_state = rest.partition(".")
+        consent_uid = ""
+        if kind == "consent":
+            saved_state, _, consent_uid = saved_state.partition(".")
         state = params.get("state", "")
         if not stored:
             state_problem = "state:no_cookie"
-        elif kind != "st":
+        elif kind != "st" and not (kind == "consent" and consent_uid):
             state_problem = "state:cookie_not_state"
         elif saved_provider != provider:
             state_problem = "state:other_provider"
@@ -296,7 +312,7 @@ def add_routes(router, ctx, config: SocialConfig):
                 result = "cancelled"
             elif valid_state and code and len(code) <= 1024:
                 try:
-                    member_id, _ = exchange_code(spec, config, code, state, config.site(request))
+                    member_id, _, _ = exchange_code(spec, config, code, state, config.site(request))
                     uid = social_uid(provider, member_id)
                     result = "ok" if ctx.backend().members.withdrawal_proof(uid, provider, nonce) else "mismatch"
                 except Exception:
@@ -319,7 +335,13 @@ def add_routes(router, ctx, config: SocialConfig):
             clear(response, secure(request))
             return response
         try:
-            member_id, email = exchange_code(spec, config, code, state, config.site(request))
+            member_id, email, needs_consent = exchange_code(spec, config, code, state, config.site(request))
+            uid = social_uid(provider, member_id)
+            if consent_uid:
+                if consent_uid != uid:
+                    raise SocialError("consent:account_changed")
+            elif needs_consent and not ctx.backend().has_member(uid):
+                return authorize(request, provider, uid)
         except Exception as error:  # provider failure; only the reason code is logged
             log_failure(provider, _reason(error, "") if isinstance(error, SocialError)
                         else "exchange:" + type(error).__name__)
@@ -327,7 +349,7 @@ def add_routes(router, ctx, config: SocialConfig):
             clear(response, secure(request))
             return response
         try:
-            token = ctx.backend().custom_token(social_uid(provider, member_id), provider, email)
+            token = ctx.backend().custom_token(uid, provider, email)
         except HTTPException:
             raise
         except Exception as error:  # signing failure (IAM, credentials); class name only
