@@ -648,11 +648,70 @@
       !view && link('비밀번호 찾기','login?find=password',''));
   }
 
+  function resetForm(panel, username, email) {
+    const form = node('form',null,'portal-form');
+    const heading = node('h1','비밀번호 재설정','portal-title',{tabindex:'-1'});
+    const options = {type:'password',autocomplete:'new-password',maxLength:128,revealable:true};
+    const next = inputField('새 비밀번호','reset-new',{...options,placeholder:'새 비밀번호를 입력해 주세요.',help:'8자 이상 입력해 주세요.'});
+    const again = inputField('새 비밀번호 확인','reset-again',{...options,placeholder:'비밀번호를 다시 입력해 주세요.'});
+    const error = node('p','','portal-form-error',{role:'alert'});
+    const submit = node('button','비밀번호 변경','portal-full',{type:'submit'});
+    add(form,next.wrap,again.wrap,error,submit);
+    panel.replaceChildren(resetIcon(true),heading,node('p','새 비밀번호를 입력한 뒤 복구 코드로 본인 확인을 완료해 주세요.','recovery-description'),form,recoveryLinks('password'));
+    loginDialog.setAttribute('aria-label',heading.textContent);
+    heading.focus();
+    let proof;
+    form.oninput = ()=>{ error.textContent=''; };
+    form.onsubmit = async event=>{
+      event.preventDefault();
+      if (submit.disabled) return;
+      if (Array.from(next.input.value).length < 8) {
+        error.textContent='새 비밀번호를 8자 이상 입력해 주세요.'; return next.input.focus();
+      }
+      if (next.input.value!==again.input.value) {
+        error.textContent='비밀번호가 일치하지 않습니다.'; return again.input.focus();
+      }
+      if (!proof) {
+        proof = inputField('일회용 복구 코드','reset-code',{maxLength:39,autocomplete:'off',
+          placeholder:'저장해 둔 복구 코드를 입력해 주세요.',
+          help:'마이페이지의 계정 메뉴에서 미리 발급받은 코드를 입력해 주세요. 코드가 없다면 고객센터에 문의해 주세요.'});
+        form.insertBefore(proof.wrap,error);
+        submit.textContent='본인 확인 후 비밀번호 변경';
+        return proof.input.focus();
+      }
+      if (!/^(?:[a-f0-9]{4}-?){7}[a-f0-9]{4}$/i.test(proof.input.value.trim())) {
+        error.textContent='복구 코드 32자리를 확인해 주세요.'; return proof.input.focus();
+      }
+      busyForm(form,true);
+      try {
+        await auth.recoverPassword(username,email,proof.input.value,next.input.value);
+        form.reset();
+        if (!form.isConnected) return;
+        heading.textContent = '비밀번호를 변경했습니다';
+        loginDialog.setAttribute('aria-label',heading.textContent);
+        panel.replaceChildren(resetIcon(true),heading,node('p','새 비밀번호로 로그인해 주세요.','recovery-description'),
+          link('로그인으로 돌아가기','login','modal-primary'));
+        heading.focus();
+      } catch (err) {
+        busyForm(form,false);
+        proof.input.value='';
+        error.textContent=err.status===429 ? err.message : err.status===403 ?
+          '가입 정보와 복구 코드를 확인해 주세요.' : '변경 결과를 확인하지 못했습니다. 로그인 상태를 확인해 주세요.';
+      }
+    };
+  }
+
+  function resetIcon(verified) {
+    return add(node('div',null,'reset-icon'),lineIcon(verified ?
+      'M12 2L3 6v6q0 6 9 10 9-4 9-10V6Z M8 12l3 3 5-6' :
+      'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3'));
+  }
+
   function renderRecovery(view) {
     const lookup = view === 'id', password = view === 'password';
-    const title = lookup ? '아이디 찾기' : password ? '비밀번호 재설정 문의' : '아이디 확인 문의';
+    const title = lookup ? '아이디 찾기' : password ? '비밀번호 찾기' : '아이디 확인 문의';
     const description = lookup ? '계정에 등록한 이름과 이메일이 일치하면 아이디 일부를 보여 드려요.' :
-      password ? '아이디와 가입 이메일이 일치하면 1:1 문의가 접수돼요. 담당자가 이메일로 본인 확인 절차를 안내해 드려요.' :
+      password ? '가입하신 계정 정보를 입력해 주세요.' :
       '로그인 없이 1:1 문의를 남길 수 있어요. 담당자가 본인 확인 절차를 안내해 드립니다.';
     const panel = card();
     const heading = node('h1',title,'portal-title',{tabindex:'-1'});
@@ -670,19 +729,19 @@
       node('label','문의 내용','',{for:message.id}),message,
       node('small','비밀번호나 인증번호는 적지 마세요.','portal-field-help',{id:'inquiry-help'}));
     const error = node('p','','portal-form-error',{role:'alert'});
-    const submit = node('button',lookup ? '아이디 확인하기' : '1:1 문의 접수하기','portal-full',{type:'submit'});
+    const submit = node('button',password ? '계정 확인' : lookup ? '아이디 확인하기' : '1:1 문의 접수하기','portal-full',{type:'submit'});
     add(form,name?.wrap,id?.wrap,email.wrap,details,error,submit);
     function checkReady() {
       if (password) submit.disabled = !auth.validId(id.input.value) || !email.input.value.trim() || !email.validate(false);
     }
     if (password) {
-      panel.append(add(node('div',null,'reset-icon'),lineIcon('M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3')));
+      panel.append(resetIcon(false));
       checkReady();
       form.addEventListener('input',checkReady);
     }
-    if (lookup) form.append(node('small','이메일을 등록하지 않으셨다면 아이디 1:1 문의를 이용해 주세요.','recovery-help'));
+    else if (lookup) form.append(node('small','이메일을 등록하지 않으셨다면 아이디 1:1 문의를 이용해 주세요.','recovery-help'));
     else form.append(node('small','회신 이메일과 문의 내용, 입력한 아이디는 문의 처리에만 사용하고 처리 완료 시 삭제합니다.','recovery-help'));
-    if (!lookup && auth.accountPreview) form.append(node('small','로컬 테스트용이며 실제 고객센터로 전송되지 않아요.','inquiry-preview'));
+    if (message && auth.accountPreview) form.append(node('small','로컬 테스트용이며 실제 고객센터로 전송되지 않아요.','inquiry-preview'));
     add(panel,heading,node('p',description,'recovery-description'),form,recoveryLinks(view));
     portal.append(add(node('div',null,'portal-auth-layout auth-recovery'),panel));
     loginDialog.setAttribute('aria-label',title);
@@ -709,15 +768,20 @@
       busyForm(form,true);
       if (message) message.disabled = true;
       try {
-        const address = email.input.value.trim();
         if (password) {
-          const matched = await auth.verifyRecovery(username,address);
-          if (!panel.isConnected || !loginDialog.open) return;
-          if (!matched) { error.textContent='아이디와 가입 이메일이 일치하지 않습니다.'; return; }
+          try {
+            const address = email.input.value.trim();
+            const matched = await auth.verifyRecovery(username,address);
+            if (!panel.isConnected || !loginDialog.open) return;
+            if (!matched) { error.textContent='아이디와 가입 이메일이 일치하지 않습니다.'; return; }
+            resetForm(panel,username,address);
+          } catch (err) {
+            error.textContent=err.status===429 ? err.message : '계정 확인 중 오류가 발생했습니다. 다시 시도해 주세요.';
+          }
+          return;
         }
-        const result = lookup ? await auth.findUsername(name.input.value,address) :
-          password ? await auth.submitAccountInquiry('password_reset',address,username,'비밀번호 재설정을 요청합니다.') :
-          await auth.submitAccountInquiry('find_id',address,username,message.value);
+        const result = lookup ? await auth.findUsername(name.input.value,email.input.value) :
+          await auth.submitAccountInquiry('find_id',email.input.value,username,message.value);
         if (!panel.isConnected) return;
         if (lookup && !result) {
           error.textContent = '아이디를 확인할 수 없어요. 등록한 이름과 이메일을 확인해 주세요.';

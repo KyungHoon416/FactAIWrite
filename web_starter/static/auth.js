@@ -303,6 +303,11 @@
       const response = await publicAccountRequest('/api/auth/recovery/check',body);
       return (await response.json()).matched === true;
     },
+    async recoverPassword(id,email,code,password) {
+      const response = await publicAccountRequest('/api/auth/recovery/reset',
+        {username:normalizeId(id),email:email.trim(),code:code.trim(),password});
+      if ((await response.json()).changed !== true) throw new Error();
+    },
     async findUsername(name, email) {
       const response = await publicAccountRequest('/api/auth/recovery/id',
         {display_name:name.trim(), email:email.trim()});
