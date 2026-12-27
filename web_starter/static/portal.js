@@ -1103,6 +1103,11 @@
     const profileRow = add(node('div',null,'account-overview'),identity);
     if (profile?.role==='admin') identity.append(node('span','관리자','portal-pill'));
     general.append(node('h3','일반','account-general-title'),profileRow,accountRow('로그인 방식',provider));
+    if (canManageRecovery(profile)) {
+      general.append(accountRow('계정 복구 이메일',
+        button(profile.has_recovery_email ? '이메일 변경' : '이메일 등록', recoveryEmailDialog, 'secondary'),
+        profile.has_recovery_email ? '등록 완료' : '미등록'));
+    }
     const joined = profile?.created_at || auth.user?.metadata?.creationTime;
     if (joined && Number.isFinite(Date.parse(joined))) general.append(accountRow('가입일',
       new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(joined))));
@@ -1121,6 +1126,71 @@
     show();
   }
   narrowAccount?.addEventListener('change',()=>accountView?.resize(true));
+  function canManageRecovery(profile) {
+    return auth.accountRecovery && !auth.accountPreview && profile?.username &&
+      profile.role !== 'admin' && !profile.must_change_password;
+  }
+  function recoveryEmailDialog() {
+    openModal('계정 복구 이메일', '아이디 찾기와 비밀번호 재설정에 사용합니다. 이메일 변경 시 기존 복구 코드는 무효가 됩니다. 본인 확인을 위해 현재 비밀번호를 입력해 주세요.', (body,dialog)=>{
+      const email = contactEmailField('account-recovery-email');
+      const password = inputField('현재 비밀번호','recovery-current-password',
+        {type:'password',autocomplete:'current-password',revealable:true,maxLength:128});
+      const error = node('p','','portal-form-error',{role:'alert'});
+      const submit = node('button','저장','',{type:'submit'});
+      const form = add(node('form',null,'portal-form'),email.wrap,password.wrap,error,submit);
+      form.noValidate = true;
+      body.append(form);
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if (submit.disabled) return;
+        if (!email.validate()) return email.input.focus();
+        if (!password.input.value) {
+          error.textContent = '현재 비밀번호를 입력해 주세요.';
+          return password.input.focus();
+        }
+        error.textContent = '';
+        busyForm(form,true);
+        try {
+          await auth.saveRecoveryEmail(email.input.value,password.input.value);
+          dialog.close();
+          notify('계정 복구 이메일을 저장했습니다.');
+        } catch (failure) {
+          error.textContent = failure.message;
+          busyForm(form,false);
+        } finally { password.input.value = ''; }
+      });
+    });
+  }
+  function issueRecoveryCode(profile) {
+    openModal('일회용 복구 코드','코드를 다시 발급하거나 계정 복구 이메일을 변경하면 이전 코드를 쓸 수 없습니다.',(body,dialog)=>{
+      const password = inputField('현재 비밀번호','issue-recovery-password',
+        {type:'password',autocomplete:'current-password',maxLength:128,attributes:{required:''}});
+      const warning = node('p','','portal-form-error',{role:'alert'});
+      const submit = node('button','코드 발급','',{type:'submit'});
+      const form = add(node('form',null,'portal-form'),password.wrap,warning,submit);
+      body.append(form);
+      const active = () => dialog.open && auth.user?.uid === profile.uid;
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();
+        if (submit.disabled || !active()) return;
+        warning.textContent = '';
+        busyForm(form,true);
+        try {
+          await auth.reauthenticate(password.input.value);
+          if (!active()) return;
+          const result = await auth.api('/api/account/recovery-code',{});
+          if (!active()) return;
+          if (!result.code) throw new Error();
+          const output = node('code',result.code,'recovery-secret');
+          form.replaceChildren(node('p','이 코드는 한 번만 표시됩니다. 안전한 곳에 보관하세요.'),output);
+          dialog.addEventListener('close',()=>output.remove(),{once:true});
+        } catch {
+          warning.textContent = '발급하지 못했습니다. 현재 비밀번호를 확인해 주세요.';
+          busyForm(form,false);
+        } finally { password.input.value = ''; }
+      });
+    });
+  }
   function populateMemberSettings(profile,panels,profileRow,name,provider) {
     if (profile.must_change_password) {
       panels.security.append(node('p','관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.','account-warning',
@@ -1186,6 +1256,12 @@
         box.append(toggle);
       }
       box.append(form);
+      if (canManageRecovery(profile) && profile.has_recovery_email) {
+        const recovery = card('계정 복구','비밀번호를 잊었을 때 사용할 일회용 코드입니다.');
+        recovery.append(add(node('div',null,'portal-actions'),
+          button('복구 코드 발급',()=>issueRecoveryCode(profile),'secondary',{id:'issue-recovery'})));
+        panels.security.append(recovery);
+      }
     } else {
       panels.security.append(card('연결된 계정',provider+' 계정으로 로그인했어요. 비밀번호는 '+provider+'에서 변경할 수 있어요.'));
     }

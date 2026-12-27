@@ -320,28 +320,78 @@ test('password reset needs a one-time code and stays inside the same dialog',asy
   await page.waitForURL('**/#editor');
 });
 
-for (const has_recovery_email of [false,true]) test('My Page keeps password change without recovery controls, email registered: '+has_recovery_email,async t=>{
-  const {page,$} = await open(t,'#login');
+for (const width of [1280,390]) test('My Page keeps password change separate from recovery email and one-time code at '+width+'px',async t=>{
+  const {page,$} = await open(t,'#login',width);
   await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',mode:'hosted_demo',account_recovery:true}}));
   await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
     '('+function(){
-      const user={uid:'fixture',getIdToken:async()=>'fixture'};
-      window.firebase={apps:[{}],auth:()=>({currentUser:user,onAuthStateChanged:fn=>fn(user)})};
+      const user={uid:'fixture',email:'writer@id.factaiwrite.web.app',getIdToken:async()=>'fixture',
+        async reauthenticateWithCredential(credential){
+          if(credential!=='test-only')throw {code:'auth/wrong-password'};
+        }};
+      function auth(){return {currentUser:user,onAuthStateChanged:fn=>fn(user)};}
+      auth.EmailAuthProvider={credential:(email,password)=>password};
+      window.firebase={apps:[{}],auth};
     }.toString()+')()'}));
   await page.route('**/api/session',r=>r.fulfill({json:{uid:'fixture',display_name:'회원',username:'writer',role:'member',
-    status:'active',authenticated:true,sign_in_provider:'password',has_recovery_email}}));
+    status:'active',authenticated:true,sign_in_provider:'password',has_recovery_email:false}}));
+  const changes=[], issues=[];
+  await page.route('**/api/account/recovery-code',r=>{
+    issues.push([r.request().method(),r.request().postDataJSON()]);
+    return r.fulfill({json:{code:'EXAMPLE-ONLY-DO-NOT-USE'}});
+  });
+  await page.route('**/api/account/recovery-email',r=>{
+    changes.push([r.request().method(),r.request().postDataJSON()]);
+    return r.fulfill({json:{has_recovery_email:true}});
+  });
   await page.goto(new URL('/pages/account/#account',page.url()).href);
+  await page.waitForFunction(()=>window.HWTAuth?.ready);
+  assert.equal(await page.evaluate(()=>window.HWTAuth.profile?.uid),'fixture');
   await $('#account-tab-general').click();
-  assert.equal(await page.evaluate(()=>window.HWTAuth.profile.has_recovery_email),has_recovery_email);
-  assert.doesNotMatch(await $('#account-general').textContent(),/계정 복구 이메일|이메일 등록|이메일 변경/);
+  assert.match(await $('#account-general').textContent(),/계정 복구 이메일.*미등록/);
+  assert.equal(await $('#issue-recovery').count(),0);
+  await page.getByRole('button',{name:'이메일 등록'}).click();
+  await $('#account-recovery-email').fill('typed@example.test');
+  await $('#recovery-current-password').fill('wrong');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('#portal-dialog .portal-form-error:not(:empty)').waitFor();
+  assert.deepEqual(changes,[]);
+  await $('#recovery-current-password').fill('test-only');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('#portal-dialog').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'이메일 변경'}).waitFor();
+  assert.deepEqual(changes,[['PUT',{contact_email:'typed@example.test'}]]);
+  await page.getByRole('button',{name:'이메일 변경'}).click();
+  await $('#account-recovery-email').fill('updated@example.test');
+  await $('#recovery-current-password').fill('test-only');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('#portal-dialog').waitFor({state:'hidden'});
+  assert.deepEqual(changes[1],['PUT',{contact_email:'updated@example.test'}]);
+  if (width===390) await $('#account-dialog [aria-label="이전 화면"]').click();
   await $('#account-tab-security').click();
-  assert.doesNotMatch(await $('#account-security').textContent(),/계정 복구|복구 코드 발급|일회용 코드/);
   const toggle = $('#account-security .account-password');
+  const issue = $('#issue-recovery');
   assert.equal(await toggle.textContent(),'비밀번호 변경');
+  assert.equal(await issue.textContent(),'복구 코드 발급');
+  assert.equal(await $('#account-security').evaluate(el=>el.scrollWidth>el.clientWidth),false);
+  const a=await toggle.boundingBox(), b=await issue.boundingBox();
+  assert.ok(a.y+a.height<=b.y);
   await toggle.click();
   await $('#current-password').waitFor();
   await toggle.click();
   assert.ok(await $('#change-password-form').isHidden());
+  await issue.click();
+  await $('#issue-recovery-password').fill('wrong');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('#portal-dialog .portal-form-error:not(:empty)').waitFor();
+  assert.deepEqual(issues,[]);
+  await $('#issue-recovery-password').fill('test-only');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('.recovery-secret').waitFor();
+  assert.deepEqual(issues,[['POST',{}]]);
+  assert.equal(await $('.recovery-secret').textContent(),'EXAMPLE-ONLY-DO-NOT-USE');
+  await $('#portal-dialog .portal-close').click();
+  await $('.recovery-secret').waitFor({state:'detached'});
 });
 
 for (const width of [1280,390]) test('privacy shows optional analytics only in settings at '+width+'px',async t=>{

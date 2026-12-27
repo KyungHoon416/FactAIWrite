@@ -123,15 +123,15 @@ async function run() {
   auth.accountRecovery = true;
   auth.profile.has_recovery_email = true;
   await goto($('account-link'));
-  assert.doesNotMatch($('account-general').textContent,/계정 복구 이메일|이메일 등록|이메일 변경/);
+  assert.match($('account-general').textContent,/계정 복구 이메일.*등록 완료.*이메일 변경/);
   assert.ok(!$('editor-view').hidden && $('portal-view').hidden);
   assert.equal($('source').value,'돌아와도 유지되는 글');
   $('account-tab-security').click();
   const togglePassword = d.querySelector('.account-password');
   assert.equal(togglePassword.textContent,'비밀번호 변경');
   assert.equal(togglePassword.closest('.portal-card').querySelector('h2').textContent,'로그인 방식');
-  assert.equal($('issue-recovery'),null);
-  assert.doesNotMatch($('account-security').textContent,/계정 복구|복구 코드 발급|일회용 코드/);
+  assert.equal($('issue-recovery').textContent,'복구 코드 발급');
+  assert.equal($('issue-recovery').closest('.portal-card').querySelector('h2').textContent,'계정 복구');
   assert.ok($('change-password-form').hidden);
   togglePassword.click();
   assert.equal(togglePassword.getAttribute('aria-expanded'),'true');
