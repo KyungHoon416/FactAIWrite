@@ -500,12 +500,7 @@
   $('clear').addEventListener('click',clearDraft);
   $('example').addEventListener('click',()=>{
     if(pending||$('pick').disabled||window.HWTPortal?.canReview())return;
-    sampleDraft??={text:src.value,genre:$('genre').value};
-    $('editor-view').classList.add('is-sample');
-    src.value=sample;
-    $('sample-length').textContent='샘플 문장 · '+Array.from(sample).length+'자';
-    $('genre').value='general';
-    reset('샘플을 불러왔습니다. 기본 교정을 실행해 보세요.');
+    location.assign('/sample/');
   });
   function returnToDraft(){
     finishSample();
