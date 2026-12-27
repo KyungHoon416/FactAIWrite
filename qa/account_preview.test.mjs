@@ -292,32 +292,26 @@ test('account mismatch stays on the first screen without making a ticket', async
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
-test('password reset needs a one-time code and stays inside the same dialog',async t=>{
-  const {page,$,tickets}=await open(t,'#login?find=password',390);
+test('password help submits one support ticket without a password or recovery code',async t=>{
+  const {page,$,tickets,posts}=await open(t,'#login',390);
+  await page.getByRole('link',{name:'비밀번호 찾기'}).click();
   await $('#recovery-id').fill('sampleuser');
   await $('#recovery-email').fill('sample@example.test');
-  const submit=$('.auth-recovery button[type=submit]');
-  await submit.click();
-  await $('#reset-new').fill('replacement-123');
-  await $('#reset-again').fill('mismatch-123');
-  await submit.click();
-  await page.getByText(/일치하지 않습니다/).waitFor();
-  await $('#reset-again').fill('replacement-123');
-  await submit.click();
-  await $('#reset-code').fill('0'.repeat(32));
-  await submit.click();
-  await page.getByText(/가입 정보와 복구 코드/).waitFor();
-  await $('#reset-code').fill('0123456789abcdef'.repeat(2));
-  await submit.click();
-  await page.getByText('비밀번호를 변경했습니다').waitFor();
-  assert.equal(new URL(page.url()).hash,'#login?find=password');
   assert.equal(tickets.size,0);
-  assert.ok(!await page.evaluate(()=>window.HWTAuth.profile));
+  assert.equal(await $('.auth-recovery input[type=password], #reset-code').count(),0);
+  await page.getByRole('button',{name:'1:1 문의 접수하기'}).click();
+  await page.getByText('1:1 문의를 접수했어요').waitFor();
+  const ticketId=await $('.recovery-result strong').innerText();
+  assert.equal(tickets.size,1);
+  assert.equal(tickets.get(ticketId).topic,'password_reset');
+  assert.equal(tickets.get(ticketId).status,'open');
+  assert.deepEqual(posts.map(p=>p.path),['/api/auth/recovery/check','/api/support/guest-tickets']);
+  assert.deepEqual(posts[1].body,{topic:'password_reset',username:'sampleuser',
+    contact_email:'sample@example.test',message:'비밀번호 재설정을 요청합니다.'});
+  assert.doesNotMatch(await $('.auth-recovery').innerText(),/복구 코드|비밀번호를 변경했습니다/);
+  assert.equal(await $('#reset-code, #reset-new, #reset-again').count(),0);
   await $('.auth-recovery .modal-primary').click();
-  await $('#auth-id').fill('sampleuser');
-  await $('#auth-password').fill('replacement-123');
-  await $('#auth-submit').click();
-  await page.waitForURL('**/#editor');
+  await $('#auth-id').waitFor();
 });
 
 for (const has_recovery_email of [false,true]) test('My Page keeps password change without recovery controls, email registered: '+has_recovery_email,async t=>{
