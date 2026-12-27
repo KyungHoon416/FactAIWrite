@@ -467,14 +467,7 @@ test('result uses server approval and shows credits without a subscription perio
   assert.match(await $('#account-dialog').innerText(),/사용 가능\s*19회\s*이번 달 사용\s*1회/);
 });
 
-test('admin inbox shows guest inquiries as text, requires confirmation and clears on logout',async t=>{
-  const {page,$,tickets} = await open(t,'#login?inquiry=id',390);
-  const message='<img src=x onerror=alert(1)> 비밀번호 재설정 요청';
-  await $('#recovery-email').fill('guest@example.test');
-  await $('#inquiry-message').fill(message);
-  await $('.auth-recovery button[type=submit]').click();
-  const id=await $('.recovery-result strong').innerText();
-  const ticket={...tickets.get(id),id,guest:true,created_at:'2026-12-17T00:00:00Z'};
+async function openAdminInbox(page,$,rows) {
   const origin=new URL(page.url()).origin;
   const reads=[],writes=[];
   await page.route('**/*',async r=>{
@@ -497,10 +490,14 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
     if (path.startsWith('/api/admin/support/tickets')){
       if (req.headers().authorization!=='Bearer admin-fixture') return r.fulfill({status:403,json:{}});
       if(req.method()==='POST'){
-        writes.push([path,req.postDataJSON()]);ticket.status='closed';return r.fulfill({json:{}});
+        const ticket=rows.find(item=>item.id===path.split('/').at(-1));
+        writes.push([path,req.postDataJSON()]);
+        ticket.status=req.postDataJSON().status;
+        return r.fulfill({json:ticket});
       }
       reads.push(url.search);
-      return r.fulfill({json:{tickets:!url.searchParams.has('status') || url.searchParams.get('status')===ticket.status?[ticket]:[]}});
+      const status=url.searchParams.get('status');
+      return r.fulfill({json:{tickets:rows.filter(row=>!status || status===row.status)}});
     }
     return r.fulfill({json:{accounts:[]}});
   });
@@ -509,7 +506,22 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
   await $('#login-password').fill('test-only');
   await $('#login-submit').click();
   await $('#ops-nav [data-page=support]').click();
+  return {reads,writes};
+}
+
+test('admin inbox shows guest inquiries as text, requires confirmation and clears on logout',async t=>{
+  const {page,$,tickets} = await open(t,'#login?inquiry=id',390);
+  const message='<img src=x onerror=alert(1)> 비밀번호 재설정 요청';
+  await $('#recovery-email').fill('guest@example.test');
+  await $('#inquiry-message').fill(message);
+  await $('.auth-recovery button[type=submit]').click();
+  const id=await $('.recovery-result strong').innerText();
+  const ticket={...tickets.get(id),id,guest:true,created_at:'2026-12-17T00:00:00Z'};
+  const {reads,writes}=await openAdminInbox(page,$,[ticket]);
   await page.getByText('문의 목록 1건').waitFor();
+  assert.match(await $('.ticket summary').innerText(),/비회원/);
+  assert.match(await $('.ticket summary').innerText(),/guest@example.test/);
+  assert.ok((await $('.ticket summary').innerText()).includes(message));
   assert.equal(await $('.ticket-controls select').inputValue(),'all');
   await $('.ticket-controls select').selectOption('open');
   await $('.ticket summary').click();
@@ -532,4 +544,34 @@ test('admin inbox shows guest inquiries as text, requires confirmation and clear
   await $('#admin-logout').click();
   await $('#login-submit').waitFor();
   assert.equal(await $('.ticket').count(),0);
+});
+
+test('admin inbox shows active and withdrawn inquiries without expanding and clears completed details',async t=>{
+  const {page,$}=await open(t,'#login',1280);
+  const base={category:'other',status:'open',created_at:'2026-12-17T00:00:00Z'};
+  const {writes}=await openAdminInbox(page,$,[
+    {...base,id:'first',username:'member1',subject:'회원 문의',message:'내용 확인\n두 번째 줄',contact_email:'member@example.test'},
+    {...base,id:'second',withdrawn:true,subject:'탈퇴 전 제목',message:'탈퇴 전 내용',contact_email:'left@example.test'},
+    {...base,id:'third',subject:'간편 로그인',message:'A'.repeat(2000),contact_email:'a'.repeat(64)+'@example.test'},
+    {...base,id:'last',withdrawn:true,status:'closed',subject:'삭제된 제목',message:'삭제된 본문',contact_email:'hidden@example.test'}
+  ]);
+  await page.getByText('문의 목록 4건').waitFor();
+  const summaries=$('.ticket summary');
+  assert.equal(await $('.ticket[open]').count(),0);
+  assert.match(await summaries.nth(0).innerText(),/내용 확인\s+두 번째 줄.*회원.*member1.*member@example.test/s);
+  assert.match(await summaries.nth(1).innerText(),/탈퇴 전 내용.*탈퇴 회원.*left@example.test/s);
+  assert.doesNotMatch(await summaries.nth(3).innerText(),/삭제된|hidden@example/);
+  for (const width of [1280,860,390,320]) {
+    await page.setViewportSize({width,height:900});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      [...document.querySelectorAll('.ticket-list,.ticket summary,.ticket-content,.ticket-sender')].every(el=>el.scrollWidth<=el.clientWidth+1)),String(width));
+  }
+  await summaries.nth(1).click();
+  assert.equal(await $('.ticket[open] a').getAttribute('href'),'mailto:left@example.test');
+  page.once('dialog',d=>d.accept());
+  await $('.ticket[open] button').click();
+  await page.getByText('문의 상태를 처리완료로 변경했습니다.').waitFor();
+  assert.deepEqual(writes,[['/api/admin/support/tickets/second',{status:'closed'}]]);
+  assert.doesNotMatch(await $('.ticket-list').innerText(),/탈퇴 전|left@example/);
+  assert.equal(await $('.ticket[open] button,.ticket[open] a').count(),0);
 });

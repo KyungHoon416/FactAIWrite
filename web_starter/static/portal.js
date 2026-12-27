@@ -935,7 +935,7 @@
   const accountSections = {general:'일반',plan:'구독',billing:'결제',marketing:'알림',
     privacy:'개인정보',security:'계정',support:'고객센터'};
   const accountDetails = {usage:'사용량',faq:'자주 묻는 질문',inquiry:'1:1 문의',tickets:'문의 내역'};
-  const accountDeletionNotice = '탈퇴 시 계정, 사용량, 계정에 연결된 피드백 통계, 문의 내역을 삭제합니다. 남은 횟수권은 소멸됩니다. 동의·철회 이력은 유지합니다.';
+  const accountDeletionNotice = '탈퇴 시 계정, 사용량, 계정에 연결된 피드백 통계를 삭제하고 남은 횟수권은 소멸됩니다. 미처리 문의의 제목, 내용, 회신 이메일은 답변을 위해 처리 완료 시까지 보관합니다. 처리된 문의는 접수 번호, 유형, 상태와 일시만 남습니다. 동의·철회 이력은 유지합니다.';
   const narrowAccount = window.matchMedia?.('(max-width: 700px)');
   let accountView = null, pageHash = '', accountTrigger = null;
   document.addEventListener('click',event=>{
@@ -1830,7 +1830,7 @@
             dialog.close();
             resetWorkspace();
             navigate('editor');
-            let message = '계정과 저장 데이터를 삭제했습니다.';
+            let message = '회원 탈퇴가 완료되었습니다.';
             const incomplete = social && result.unlinked !== true;
             if (social) message += incomplete
               ? ' '+social+' 연결 해제를 확인하지 못했습니다. '+social+' 계정 설정에서 FactAI 연결을 해제해 주세요.'
@@ -1915,7 +1915,7 @@
     const category = selectField('유형',prefix+'category',{account:'계정 및 개인정보',bug:'기능 오류',quality:'편집 품질',other:'기타'},deletion?'account':'other');
     const subject = inputField('제목',prefix+'subject',{maxLength:100,value:deletion?'개인정보 삭제 요청':'',attributes:{required:''}});
     const email = contactEmailField(prefix+'email','연락 이메일 (필수)');
-    email.wrap.append(node('small','담당자가 이 이메일로 직접 답변을 보내드립니다.','portal-field-help'));
+    email.wrap.append(node('small','담당자가 이 이메일로 직접 답변을 보내드립니다. 탈퇴 후에도 미처리 문의의 제목, 내용, 회신 이메일은 처리 완료 시까지 보관합니다.','portal-field-help'));
     const message = node('textarea',null,'',{id:prefix+'message',required:'',maxlength:2000,rows:6,placeholder:deletion?'삭제를 원하는 정보와 범위를 입력해 주세요.':'어떤 도움이 필요하신가요?'});
     const error = node('p','','portal-form-error',{role:'alert'});
     const submit = node('button',deletion?'삭제 요청 접수':'문의 접수','',{type:'submit'});

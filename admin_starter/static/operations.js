@@ -335,7 +335,7 @@ window.createOperations = function (api) {
     const box=el('section'), header=el('div'), empty=el('div'), count=el('strong','문의 목록');
     box.className='ticket-list';box.setAttribute('aria-label','문의 목록');
     header.className='ticket-head';header.setAttribute('aria-hidden','true');
-    for (const label of ['상태','유형','문의 제목','작성자','접수일시']) header.append(el('span',label));
+    for (const label of ['상태','유형','제목 · 문의 내용','작성자 · 회신 이메일','접수일시']) header.append(el('span',label));
     empty.className='ticket-empty';empty.hidden=true;
     box.append(header,list,empty);
     controls.append(count,filter,refresh);
@@ -349,9 +349,24 @@ window.createOperations = function (api) {
       const stamp=new Date(row.created_at);
       const badge=el('span',statuses[row.status==='answered'?'closed':row.status] || '확인 필요');
       badge.className='ticket-state';badge.dataset.status=row.status;
-      const author=row.guest?'비회원':(row.username || '회원');
+      const detached=row.guest || row.withdrawn;
+      const cleared=detached && (row.status==='closed' || row.status==='answered');
+      const content=el('span'), sender=el('span');
+      content.className='ticket-content';
+      sender.className='ticket-sender';
+      const kind=row.withdrawn?'탈퇴 회원':row.guest?'비회원':'회원';
+      sender.append(el('strong',kind));
+      if (!cleared && !row.withdrawn && row.username) {
+        sender.append(el('bdi',(row.guest?'입력한 아이디(미확인) · ':'')+row.username));
+      }
+      if (cleared) {
+        content.append(el('strong',row.guest?row.subject:'탈퇴 회원 문의'),el('small','처리 완료 후 내용과 연락처 삭제됨'));
+      } else {
+        content.append(el('strong',row.subject || '제목 없음'),el('bdi',row.message || '문의 내용 없음'));
+        sender.append(el('bdi',row.contact_email || '회신 이메일 없음'));
+      }
       summary.append(badge,el('small',categories[row.category] || '기타'),
-        el('strong',row.subject || '제목 없음'),el('bdi',author),
+        content,sender,
         el('time',row.created_at && Number.isFinite(+stamp)?date.format(stamp):'일시 미확인'));
       detail.append(summary,body);
       const field=(key,value)=>{
@@ -360,18 +375,15 @@ window.createOperations = function (api) {
         body.append(text);
       };
       field('접수 번호',row.id);
-      if (row.guest && row.status==='closed') {
-        body.append(el('p','처리 완료 후 문의 내용과 연락처가 삭제되었습니다.'));
-        return detail;
-      }
+      if (cleared) return detail;
       if (row.guest) {
         const warning=el('p','본인 확인 전입니다. 입력된 정보만으로 비밀번호를 변경하거나 임시 비밀번호를 보내지 마세요. 본인 확인 안내는 별도로 회신해 주세요.');
         warning.className='ticket-warning';
         body.append(warning);
       }
-      field(row.guest?'입력한 아이디':'아이디',row.username);
-      field('회신 이메일',row.contact_email);
-      field('문의 내용',row.message);
+      if (row.withdrawn) {
+        body.append(el('p','탈퇴한 회원입니다. 이메일로 회신한 후 처리완료로 변경하면 제목, 내용, 회신 이메일이 삭제됩니다.'));
+      }
       for (const reply of row.replies || []) field('답변',reply.message);
       const tools=el('div'), error=el('p');
       tools.className='ticket-controls';
@@ -384,7 +396,7 @@ window.createOperations = function (api) {
       const pending=row.status==='open';
       const finish=button(pending?'처리완료로 변경':'미처리로 변경',async()=>{
         if(epoch!==seq || current!==generation || finish.disabled) return;
-        if(row.guest && !confirm('회신을 마쳤나요? 완료하면 문의 내용, 아이디, 이메일이 삭제되며 복구할 수 없습니다.')) return;
+        if(detached && !confirm('회신을 마쳤나요? 완료하면 문의 내용과 연락 정보가 삭제되며 복구할 수 없습니다.')) return;
         finish.disabled=true;
         try {
           const updated=await api('/api/admin/support/tickets/'+encodeURIComponent(row.id),
@@ -423,12 +435,12 @@ window.createOperations = function (api) {
         more.hidden=!cursor;
         const n=list.childElementCount;
         count.textContent='문의 목록 '+number(n)+'건'+(cursor?' 이상':'');
-        note.textContent='최근 접수 순 · 한국 시간 기준입니다. 문의를 선택하면 내용을 확인할 수 있습니다.';
+        note.textContent='최근 접수 순 · 한국 시간 기준입니다. 문의를 선택하면 회신과 상태 변경 메뉴가 열립니다.';
         empty.hidden=n>0;
         if (!n) {
           const all=filter.value==='all';
           empty.replaceChildren(el('strong',all?'아직 접수된 문의가 없습니다.':'해당하는 문의가 없습니다.'),
-            el('p',all?'회원과 비회원이 접수한 문의가 여기에 표시됩니다.':'다른 상태를 선택해 주세요.'));
+            el('p',all?'회원, 비회원, 탈퇴 회원의 문의가 여기에 표시됩니다.':'다른 상태를 선택해 주세요.'));
         }
       } catch (err) {
         if(epoch!==seq || current!==generation) return;

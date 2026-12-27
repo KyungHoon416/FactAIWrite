@@ -26,11 +26,11 @@
 | 11 | 사용자별 분석 사용량 관리 | 완료 | 로그인 상태의 `/api/review`를 `usageReservations`(예약)→`users/{uid}/usage/{yyyy-mm}`(확정)로 집계. `Idempotency-Key`로 중복 집계 방지. 엔진 실패·`rolled_back`은 집계 안 함. `GET /api/usage` |
 | 12 | 서버 측 무료 사용량 제한 | 완료(베타 중 해제) | 회원 플랜 한도(월 횟수·글자 수·1회 글자 수·신경망 제안) 적용 코드는 완료. **2026-12-07 결정: 베타 기간에는 비회원·회원 모두 무료·무제한**(`HWT_BETA_FREE=1`, 배포 기본값). 이때도 회원 사용량은 계속 집계되고 `/api/usage`가 `limits_enforced: false`를 알린다. 문서 저장 개수 한도는 베타 중에도 유지. 정식 전환 시 `HWT_BETA_FREE=0 ./deploy/cloudrun/deploy.sh`로 한도를 켜고, 비회원 한도 정책을 그때 정한다 |
 | 13 | 요금제별 기능 권한 관리 | 완료 | `entitlements/{uid}`. 구독 > 관리자 지정 > free 순서로 서버가 계산. 신경망 제안(`generation`)·문서 개수·글자 수를 플랜으로 제한. 관리자 `POST /api/admin/accounts/{uid}/plan`(감사 기록) |
-| 14 | 회원 탈퇴 및 개인정보 삭제 | 완료(API) | `DELETE /api/account` `{confirm:"회원 탈퇴"}` → 문서·사용량·예약·피드백·문의·권한·구독 문서·회원 문서·Auth 계정 삭제. 이용 중 구독이 있으면 409. `consentEvents`와 `adminAuditLogs`는 기록으로 유지(본문 없음). 백업 만료 정책은 43에서 |
+| 14 | 회원 탈퇴 및 개인정보 삭제 | 완료(API) | `DELETE /api/account` `{confirm:"회원 탈퇴"}` → 문서·사용량·예약·피드백·권한·구독 문서·회원 문서·Auth 계정 삭제. 자동 갱신 중인 구독이 있으면 409. 문의에서 회원번호와 아이디를 제거하고 `withdrawn`으로 표시. 미처리 문의의 제목·내용·회신 이메일은 처리 완료 시 삭제. 완료 문의는 접수 번호·유형·상태·일시만 유지. `consentEvents`와 `adminAuditLogs`는 기록으로 유지(본문 없음). 백업 만료 정책은 43에서 |
 | 15 | 사용자 동의 이력 관리 | 완료(API) | `GET/POST /api/account/consents`. 목적: `document_storage`, `feedback_stats`. 정책 버전(`2026-12-07`)이 다르면 409. 철회하면 그 동의로 저장한 데이터 삭제. 모든 결정을 `consentEvents`에 추가만 |
 | 16 | 사용자별 문체 설정 저장 | 완료(API) | `GET/PUT /api/account/preferences` (기본 문서 유형·구조 편집·신경망 제안·보호 표현 20개) |
 | 17 | 사용자별 편집 피드백 관리 | 완료(API) | `POST /api/feedback`, `GET /api/feedback/summary`. `feedback_stats` 동의 필수. 규칙 id·출처·수락/거절·엔진 버전만 저장(문서 텍스트 없음, 규칙 id 형식 검증). 365일 TTL |
-| 18 | 고객 문의 및 지원 API | 완료(API) | `POST/GET /api/support/tickets`(하루 5건), 관리자 `GET /api/admin/support/tickets`, `POST /api/admin/support/tickets/{id}`(답변·상태, 감사 기록) |
+| 18 | 고객 문의 및 지원 API | 완료(API) | `POST/GET /api/support/tickets`(하루 5건), 관리자 `GET /api/admin/support/tickets`(회원·비회원·탈퇴 회원), `POST /api/admin/support/tickets/{id}`(상태 변경, 감사 기록). 회신은 이메일로 직접 진행. 비회원·탈퇴 회원 문의는 완료 후 다시 열 수 없음. |
 
 ## 2-3. 결제 및 수익화 — DB 구조까지만
 

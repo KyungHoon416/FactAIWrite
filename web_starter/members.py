@@ -414,8 +414,16 @@ class MemberStore:
         if recent[0][0].value >= DAILY_TICKET_LIMIT:
             raise QuotaExceeded("문의는 하루 5건까지 접수할 수 있습니다.")
         ref = self.db.collection("supportTickets").document()
-        ref.set({**fields, "uid": uid, "username": username, "status": "open", "replies": [],
-                 "createdAt": self.fs.SERVER_TIMESTAMP, "updatedAt": self.fs.SERVER_TIMESTAMP})
+        @self.fs.transactional
+        def save(tx):
+            # A request already in flight must not reattach a ticket after withdrawal.
+            profile = self._user(uid).get(transaction=tx).to_dict() or {}
+            if profile.get("status") != "active":
+                raise Conflict
+            tx.create(ref, {**fields, "uid": uid, "username": username, "status": "open", "replies": [],
+                            "createdAt": self.fs.SERVER_TIMESTAMP, "updatedAt": self.fs.SERVER_TIMESTAMP})
+
+        save(self.db.transaction())
         return ticket_view(ref.id, ref.get().to_dict() or {})
 
     def create_guest_ticket(self, topic, email, username, message):
@@ -463,24 +471,61 @@ class MemberStore:
             query = query.start_after(cursor)
         return [ticket_view(d.id, d.to_dict() or {}, admin=uid is None) for d in query.stream()]
 
+    @staticmethod
+    def _withdrawn_ticket(data):
+        # Replace rather than merge, so account identifiers and old replies are dropped.
+        pending = data.get("status") == "open"
+        keys = ["category", "createdAt", "updatedAt"]
+        if pending:
+            keys.extend(("subject", "message", "contactEmail"))
+        return {**{k: data[k] for k in keys if k in data},
+                "withdrawn": True, "status": "open" if pending else "closed"}
+
+    def _detach_tickets(self, uid, keep_profile):
+        query = self.db.collection("supportTickets").where(filter=self._eq("uid", uid)).limit(100)
+
+        @self.fs.transactional
+        def detach_page(tx):
+            docs = list(query.stream(transaction=tx))
+            for doc in docs:
+                tx.set(doc.reference, self._withdrawn_ticket(doc.to_dict()))
+            # Admin deletion already disabled the profile and removes it separately.
+            if len(docs) < 100 and not keep_profile:
+                tx.delete(self._user(uid))
+            return len(docs)
+
+        total = 0
+        while True:
+            count = detach_page(self.db.transaction())
+            total += count
+            if count < 100:
+                return total
+
     def set_ticket_status(self, actor, ticket_id, status):
         ref = self.db.collection("supportTickets").document(ticket_id)
-        snap = ref.get()
-        if not snap.exists:
-            raise Missing
-        changes = {"status": status, "updatedAt": self.fs.SERVER_TIMESTAMP}
-        if (snap.to_dict() or {}).get("guest") is True:
-            if status != "closed":
-                raise HTTPException(422, "비회원 문의는 별도 회신 후 완료 처리만 가능합니다.")
-            # A guest has no signed-in inbox. Discard guest-supplied text and
-            # contact data when the administrator explicitly finishes handling it.
-            changes.update({key: self.fs.DELETE_FIELD for key in ("message", "username", "contactEmail", "guestDay")})
-        batch = self.db.batch()
-        batch.update(ref, changes)
-        batch.set(self.db.collection("adminAuditLogs").document(), {
-            "actorUid": actor, "targetUid": (snap.to_dict() or {}).get("uid"), "action": "support_status",
-            "ticketId": ticket_id, "after": status, "at": self.fs.SERVER_TIMESTAMP})
-        batch.commit()
+
+        @self.fs.transactional
+        def change(tx):
+            data = ref.get(transaction=tx).to_dict()
+            if data is None:
+                raise Missing
+            changes = {"status": status, "updatedAt": self.fs.SERVER_TIMESTAMP}
+            if data.get("withdrawn") or data.get("guest"):
+                if status != "closed":
+                    raise HTTPException(422, "비회원과 탈퇴 회원 문의는 완료 처리만 가능합니다.")
+                if data.get("withdrawn"):
+                    tx.set(ref, self._withdrawn_ticket({**data, **changes}))
+                else:
+                    changes.update({key: self.fs.DELETE_FIELD for key in
+                                    ("message", "username", "contactEmail", "guestDay", "replies")})
+                    tx.update(ref, changes)
+            else:
+                tx.update(ref, changes)
+            tx.set(self.db.collection("adminAuditLogs").document(), {
+                "actorUid": actor, "targetUid": data.get("uid"), "action": "support_status",
+                "ticketId": ticket_id, "after": status, "at": self.fs.SERVER_TIMESTAMP})
+
+        change(self.db.transaction())
         return ticket_view(ticket_id, ref.get().to_dict() or {}, admin=True)
 
     # -- admin operations: member stats, revenue, policy documents --------------
@@ -718,13 +763,11 @@ class MemberStore:
             "documents": self._delete_query(user_ref.collection("documents")),
             "usage": self._delete_query(user_ref.collection("usage")),
             "feedback": self._delete_query(self.db.collection("feedbackEvents").where(filter=self._eq("uid", uid))),
-            "support_tickets": self._delete_query(self.db.collection("supportTickets").where(filter=self._eq("uid", uid))),
             "usage_reservations": self._delete_query(self.db.collection("usageReservations").where(filter=self._eq("uid", uid))),
         }
         for name in ("entitlements", "subscriptions", "billingKeys", "memberPrices", "passwordRecovery"):
             self.db.collection(name).document(uid).delete()
-        if not keep_profile:
-            user_ref.delete()
+        removed["support_ticket_links"] = self._detach_tickets(uid, keep_profile)
         # consentEvents are kept as the record of what was agreed and withdrawn;
         # they hold only uid/purpose/version/decision/time.
         return removed
@@ -763,6 +806,8 @@ def ticket_view(ticket_id, d, admin=False):
         view.update(uid=d.get("uid"), username=d.get("username"))
         if d.get("guest") is True:
             view.update(guest=True, topic=d.get("topic"))
+        if d.get("withdrawn") is True:
+            view["withdrawn"] = True
     return view
 
 

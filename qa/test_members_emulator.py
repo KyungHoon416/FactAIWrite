@@ -714,9 +714,52 @@ class MemberData(unittest.TestCase):
         self.assertEqual(r.json()["removed"]["documents"], 1)
         self.assertFalse(self.db.collection("users").document("alice1").get().exists)
         self.assertEqual(list(self.db.collection("users").document("alice1").collection("usage").stream()), [])
-        self.assertEqual(list(self.db.collection("supportTickets").stream()), [])
+        self.assertEqual(r.json()["removed"]["support_ticket_links"], 1)
+        inbox = "/api/admin/support/tickets"
+        rows = self.call("GET", inbox+"?status=open", "admin").json()["tickets"]
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertTrue(row["withdrawn"])
+        self.assertIsNone(row["uid"])
+        self.assertIsNone(row["username"])
+        self.assertEqual((row["subject"], row["message"], row["contact_email"]), ("s", "m", "alice@example.test"))
+        self.assertEqual(self.call("GET", "/api/support/tickets", "bob").json()["tickets"], [])
+        endpoint = inbox + "/" + row["id"]
+        self.assertEqual(self.call("POST", endpoint, "admin", {"status":"closed"}).status_code, 200)
+        self.assertEqual(self.call("POST", endpoint, "admin", {"status":"open"}).status_code, 422)
+        saved = self.db.collection("supportTickets").document(row["id"]).get().to_dict()
+        self.assertEqual(set(saved), {"withdrawn", "createdAt", "updatedAt", "category", "status"})
+        self.assertEqual(saved["status"], "closed")
         self.assertEqual(self.auth.deleted, ["alice1"])
         self.assertTrue(self.db.collection("users").document("bob1").get().exists)
+
+    def test_withdrawal_redacts_older_closed_tickets_and_preserves_other_users(self):
+        from web_starter.members import MemberStore, Conflict
+        from datetime import datetime, timezone
+        tickets = self.db.collection("supportTickets")
+        data = {"uid":"alice1", "username":"alice", "contactEmail":"alice@example.test",
+                "status":"answered", "createdAt":datetime.now(timezone.utc), "category":"other",
+                "subject":"private", "message":"text", "replies":[{"message":"reply"}]}
+        batch = self.db.batch()
+        for i in range(101):
+            batch.set(tickets.document(f"old{i}"), {**data, "status":"closed" if i else "answered"})
+        batch.set(tickets.document("other"), {**data, "uid":"bob1", "username":"bob"})
+        batch.commit()
+        store = MemberStore(self.db)
+        self.assertEqual(store.delete_member("alice1")["support_ticket_links"], 101)
+        self.assertEqual(store.delete_member("alice1")["support_ticket_links"], 0)
+        with self.assertRaises(Conflict):
+            store.create_ticket("alice1", "alice", {"subject":"late"})
+        rows = store.list_tickets(status="closed", limit=110)
+        self.assertEqual(len(rows), 102)
+        self.assertEqual(len(store.list_tickets(uid="bob1")), 1)
+        self.assertEqual(store.list_tickets(uid="alice1"), [])
+        for row in rows:
+            if row["id"] == "other":
+                self.assertEqual(row["username"], "bob")
+                continue
+            self.assertTrue(row["withdrawn"])
+            self.assertFalse(any(row[k] for k in ("uid","username","contact_email","subject","message","replies")))
 
     def test_deletion_blocked_by_active_subscription(self):
         from datetime import datetime, timedelta, timezone
