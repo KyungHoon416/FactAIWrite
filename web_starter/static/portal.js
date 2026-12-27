@@ -1103,11 +1103,6 @@
     const profileRow = add(node('div',null,'account-overview'),identity);
     if (profile?.role==='admin') identity.append(node('span','관리자','portal-pill'));
     general.append(node('h3','일반','account-general-title'),profileRow,accountRow('로그인 방식',provider));
-    if (auth.accountRecovery && !auth.accountPreview && profile?.username && profile.role !== 'admin' && !profile.must_change_password) {
-      general.append(accountRow('계정 복구 이메일',
-        button(profile.has_recovery_email ? '이메일 변경' : '이메일 등록', recoveryEmailDialog, 'secondary'),
-        profile.has_recovery_email ? '등록 완료' : '미등록'));
-    }
     const joined = profile?.created_at || auth.user?.metadata?.creationTime;
     if (joined && Number.isFinite(Date.parse(joined))) general.append(accountRow('가입일',
       new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(joined))));
@@ -1126,37 +1121,6 @@
     show();
   }
   narrowAccount?.addEventListener('change',()=>accountView?.resize(true));
-  function recoveryEmailDialog() {
-    openModal('계정 복구 이메일', '아이디 찾기와 비밀번호 재설정에 사용합니다. 이메일 변경 시 기존 복구 코드는 무효가 됩니다. 본인 확인을 위해 현재 비밀번호를 입력해 주세요.', (body,dialog)=>{
-      const email = contactEmailField('account-recovery-email');
-      const password = inputField('현재 비밀번호','recovery-current-password',
-        {type:'password',autocomplete:'current-password',revealable:true,maxLength:128});
-      const error = node('p','','portal-form-error',{role:'alert'});
-      const submit = node('button','저장','',{type:'submit'});
-      const form = add(node('form',null,'portal-form'),email.wrap,password.wrap,error,submit);
-      form.noValidate = true;
-      body.append(form);
-      form.addEventListener('submit',async event=>{
-        event.preventDefault();
-        if (submit.disabled) return;
-        if (!email.validate()) return email.input.focus();
-        if (!password.input.value) {
-          error.textContent = '현재 비밀번호를 입력해 주세요.';
-          return password.input.focus();
-        }
-        error.textContent = '';
-        busyForm(form,true);
-        try {
-          await auth.saveRecoveryEmail(email.input.value,password.input.value);
-          dialog.close();
-          notify('계정 복구 이메일을 저장했습니다.');
-        } catch (failure) {
-          error.textContent = failure.message;
-          busyForm(form,false);
-        } finally { password.input.value = ''; }
-      });
-    });
-  }
   function populateMemberSettings(profile,panels,profileRow,name,provider) {
     if (profile.must_change_password) {
       panels.security.append(node('p','관리자가 발급한 임시 비밀번호로 로그인했습니다. 아래에서 새 비밀번호로 바꿔 주세요.','account-warning',
@@ -1209,6 +1173,7 @@
           current.input.value = ''; next.input.value = ''; again.input.value = '';
         }
       });
+      panels.security.append(box);
       if (!profile.must_change_password) {
         form.hidden = true;
         const toggle = button('비밀번호 변경',()=>{
@@ -1219,37 +1184,8 @@
         },'secondary account-password',{'aria-controls':form.id,'aria-expanded':'false'});
         toggle.append(lineIcon(accountIcons.chevron));
         box.append(toggle);
-        if (auth.accountRecovery && profile.role !== 'admin' && profile.has_recovery_email) {
-          box.append(button('복구 코드 발급',()=>{
-            openModal('일회용 복구 코드','코드를 다시 발급하거나 계정 복구 이메일을 변경하면 이전 코드를 쓸 수 없습니다.', (body,dialog)=>{
-              const issue = node('form',null,'portal-form');
-              const password = inputField('현재 비밀번호','issue-recovery-password',{type:'password',
-                autocomplete:'current-password',maxLength:128,attributes:{required:''}});
-              const warning = node('p','','portal-form-error',{role:'alert'});
-              add(issue,password.wrap,warning,node('button','코드 발급','',{type:'submit'}));
-              body.append(issue);
-              issue.onsubmit=async e=>{
-                e.preventDefault();
-                if(issue.getAttribute('aria-busy')==='true')return;
-                busyForm(issue,true);
-                try {
-                  await auth.reauthenticate(password.input.value);
-                  if (!dialog.open || auth.user?.uid!==profile.uid) return;
-                  const result=await auth.api('/api/account/recovery-code',{});
-                  if(!dialog.open || auth.user?.uid!==profile.uid)return;
-                  if (!result.code) throw new Error();
-                  const output=node('code',result.code,'recovery-secret');
-                  issue.replaceChildren(node('p','이 코드는 한 번만 표시됩니다. 안전한 곳에 보관하세요.'),output);
-                  dialog.addEventListener('close',()=>output.remove(),{once:true});
-                } catch { warning.textContent='발급하지 못했습니다. 현재 비밀번호를 확인해 주세요.'; }
-                finally {password.input.value='';busyForm(issue,false);}
-              };
-            });
-          },'secondary account-password',{id:'issue-recovery'}));
-        }
       }
       box.append(form);
-      panels.security.append(box);
     } else {
       panels.security.append(card('연결된 계정',provider+' 계정으로 로그인했어요. 비밀번호는 '+provider+'에서 변경할 수 있어요.'));
     }
@@ -1924,7 +1860,8 @@
   function trafficNoticeCard() {
     const notice = card('이용 통계 (선택)', '방문 경로와 화면 이용 횟수를 집계하는 방법을 안내합니다. 이 안내를 읽는 것만으로 동의 처리되지는 않습니다.');
     notice.id = 'traffic-notice';
-    add(notice, trafficConsent);
+    notice.querySelector('h2').prepend(trafficConsent);
+    notice.querySelector('p').id = 'traffic-detail';
     const fields = [['운영 주체', TRAFFIC_OPERATOR.name], ['문의처', TRAFFIC_OPERATOR.contact], ['시행일', TRAFFIC_OPERATOR.effectiveDate]];
     const ready = fields.every(([, value]) => value.trim() && !value.trim().startsWith('['));
     if (!ready) notice.append(node('p', '검토용 초안 · 운영 정보와 시행일 확정 전', 'portal-pill'));
@@ -1944,7 +1881,15 @@
     return notice;
   }
   async function privacyPage(root) {
-    add(root,heading('PRIVACY','개인정보와 동의','개인정보 처리방침과 선택 이용 통계 안내를 확인하세요.',node('a','처리방침 새 창에서 보기','portal-button-link secondary',{href:'/privacy-policy.html',target:'_blank',rel:'noopener noreferrer'})),trafficNoticeCard());
+    const settings = button('이용 통계 설정', () => {
+      openModal('이용 통계 설정', null, content => {
+        content.append(trafficNoticeCard());
+        import('/operator-info.js').then(({applyOperatorInfo}) => applyOperatorInfo(content));
+      }, {wide:true});
+    }, 'secondary', {'aria-haspopup':'dialog'});
+    const policy = node('a','처리방침 새 창에서 보기','portal-button-link secondary',
+      {href:'/privacy-policy.html',target:'_blank',rel:'noopener noreferrer'});
+    root.append(heading('PRIVACY','개인정보와 동의','개인정보 처리방침을 확인하세요.',actions(settings,policy)));
     const response = await fetch('/privacy-policy.html',{credentials:'omit'});
     if (!response.ok) throw new Error('개인정보 처리방침을 열 수 없습니다.');
     const source = new DOMParser().parseFromString(await response.text(),'text/html').querySelector('main.policy');

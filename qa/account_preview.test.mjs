@@ -320,39 +320,59 @@ test('password reset needs a one-time code and stays inside the same dialog',asy
   await page.waitForURL('**/#editor');
 });
 
-test('existing ID members reauthenticate before registering an address from My Page',async t=>{
+for (const has_recovery_email of [false,true]) test('My Page keeps password change without recovery controls, email registered: '+has_recovery_email,async t=>{
   const {page,$} = await open(t,'#login');
   await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',mode:'hosted_demo',account_recovery:true}}));
   await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
     '('+function(){
-      const user={uid:'fixture',email:'writer@id.factaiwrite.web.app',getIdToken:async()=>'fixture',
-        async reauthenticateWithCredential(credential){
-          if(credential!=='test-only')throw {code:'auth/wrong-password'};
-        }};
-      function auth(){return {currentUser:user,onAuthStateChanged:fn=>fn(user)};}
-      auth.EmailAuthProvider={credential:(email,password)=>password};
-      window.firebase={apps:[{}],auth};
+      const user={uid:'fixture',getIdToken:async()=>'fixture'};
+      window.firebase={apps:[{}],auth:()=>({currentUser:user,onAuthStateChanged:fn=>fn(user)})};
     }.toString()+')()'}));
   await page.route('**/api/session',r=>r.fulfill({json:{uid:'fixture',display_name:'회원',username:'writer',role:'member',
-    status:'active',authenticated:true,sign_in_provider:'password',has_recovery_email:false}}));
-  const changes=[];
-  await page.route('**/api/account/recovery-email',r=>{
-    changes.push([r.request().method(),r.request().postDataJSON()]);
-    return r.fulfill({json:{has_recovery_email:true}});
-  });
+    status:'active',authenticated:true,sign_in_provider:'password',has_recovery_email}}));
   await page.goto(new URL('/pages/account/#account',page.url()).href);
-  await page.waitForFunction(()=>window.HWTAuth?.ready);
-  assert.equal(await page.evaluate(()=>window.HWTAuth.profile?.uid),'fixture');
-  await page.getByRole('button',{name:'이메일 등록'}).click();
-  await $('#account-recovery-email').fill('typed@example.test');
-  await $('#recovery-current-password').fill('wrong');
-  await $('#portal-dialog button[type=submit]').click();
-  await $('#portal-dialog .portal-form-error:not(:empty)').waitFor();
-  assert.deepEqual(changes,[]);
-  await $('#recovery-current-password').fill('test-only');
-  await $('#portal-dialog button[type=submit]').click();
-  await page.getByRole('button',{name:'이메일 변경'}).waitFor();
-  assert.deepEqual(changes,[['PUT',{contact_email:'typed@example.test'}]]);
+  await $('#account-tab-general').click();
+  assert.equal(await page.evaluate(()=>window.HWTAuth.profile.has_recovery_email),has_recovery_email);
+  assert.doesNotMatch(await $('#account-general').textContent(),/계정 복구 이메일|이메일 등록|이메일 변경/);
+  await $('#account-tab-security').click();
+  assert.doesNotMatch(await $('#account-security').textContent(),/계정 복구|복구 코드 발급|일회용 코드/);
+  const toggle = $('#account-security .account-password');
+  assert.equal(await toggle.textContent(),'비밀번호 변경');
+  await toggle.click();
+  await $('#current-password').waitFor();
+  await toggle.click();
+  assert.ok(await $('#change-password-form').isHidden());
+});
+
+for (const width of [1280,390]) test('privacy shows optional analytics only in settings at '+width+'px',async t=>{
+  const {page,$,go,posts}=await open(t,'#home',width);
+  await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',mode:'account_preview',accounts:'firebase',
+    traffic_collection:true,traffic_version:1}}));
+  await page.route('**/api/published-policies/*',r=>r.fulfill({json:{changes:[]}}));
+  await page.route('**/api/traffic/events',r=>r.fulfill({json:{}}));
+  await go('pages/privacy/#privacy');
+  await $('.embedded-policy').waitFor();
+  assert.equal(await $('#portal-view #traffic-notice').count(),0);
+  const settings=page.getByRole('button',{name:'이용 통계 설정'});
+  const check=$('#portal-dialog #traffic-consent input');
+  await settings.click();
+  await check.waitFor();
+  assert.equal(await check.isChecked(),false);
+  assert.doesNotMatch(await $('#portal-dialog').textContent(),/이 탭에서 이용 통계 제공에 동의합니다/);
+  assert.equal(await $('#portal-dialog').evaluate(el=>el.scrollWidth>el.clientWidth),false);
+  assert.equal(posts.filter(p=>p.path==='/api/traffic/events').length,0);
+  const started=page.waitForRequest(r=>r.url().endsWith('/api/traffic/events')&&r.postDataJSON().kind==='page_view');
+  await check.check();
+  await started;
+  await page.keyboard.press('Escape');
+  await $('#portal-dialog').waitFor({state:'detached'});
+  await settings.click();
+  assert.ok(await check.isChecked());
+  await check.uncheck();
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('factaiwrite.traffic.v1')),null);
+  await $('#portal-dialog .portal-close').click();
+  await $('#portal-dialog').waitFor({state:'detached'});
+  assert.equal(await $('#portal-view #traffic-notice').count(),0);
 });
 
 async function pricingPreview(t, {guest=false, width=1080, payments='live'}={}) {
@@ -362,7 +382,7 @@ async function pricingPreview(t, {guest=false, width=1080, payments='live'}={}) 
   const plans=[{code:'plus',name:'Plus',description:'월간 플랜',limits:{monthlyReviews:300,monthlyChars:1500000},
     prices:{monthly:9900,yearly:94800},currency:'KRW',example:false},{...pack,code:'review20'}];
   await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',beta_free:true,payments}}));
-  await page.route('**/api/plans',r=>r.fulfill({json:{plans}}));
+  await page.route(guest ? '**/api/plans' : '**/api/account/plans',r=>r.fulfill({json:{plans}}));
   if (!guest) {
     await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
       '('+function(){
@@ -441,6 +461,7 @@ test('result uses server approval and shows credits without a subscription perio
   await page.getByText('남은 횟수 확인').click();
   await page.getByText('19회',{exact:true}).waitFor();
   await page.goto(new URL('/pages/account/#account',page.url()).href);
+  await $('#account-tab-general').click();
   await page.getByRole('button',{name:/이번 달 사용량/}).click();
   await page.getByText('AI 교정 횟수권',{exact:true}).waitFor();
   assert.match(await $('#account-dialog').innerText(),/사용 가능\s*19회\s*이번 달 사용\s*1회/);
