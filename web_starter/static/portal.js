@@ -133,6 +133,34 @@
     }
     return {wrap, input};
   }
+  function watchSignupPassword({input, wrap}) {
+    const error = node('small', '', 'portal-form-error', {id:input.id+'-error', 'aria-live':'polite'});
+    wrap.append(error);
+    input.setAttribute('aria-describedby', error.id);
+    let rejectedPaste = false;
+    function validate() {
+      const message = rejectedPaste || /\s/u.test(input.value) ? '비밀번호에 공백을 사용할 수 없습니다.' :
+        Array.from(input.value).length < 8 ? '비밀번호를 8자 이상 입력해 주세요.' : '';
+      if (error.textContent !== message) error.textContent = message;
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+      return !message;
+    }
+    input.addEventListener('input', () => {
+      rejectedPaste = false;
+      validate();
+    });
+    // Single-line inputs discard line breaks before the input event.
+    input.addEventListener('paste', event => {
+      const text = event.clipboardData?.getData('text/plain') || '';
+      const room = input.maxLength - input.value.length + input.selectionEnd - input.selectionStart;
+      if (!/[\r\n]/.test(text) && !/\s/u.test(text.slice(room))) return;
+      event.preventDefault();
+      rejectedPaste = true;
+      validate();
+    });
+    return validate;
+  }
   function passwordConfirmation(password, label, id, autocomplete = 'off') {
     const {wrap, input} = inputField(label, id, {type:'password', revealable:true, maxLength:128, autocomplete});
     const error = node('p', '', 'portal-form-error', {id:id + '-error', 'aria-live':'polite'});
@@ -847,15 +875,16 @@
     const form = node('form', null, 'portal-form'); form.noValidate = true;
     const fields = {};
     if (signup) {
-      fields.name = inputField('이름', 'auth-name', {placeholder:'화면에 표시할 이름', maxLength:40,
+      fields.name = inputField('이름', 'auth-name', {placeholder:'이름 입력', maxLength:40,
         attributes:{autocomplete:'name'}});
       form.append(fields.name.wrap);
     }
-    fields.id = inputField('아이디', 'auth-id', {maxLength:20, placeholder: signup ? '영문 소문자로 시작, 4~20자' : '',
+    fields.id = inputField('아이디', 'auth-id', {maxLength:20, placeholder: signup ? '영문 소문자, 4~20자' : '',
       help: signup ? '영문 소문자·숫자·밑줄(_)만 쓸 수 있습니다. 가입 후 바꿀 수 없습니다.' : '',
       attributes:{autocomplete:'username', autocapitalize:'none', spellcheck:'false'}});
     fields.password = inputField('비밀번호', 'auth-password', {type:'password', revealable:signup, maxLength:128,
       placeholder: signup ? '8자 이상' : '', attributes:{autocomplete: signup ? 'new-password' : 'current-password'}});
+    const validatePassword = signup && watchSignupPassword(fields.password);
     const availability = signup && auth.accountRecovery && watchSignupId(fields.id);
     const email = availability && contactEmailField('auth-email');
     if (email) email.wrap.append(node('small','계정 복구에 사용할 이메일을 직접 입력해 주세요.','portal-field-help'));
@@ -879,6 +908,7 @@
       if (submit.disabled) return;
       error.textContent = '';
       Object.values(fields).forEach(field => field.input.removeAttribute('aria-invalid'));
+      const passwordValid = !signup || validatePassword();
       const loginId = fields.id.input.value.trim().toLowerCase();
       const password = fields.password.input.value;
       const name = signup ? fields.name.input.value.trim() : '';
@@ -891,8 +921,8 @@
       if (!loginId) return fail(fields.id, '아이디를 입력해 주세요.');
       if (signup && !window.HWTAuth.validId(loginId)) return fail(fields.id, '아이디는 영문 소문자로 시작하는 4~20자의 영문 소문자·숫자·밑줄(_)이어야 합니다.');
       if (email && !email.validate()) return email.input.focus();
+      if (!passwordValid) return fields.password.input.focus();
       if (!password) return fail(fields.password, '비밀번호를 입력해 주세요.');
-      if (signup && Array.from(password).length < 8) return fail(fields.password, '비밀번호를 8자 이상 입력해 주세요.');
       if (confirmation && !confirmation.validate(true)) return confirmation.input.focus();
       if (consent && !consent.validate(error)) return;
       busyForm(form, true);
