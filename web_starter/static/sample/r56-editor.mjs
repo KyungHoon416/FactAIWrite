@@ -355,6 +355,9 @@ function riskPanel(data){
   title.setAttribute('aria-live','polite');
   title.setAttribute('aria-atomic','true');
   title.append(grade,reading);
+  if(!byId('editor-view').classList.contains('is-sample')){
+    body.append(el('p','선택한 수정 1건당 20점씩 최대 100점으로 표시해요. AI 작성 확률과는 무관해요.'));
+  }
   gauge.append(el('span','점'));
   return {panel,update({score,band,label}){
     if(panel.dataset.band===String(band))return;
@@ -449,7 +452,7 @@ export function initialEdits(data){
 
 // Keep one set of paragraph decisions per plan. Explicit meaning choices
 // remain shared until the document is cleared.
-export function memberReview(data,basic,plans,required,select){
+export function memberReview(data,basic,plans,required,select,{preferBasic=false}={}){
   loadStyle();
   const alternative=plans[0]?.edits;
   const choices=authorChoices(data,alternative||basic,required);
@@ -488,7 +491,10 @@ export function memberReview(data,basic,plans,required,select){
       compare=comparison(paragraphs,data.original,basic,current,refresh,{choices,rewrite:plan?.rewrite});
       if(picker)paragraphs.querySelector('header').prepend(picker);
     }
-    if(plans.length>1){
+    // Keep basic edits separate from each verified paragraph plan.
+    const hasBasic=plans.length>0 && basic.length>0;
+    const initial=hasBasic && preferBasic?plans.length:0;
+    if(plans.length>1 || hasBasic){
       picker=el('select');
       picker.id='r56-variants';
       picker.setAttribute('aria-label','문단 재작성안 선택');
@@ -501,6 +507,8 @@ export function memberReview(data,basic,plans,required,select){
           rewrite.edits.some(e=>e.rule==='clause_steps')?'문장 분리':move?'어순 조정':'표현 조정';
         picker.add(new Option((i?'대안 '+i:rewrite.composition_check?'검토안':'추천안')+' · '+label+(rewrite.composition_check?' · 뜻 확인 필요':''),String(i)));
       });
+      if(hasBasic)picker.add(new Option('기본 교정만 보기',String(plans.length)));
+      picker.selectedIndex=initial;
       picker.addEventListener('change',()=>{
         if(picker.disabled)return;
         show(picker.selectedIndex);
@@ -508,7 +516,7 @@ export function memberReview(data,basic,plans,required,select){
         picker.focus({preventScroll:true});
       });
     }
-    show(0);
+    show(initial);
     return {
       choices,clear,needsCheck,report:analysis.report,
       appendPreview(root,edit){

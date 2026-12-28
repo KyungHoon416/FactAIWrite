@@ -3,6 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id), src = $('source'), preview = $('preview');
   const execution=$('execution');
+  const changedKey=$('input-hint')?.querySelector?.('.underline-key');
+  const pendingKey=$('input-hint')?.querySelector?.('.pending-key');
   let localR56=null, memberR56=false, memberReview=null, hostedCheck=null;
   const usesR56=()=>!!localR56||memberR56==='rank56';
   let pending=null, limited=false, resultSummary=null, coverageDetails=null;
@@ -47,12 +49,11 @@
   }
   function filters(){
     const box=$('review-filters');if(!box)return;
-    box.replaceChildren();box.hidden=!edits.length||!!memberReview?.comparing;
+    box.replaceChildren();box.hidden=!edits.length||!!memberReview;
     if(box.hidden)return;
     for(const [key,n] of [['전체',edits.length],...categoryCounts()]){
       if(!n)continue;
-      const label=key==='전체' && memberReview?.choices.length?'문장 제안':key;
-      const b=elem('button',label+' '+n);b.type='button';
+      const b=elem('button',key+' '+n);b.type='button';
       b.setAttribute('aria-pressed',String(categoryFilter===key));
       b.addEventListener('click',()=>{
         categoryFilter=key;
@@ -156,26 +157,23 @@
     $('review').setAttribute('aria-label',composing?'교정하기':'기본 교정');
     $('accept').textContent=memberReview?(applied?'적용 완료':'선택 적용'):'교정하기';
     $('accept').disabled=composing ? $('review').disabled :
-      original===null||applied||(!edits.length&&!selected)||(!usesR56()&&inPlace&&selected===edits.length);
-    const paragraphOnly=!rows.length && memberReview?.alternativeCount;
+      original===null||applied||(memberReview?!selected:!edits.length)||(!usesR56()&&inPlace&&selected===edits.length);
     if(resultSummary){
       const counts=categoryCounts();
       if(memberReview?.choices.length)counts.push(['뜻 확인',memberReview.choices.length]);
       resultSummary.textContent=applied
         ?'교정 제안 '+rows.length+'개 · 변경 '+selected+'개 · 원본 유지 '+(rows.length-selected)+'개'
-        :paragraphOnly?'문단 재작성 제안 '+paragraphOnly+'개':
-          ['교정 제안 '+rows.length+'개',...counts.filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
+        :['교정 제안 '+rows.length+'개',...counts.filter(([,n])=>n).map(([name,n])=>name+' '+n+'개')].join(' · ');
     }
     $('preview-heading').textContent=applied?'교정 결과':'교정 미리보기';
     $('clear').disabled=locked||!!pending||src.value.length===0;
     $('copy').disabled=original===null||!!sampleDraft||!!pending;
     $('view-result').hidden=!applied||!!sampleDraft;
-    $('total').textContent=paragraphOnly?'문단 '+paragraphOnly+'개':String(rows.length);
+    $('total').textContent=String(rows.length);
     $('badge').textContent=pending?'분석 중':original===null?'교정 전':sampleDraft?(applied?edits.length+'건 반영':'교정 제안 '+edits.length+'건'):applied?'적용 완료':limited?'일부 완료 · 제안 '+edits.length+'개':edits.length?'교정 완료 · 제안 '+edits.length+'개':'교정 완료 · 제안 없음';
     if(memberReview && !applied){
       if(!selected && memberReview.choices.length)$('badge').textContent='뜻 확인 '+memberReview.choices.length+'개';
       else if(rows.length)$('badge').textContent=selected+' / '+rows.length+'개 반영';
-      else if(paragraphOnly)$('badge').textContent='문단 제안 있음';
     }
     if(memberReview && coverageDetails){
       const changed=new Set(rows.filter(e=>e.on).flatMap(e=>Array.from({length:e.last-e.n+1},(_,i)=>e.n+i)));
@@ -202,16 +200,26 @@
     resultSummary=null;coverageDetails=null;execution.hidden=true;execution.replaceChildren();
     original=null;edits=[];applied=false;output='';
     preview.className='preview empty';preview.textContent='';
+    if(changedKey)changedKey.hidden=false;
+    if(pendingKey)pendingKey.hidden=true;
     $('list').replaceChildren(elem('p','아직 교정 제안이 없습니다.','empty-list'));
     buttons();status(message||'원문을 입력하거나 기기에서 파일을 열어 주세요.');insight('idle');
   }
   function paint(){
     let pos=0;preview.replaceChildren();preview.className='preview';
-    for(const e of decisions().filter(e=>e.on)){
-      preview.append(document.createTextNode(original.slice(pos,e.start)),elem('u',e.to));
+    for(const e of decisions()){
+      if(!e.on && (applied || !memberReview?.needsCheck(e)))continue;
+      preview.append(document.createTextNode(original.slice(pos,e.start)));
+      if(memberReview)memberReview.appendPreview(preview,e);
+      else preview.append(elem('u',e.to));
       pos=e.end;
     }
-    preview.append(document.createTextNode(original.slice(pos)));buttons();
+    preview.append(document.createTextNode(original.slice(pos)));
+    if(memberReview && pendingKey){
+      changedKey.hidden=!preview.querySelector('u');
+      pendingKey.hidden=!preview.querySelector('.pending-meaning');
+    }
+    buttons();
   }
   function explain(reason){
     const labels={
@@ -233,11 +241,10 @@
     const box=$('list');box.replaceChildren();
     // A paragraph is one validated decision. Never expose individual edits
     // from that proposal, even while its stylesheet is still loading.
-    if(memberReview?.comparing)return;
+    if(memberReview)return;
     if(!edits.length){
-      const message=memberReview?.alternativeCount?'문단 재작성을 눌러 문단 전체의 제안을 확인해 보세요.':
-        usesR56()?'검증을 통과한 교정 제안이 없습니다.':'이번 문서에는 문체·띄어쓰기 제안이 없습니다.';
-      if(!memberReview?.choices.length)box.append(elem('p',message,'empty-list'));
+      const message=usesR56()?'검증을 통과한 교정 제안이 없습니다.':'이번 문서에는 문체·띄어쓰기 제안이 없습니다.';
+      box.append(elem('p',message,'empty-list'));
     }
     for(const [i,e] of edits.entries()){
       if(categoryFilter!=='전체'&&categoryFilter!==e.category)continue;
@@ -399,9 +406,11 @@
     try{
       if(localR56&&(!window.HWTAuth?.localDemo||user))throw Error();
       if(memberR56&&(memberR56!=='rank56'||!user||window.HWTAuth.localDemo))throw Error();
-      // Load the validator before sending a paid request. If the asset is
-      // unavailable the member can still sign in and use account functions.
-      const validator=memberR56?await import('./r56-editor.mjs'):localR56;
+      // Load both modules before a paid request. Only presentation is shared
+      // with the sample. Member validation and plan selection stay independent.
+      const [validator,renderer]=memberR56?await Promise.all([
+        import('./r56-editor.mjs'),import('./sample/r56-editor.mjs')
+      ]):[localR56];
       const headers={'Content-Type':'application/json','X-AI-Consent':'review-once-v1'};
       if(user)headers.Authorization='Bearer '+await user.getIdToken();
       if(memberR56)headers['Idempotency-Key']=crypto.randomUUID();
@@ -435,7 +444,9 @@
           execution.hidden=false;
         }else{
           showExecution(data);
-          memberReview=validator.memberReview(data,reviewed,plans,required,select);
+          memberReview=renderer.memberReview(data,reviewed,plans,required,select,
+            {preferBasic:!validator.recommendedRewrite(data)});
+          coverageDetails.append(memberReview.report);
           edits=memberReview.selectedEdits;
         }
       }else showExecution(data);
@@ -445,11 +456,7 @@
       window.HWTPortal?.recordReview({characters:Array.from(text).length,genre,suggestions:edits.length});
       const summary=edits.length?'교정 제안 '+edits.length+'개를 미리보기에 반영했습니다. 제안을 누르면 해당 부분을 원문으로 되돌릴 수 있어요.':'문체·띄어쓰기 제안이 없습니다.';
       if(memberReview){
-        const messages=[];
-        if(edits.length)messages.push('제안을 누르면 원문으로 되돌릴 수 있어요.');
-        if(memberReview.alternativeCount)messages.push('문단 재작성에서 다른 표현도 비교해 보세요.');
-        if(memberReview.choices.length)messages.push('뜻을 확인할 표현이 '+memberReview.choices.length+'개 있어요.');
-        status(messages.join(' ')||'교정을 마쳤어요. 원문을 유지했어요.');
+        status(edits.length||memberReview.choices.length?'제안을 선택한 뒤 아래에서 교정 미리보기를 확인하세요.':'교정을 마쳤어요. 원문을 유지했어요.');
       }else status(localR56?localR56.status(edits):((limited?'일부 모델만 실행되었습니다. ':'기본 교정 완료 · ')+summary));
       insight('reviewed');
     }catch(error){
@@ -578,9 +585,11 @@
     memberR56='rank56';
     if(!$('genre').querySelector('option[value="academic"]'))$('genre').add(new Option('논문','academic'));
     const view=$('editor-view');
+    view.classList.add('r56-ready');
     view.querySelector('.desk-compose-title').textContent='문장 교정 · 문단 재작성';
+    view.querySelector('.desk-review-title').textContent='문단별 교정 제안을 확인해 주세요';
     view.querySelector('.desk-no-edits').textContent='교정 결과를 확인해 보세요';
-    view.querySelector('#guide p').textContent='문장이나 문단별로 제안을 선택하거나 원문으로 되돌릴 수 있어요. ‘선택 적용’으로 확정한 뒤 ‘복사하기’로 결과를 복사하세요.';
+    view.querySelector('#guide p').textContent='문단별로 원문과 교정 제안을 비교하고, 뜻이 달라질 수 있는 표현은 직접 선택해 주세요. ‘선택 적용’으로 확정한 뒤 ‘복사하기’로 결과를 복사하세요.';
     if(!categories.includes('맞춤법'))categories.unshift('맞춤법');
     buttons();
   }

@@ -606,68 +606,7 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
 }
 body:has(.fa-motion.paused) .desk-lane i,body:has(.fa-motion.paused) .desk-lane:after{animation:none;transform:translateX(65px)}
 
-/* One reading path on desktop and mobile for member reviews. */
-#editor-view.r56-ready[data-stage=compose] :is(.result-panel,.desk-tabs),
-#editor-view.stacked-review :is(.desk-tabs,.source-panel .panelbottom){display:none}
-#editor-view.r56-ready[data-stage=compose] .desk-action,
-#editor-view.r56-ready[data-stage=compose] .workspace,#editor-view.stacked-review .workspace{display:block}
-#editor-view.r56-ready[data-stage=compose] .source-panel,#editor-view.stacked-review .source-panel{border:0}
-#editor-view.stacked-review{width:min(100%,1080px)}
-#editor-view.stacked-review .panelhead{min-height:60px;padding-block:10px;gap:14px}
-#editor-view.stacked-review #count{margin-left:auto}
-#editor-view.stacked-review #clear{margin:0}
-#editor-view.stacked-review #source{
-  field-sizing:content;height:auto;min-height:5.5em;max-height:clamp(160px,23svh,242px);
-  padding-block:17px;border-radius:0 0 24px 24px;
-}
-#editor-view.stacked-review .edits{margin:28px 0}
-#editor-view.stacked-review .suggestions-head{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:10px 20px}
-#editor-view.stacked-review>.result-panel{scroll-margin-top:16px}
-#editor-view.stacked-review:not(.is-sample)>.result-panel{border:3px solid #2460ef}
-#editor-view.stacked-review #preview{height:auto;max-height:none;min-height:5.5em;padding-block:20px;overflow:visible}
-#editor-view.stacked-review #input-hint{display:flex;flex-wrap:wrap;gap:8px 16px}
-#editor-view.stacked-review .result-panel .panelbottom{flex-wrap:wrap}
-#editor-view.stacked-review .status-line{margin:13px 0 0;min-height:24px}
-
-/* Wait for the response before displaying any measured counts. */
-.review-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;padding:0;list-style:none}
-.review-progress li{display:grid;align-items:center;justify-content:center;grid-template-columns:auto auto;gap:0 12px;position:relative}
-.review-progress li+li:before{
-  content:"";position:absolute;left:-5px;top:calc(50% - 5px);width:9px;height:9px;
-  border:solid #b3c4e1;border-width:2px 2px 0 0;transform:rotate(45deg);
-}
-.review-progress svg{
-  width:40px;height:40px;grid-row:span 2;padding:9px;background:#edf4ff;border-radius:50%;
-  stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;fill:none;color:#2356d1;
-}
-.review-progress li>span{font-size:14px;font-weight:580;color:#536984}
-.review-progress li>b,#editor-view .review-progress li>button{
-  font-size:21px;color:var(--ink);font-weight:720;font-variant-numeric:tabular-nums;line-height:1.4;
-  text-align:left;letter-spacing:-.035em;opacity:1;padding:0;border:0;min-height:0;background:none;white-space:nowrap;
-}
-#editor-view .review-progress li>button:disabled{cursor:default}
-#editor-view .review-progress .needs-check button{color:#9e4b00;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
-.review-progress .needs-check svg{background:#fff2d9;color:#af5908}
-.review-progress [data-step=final] svg{background:var(--blue);color:white}
-.review-progress [data-step=final] b{color:#174ce0}
 @media(max-width:740px){
-  #editor-view.stacked-review{padding:22px 0 36px}
-  #editor-view.stacked-review .desk-heading{margin-bottom:16px}
-  #editor-view.stacked-review .panelhead{min-height:52px;gap:8px;border-bottom:1px solid #e6edf7}
-  #editor-view.stacked-review .edits{margin:20px 0}
-  #editor-view.stacked-review #suggestions-heading{font-size:21px}
-  #editor-view.stacked-review .suggestions-head{margin-bottom:10px}
-  #editor-view.stacked-review .result-panel{border-radius:20px}
-  #editor-view.stacked-review :is(#source,#preview){padding-block:14px}
-  #editor-view.stacked-review .result-panel .panelbottom{gap:14px}
-  #editor-view.stacked-review #input-hint{flex-basis:100%;font-size:13px}
-  #editor-view.stacked-review #input-hint:not(:has(span:not([hidden]))){display:none}
-  #editor-view.stacked-review .result-panel :is(#copy,#accept){flex:1}
-  .review-progress li{display:flex;flex-direction:column;gap:3px;text-align:center}
-  .review-progress li>span{font-size:clamp(11px,3.2vw,14px);white-space:nowrap}
-  .review-progress li>b,#editor-view .review-progress li>button{font-size:clamp(14px,3.8vw,18px)}
-  .review-progress svg{width:32px;height:32px;padding:6px}
-  .review-progress li+li:before{width:6px;height:6px;top:12px;left:-4px}
   #desk-wait .desk-lane{margin-bottom:10px}
   #desk-wait p{font-size:14px}
   #wait-examples{width:min(460px,calc(100% - 28px));padding:14px 15px;margin-top:16px;border-radius:14px}

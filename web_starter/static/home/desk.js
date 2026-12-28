@@ -161,6 +161,23 @@
     else dismissHint();
   });
 
+  const workspace = desk.querySelector('.workspace'), result = desk.querySelector('.result-panel');
+  const suggestions = desk.querySelector('.edits'), source = desk.querySelector('.source-panel');
+  // Keep the reading order and keyboard order identical. Reuse the real
+  // preview, copy and apply controls, including their existing listeners.
+  function stackReview(stacked) {
+    desk.classList.toggle('stacked-review', stacked);
+    if (stacked) {
+      suggestions.after(result);
+      result.after(id('status').parentElement);
+      source.querySelector('.panelhead').append(id('clear'));
+    } else {
+      workspace.append(result);
+      desk.querySelector('.editor').after(id('status').parentElement);
+      source.querySelector('.desk-action').before(id('clear'));
+    }
+  }
+
   function pane(name) {
     desk.dataset.pane = name;
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.view === name));
@@ -191,6 +208,8 @@
       id('step-input').classList.contains('in-place') ? 'compose' : 'input';
     desk.classList.toggle('no-suggestions', stage === 'review' && id('total').textContent === '0');
     const changed = desk.dataset.stage !== stage;
+    const stacked = !!suggestions.querySelector('.r56-member');
+    if (stacked !== desk.classList.contains('stacked-review')) stackReview(stacked);
     const sample = desk.classList.contains('is-sample');
     if (changed || (!sample && !id('sample-hint').hidden)) showTutorial(stage);
     if (changed) {
@@ -209,9 +228,12 @@
         }
       }
       if (!desk.hidden && (stage === 'review' || stage === 'done')) {
-        const target = sample ? (stage === 'review' ? apply : back) : id('preview');
+        const target = sample ? (stage === 'review' ? apply : back) :
+          id(stacked && stage === 'review' ? 'suggestions-heading' : 'preview');
+        if (stacked) id('source').scrollTop = 0;
         target.focus({preventScroll:true});
-        window.scrollTo({top:0, behavior:'instant'});
+        if (stacked && stage === 'done') result.scrollIntoView({block:'start',behavior:'instant'});
+        else window.scrollTo({top:0, behavior:'instant'});
         if (sample && stage === 'review' && apply.getBoundingClientRect().bottom > window.innerHeight) {
           apply.scrollIntoView?.({block:'nearest', behavior:'instant'});
         }

@@ -71,12 +71,12 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 #editor-view[data-stage=compose] #preview:empty:before{content:none}
 #editor-view.no-suggestions :is(#input-hint,#jump-suggestions){display:none}
 #editor-view.is-sample #copy{display:none}
-#editor-view .editor{
+#editor-view .editor,#editor-view.stacked-review>.result-panel{
   position:relative;overflow:visible;border:1px solid #d5e2f6;background:white;
   border-radius:26px;box-shadow:0 16px 54px -18px #274c991f,0 6px 15px #193e8206;
   transition:box-shadow .2s,border-color .2s;
 }
-#editor-view .editor:focus-within{border-color:#94baff;box-shadow:0 14px 55px #1046ad12,0 0 0 3px #4283fc0f}
+#editor-view .editor:focus-within,#editor-view.stacked-review>.result-panel:focus-within{border-color:#94baff;box-shadow:0 14px 55px #1046ad12,0 0 0 3px #4283fc0f}
 .desk-mate{
   width:clamp(79px,7.7vw,110px);aspect-ratio:7/6;position:absolute;right:4.5%;bottom:calc(100% - 7px);
   background:url("./check.webp") center/contain no-repeat;
@@ -455,7 +455,13 @@ body:has(.fa-motion.paused) #editor-view :is(.sample-mate,.sample-next):after{an
 #editor-view .badge,#editor-view .choice-type{padding:5px 10px;border-radius:10px;background:var(--soft);border:none;color:#1d52c7;font-size:13px}
 #editor-view .result-panel,#editor-view .source-panel{border-bottom:0}
 #editor-view .source-panel{border-right-color:#e2eaf6}
-#editor-view #preview u{color:#1243ce;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;text-decoration-color:#76a4fa;background:#ebf3ff}
+#editor-view :is(#preview u,.underline-key,#preview .pending-meaning,.pending-key){
+  color:#1243ce;background:#ebf3ff;text-decoration:underline solid #316cee 2px;
+  text-underline-offset:.25em;text-decoration-skip-ink:none;
+}
+#editor-view :is(#preview .pending-meaning,.pending-key){
+  color:#864100;background:#fff4dd;text-decoration-style:dashed;text-decoration-color:#d87505;
+}
 #editor-view #input-hint{font-size:13px;color:#536887;margin-right:auto}
 #editor-view .underline-key{background:var(--soft);color:var(--blue);text-decoration-color:#76a4fa}
 #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done]) #clear{margin-right:auto}
@@ -566,8 +572,8 @@ footer .legal-links a:hover{color:#164ff6;text-decoration:underline}
   #editor-view .desk-tabs [aria-pressed=true]{color:var(--blue);background:var(--soft)}
   #editor-view .workspace{display:block}
   #editor-view .source-panel{border:0}
-  #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done])[data-pane=preview] .source-panel,
-  #editor-view:is([data-stage=compose],[data-stage=review],[data-stage=done])[data-pane=source] .result-panel{display:none}
+  #editor-view:not(.stacked-review):is([data-stage=compose],[data-stage=review],[data-stage=done])[data-pane=preview] .source-panel,
+  #editor-view:not(.stacked-review):is([data-stage=compose],[data-stage=review],[data-stage=done])[data-pane=source] .result-panel{display:none}
   #editor-view .panelhead{min-height:49px;padding:11px var(--pad);border:0}
   #editor-view .panelhead h2{font-size:16px}
   #editor-view .badge{font-size:11px;padding:5px}
