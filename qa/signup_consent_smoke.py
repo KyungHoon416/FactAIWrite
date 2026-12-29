@@ -48,7 +48,9 @@ def check_social_layout(page, login):
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get('HWT_CHROMIUM'))
-        for social in (False, True):
+        for social, opted_in in [(False, False), (False, True), (True, True)]:
+            initial = {key:opted_in for key in ('email','sms','kakao','app_push')}
+            case = 'social' if social else 'ads' if opted_in else 'none'
             page = browser.new_page(viewport={'width':390,'height':844})
             writes = []
             email_choices = []
@@ -71,7 +73,10 @@ def main():
                     if 'signup_acknowledgement' in data:
                         assert data.get('social_email_agreed') is (True if social else None)
                         writes.append(data['signup_acknowledgement'])
-                        preferences.update(marketing=writes[-1]['marketing'],advertising=writes[-1]['advertising'])
+                        receipt = writes[-1]
+                        preferences.update(marketing=receipt['marketing'],advertising=receipt['advertising'])
+                        if receipt['advertising'] and receipt['marketing']:
+                            preferences.update(initial)
                     if 'social_email_agreed' in data:
                         email_choices.append(data['social_email_agreed'])
                     extra = {'sign_in_provider':'google.com', 'social_email':{
@@ -79,6 +84,7 @@ def main():
                     return r.fulfill(json={**extra,'uid':'google' if social else 'password','display_name':'합성 회원',
                                            'plan_code':'free','marketing_choices':preferences})
                 if path == '/api/account/marketing' and r.request.method == 'PUT':
+                    preferences.clear()
                     preferences.update(r.request.post_data_json)
                     return r.fulfill(json=preferences)
                 if path == '/api/account/consents':
@@ -180,16 +186,26 @@ def main():
             privacy = group.get_by_role('checkbox',name='[선택] 개인정보 수집 및 이용 동의')
             marketing = group.get_by_role('checkbox',name='[선택] 마케팅 목적 개인정보 이용 동의')
             advertising = group.get_by_role('checkbox',name='[선택] 광고성 정보 수신 동의',exact=True)
-            expect(group.locator('#advertising-channels')).to_have_count(0)
+            expect(group.locator('#signup-channels, #advertising-channels')).to_have_count(0)
+            expect(advertising).to_be_enabled()
             assert group.locator('a').evaluate_all('(links) => links.map(a => a.pathname)') == [
                 '/terms.html', '/notices/signup.html', '/notices/marketing.html', '/notices/advertising.html']
             checked = group.locator('input:checked')
             advertising.check()
-            expect(checked).to_have_count(1)
-            expect(group.locator('#advertising-channels')).to_have_count(0)
-            for other in (age, terms, privacy, marketing):
+            expect(checked).to_have_count(2)
+            expect(marketing).to_be_checked()
+            expect(checks).to_have_count(5)
+            for other in (age, terms, privacy):
                 expect(other).not_to_be_checked()
             advertising.uncheck()
+            expect(checked).to_have_count(0)
+            marketing.check()
+            expect(advertising).not_to_be_checked()
+            advertising.check()
+            advertising.uncheck()
+            expect(marketing).to_be_checked()
+            advertising.check()
+            marketing.uncheck()
             expect(checked).to_have_count(0)
             terms.check()
             submit.click()
@@ -206,9 +222,10 @@ def main():
             if social:
                 expect(group).not_to_contain_text('회원 식별과 고객 문의 처리를 위해')
                 privacy.check()
-                marketing.check()
-                expect(advertising).not_to_be_checked()
+            if opted_in:
                 advertising.check()
+            if folder := os.environ.get('HWT_QA_SCREENSHOTS'):
+                group.screenshot(path=Path(folder)/f'signup-channels-{case}.png')
             submit.click()
             expect(page.locator('#login-dialog')).to_be_hidden()
             expect(page.locator('#source')).to_be_editable()
@@ -218,20 +235,24 @@ def main():
             expect(page.locator('#desk-nav')).to_be_visible()
             expect(page.locator('#desk-nav > *')).to_have_text(['요금제', '문의'])
             assert urlsplit(page.url).fragment == 'editor'
-            assert writes == [{'version':'2.1','age_15_or_older':True,'terms_agreed':True,
-                               'privacy_agreed':social,'marketing':social,'advertising':social}]
+            assert writes == [{'version':'2.2','age_15_or_older':True,'terms_agreed':True,
+                               'privacy_agreed':social,'marketing':opted_in,'advertising':opted_in}]
             page.locator('#account-link').click()
             page.locator('#account-tab-marketing').click()
             settings = page.locator('#account-marketing')
             channels = settings.locator('#advertising-channels input')
             expect(channels).to_have_count(4)
             for channel in channels.all():
-                expect(channel).not_to_be_checked()
+                expect(channel).to_be_checked(checked=initial[channel.get_attribute('name')])
                 expect(channel).to_be_enabled()
             field = settings.locator('input[name=marketing]')
-            expect(field).to_be_checked(checked=social)
-            if not social:
+            expect(field).to_be_checked(checked=opted_in)
+            if folder := os.environ.get('HWT_QA_SCREENSHOTS'):
+                settings.screenshot(path=Path(folder)/f'initial-settings-{case}.png')
+            if not opted_in:
                 field.check()
+            for key in ('sms','kakao','app_push'):
+                settings.locator(f'[name={key}]').uncheck()
             settings.locator('[name=email]').check()
             with page.expect_response(lambda r: r.url.endswith('/api/account/marketing') and r.request.post_data_json.get('app_push')):
                 settings.locator('[name=app_push]').check()
@@ -243,7 +264,7 @@ def main():
                 for width in (390, 1280):
                     page.set_viewport_size({'width':width,'height':844})
                     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                    page.locator('.account-settings').screenshot(path=Path(folder)/f'channel-settings-{width}.png')
+                    settings.screenshot(path=Path(folder)/f'channel-settings-{width}.png')
             if social:
                 assert email_choices == [True]
                 email_choices.clear()  # Returning user without an email decision.
@@ -255,6 +276,10 @@ def main():
                 expect(modal).to_have_count(0)
                 assert email_choices == [True]
                 page.locator('#account-link').click()
+                page.locator('#account-tab-marketing').click()
+                for key in initial:
+                    expect(settings.locator(f'[name={key}]')).to_be_checked(checked=key in ('email','app_push'))
+                assert len(writes) == 1
                 page.locator('#account-tab-privacy').click()
                 page.get_by_text('구글 이메일',exact=True).click()
                 modal.get_by_text('동의 철회',exact=True).click()
@@ -265,7 +290,7 @@ def main():
                 expect(modal).to_have_count(0)
                 print('PASS returning SNS email choice and withdrawal')
             assert not errors, errors
-            print('PASS', 'SNS optional advertising consent' if social else 'password required only')
+            print('PASS', 'SNS' if social else 'password', 'signup channels', case)
             page.close()
         browser.close()
 

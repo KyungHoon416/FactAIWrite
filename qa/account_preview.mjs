@@ -10,6 +10,7 @@ const root = fileURLToPath(new URL('../web_starter/static/',import.meta.url));
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
   '.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.json':'application/json'};
 const testId = 'sampleuser', testEmail = 'sample@example.test';
+const channels = ['email','sms','kakao','app_push'];
 const newToken = () => randomBytes(32).toString('hex');
 const credential = password => {
   const salt = randomBytes(16);
@@ -91,7 +92,8 @@ export function accountPreview({tickets = new Map()} = {}) {
         return send(type,await readFile(abs));
       } catch {return json({},404);}
     }
-    if (req.method!=='POST' || req.headers.origin!==origin || req.headers['content-type']!=='application/json') return json({},403);
+    const marketingUpdate = path==='/api/account/marketing' && req.method==='PUT';
+    if ((!marketingUpdate && req.method!=='POST') || req.headers.origin!==origin || req.headers['content-type']!=='application/json') return json({},403);
     let body;
     try {
       const chunks=[];
@@ -104,6 +106,15 @@ export function accountPreview({tickets = new Map()} = {}) {
       if (!body || typeof body!=='object') return json({},400);
     } catch {return json({},400);}
     const {username,email,password}=body;
+    if (marketingUpdate) {
+      const user=accounts.get(sessions.get(req.headers.authorization?.replace(/^Bearer /,'')));
+      if (!user?.email) return json({},401);
+      const flags=['marketing','advertising',...channels];
+      if (body.version!=='1.0' || flags.some(key=>typeof body[key]!=='boolean') ||
+          (channels.some(key=>body[key]) && !(body.marketing && body.advertising))) return json({},422);
+      user.marketing_choices={version:'1.0',...Object.fromEntries(flags.map(key=>[key,body[key]]))};
+      return json(user.marketing_choices);
+    }
     const validId=typeof username==='string' && /^[a-z][a-z0-9_]{3,19}$/.test(username);
     const validPassword=typeof password==='string' && [...password].length>=8 && password.length<=128;
     const validEmail=value=>typeof value==='string' && value.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -152,6 +163,7 @@ export function accountPreview({tickets = new Map()} = {}) {
       if (!user.email) {
         const ack=body.signup_acknowledgement;
         if (!ack?.age_15_or_older || !ack.terms_agreed) return json({},428);
+        if (ack.version==='2.2' && ack.advertising && ack.marketing!==true) return json({},422);
         if (!validEmail(body.contact_email) || !validName(body.display_name)) return json({},400);
         if (emailTaken(body.contact_email)) {
           res.setHeader('X-Signup-Conflict','contact-email');
@@ -159,9 +171,14 @@ export function accountPreview({tickets = new Map()} = {}) {
         }
         user.email=body.contact_email;
         user.name=body.display_name.trim().normalize();
+        const marketing=ack.marketing===true;
+        const advertising=ack.advertising===true;
+        const allOn=ack.version==='2.2' && advertising;
+        user.marketing_choices={version:'1.0',marketing,advertising,
+          ...Object.fromEntries(channels.map(key=>[key,marketing && allOn]))};
       }
       return json({uid:user.uid,username:id,display_name:user.name,email_verified:user.verified,
-        sign_in_provider:'password',plan_code:'free',role:'member'});
+        sign_in_provider:'password',plan_code:'free',role:'member',marketing_choices:user.marketing_choices});
     }
     if (path==='/api/auth/recovery/id') {
       if (limited(path,10)) return json({},429);

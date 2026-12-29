@@ -637,6 +637,25 @@
     const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
     if (signup) {
       const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
+      const scope = node('small','선택하면 마케팅 목적 개인정보 이용에도 함께 동의하며, 이메일·문자·카카오톡·앱 푸시 수신이 모두 켜집니다. 마이페이지에서 채널별로 변경할 수 있습니다.',
+        'portal-field-help',{id:'signup-advertising-scope'});
+      advertising.setAttribute('aria-describedby',scope.id);
+      box.append(scope);
+      // Undo only the marketing choice linked to this opt-in.
+      let linkedMarketing = false;
+      advertising.addEventListener('change',()=>{
+        if (advertising.checked) {
+          linkedMarketing = !marketing.checked;
+          marketing.checked = true;
+        } else if (linkedMarketing) {
+          marketing.checked = false;
+          linkedMarketing = false;
+        }
+      });
+      marketing.addEventListener('change',()=>{
+        linkedMarketing = false;
+        if (!marketing.checked) advertising.checked = false;
+      });
       function validate(error) {
         if (age.checked && terms.checked) return true;
         const missing = age.checked ? terms : age;
@@ -645,7 +664,7 @@
         return false;
       }
       const receipt = () => ({
-        version:'2.1',age_15_or_older:age.checked,terms_agreed:terms.checked,
+        version:'2.2',age_15_or_older:age.checked,terms_agreed:terms.checked,
         privacy_agreed:privacy.checked,marketing:marketing.checked,advertising:advertising.checked
       });
       return {box,validate,receipt,emailChoice};

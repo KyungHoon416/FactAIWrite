@@ -450,13 +450,20 @@ class SignupConfirmations(BaseModel):
 
 
 class SignupAcknowledgement(SignupConfirmations):
-    version: Literal["2.1"]
+    version: Literal["2.1", "2.2"]
     advertising: bool
 
+    @model_validator(mode="after")
+    def validate_advertising(self):
+        if self.version == "2.2" and self.advertising and not self.marketing:
+            raise ValueError("advertising requires marketing consent")
+        return self
+
     def active_choices(self) -> MarketingChoices:
-        # The signup form records one preference. Only explicit channel choices enable delivery.
+        # Only version 2.2 explicitly lists all four channels at signup.
+        enabled = self.version == "2.2" and self.advertising and self.marketing
         return MarketingChoices(version="1.0", marketing=self.marketing, advertising=self.advertising,
-                                email=False, sms=False, kakao=False, app_push=False)
+                                email=enabled, sms=enabled, kakao=enabled, app_push=enabled)
 
 
 class ChannelSignupAcknowledgement(SignupConfirmations):

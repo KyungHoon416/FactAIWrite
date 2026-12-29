@@ -430,6 +430,47 @@ test('account mismatch stays on the first screen without making a ticket', async
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
+for (const width of [1280,390]) test('signup channel choices and preferences after logout at '+width+'px',async t=>{
+  const {page,$,go}=await open(t,'#signup',width);
+  await fillSignup($,'channeltest');
+  await $('#auth-email').fill('channeltest@example.test');
+  assert.equal(await $('#signup-channels, [name^=channel_]').count(),0);
+  assert.equal(await $('[name=advertising]').isChecked(),false);
+  if (width===1280) await $('[name=marketing]').check();
+  await $('[name=advertising]').check();
+  assert.equal(await $('[name=marketing]').isChecked(),true);
+  await $('#auth-submit').click();
+  async function verify(selected) {
+    await page.waitForURL('**/#editor');
+    await $('#account-link').click();
+    await $('#account-tab-marketing').click();
+    await $('#advertising-channels').waitFor();
+    assert.equal(await $('#account-marketing [name=marketing]').isChecked(),true);
+    assert.deepEqual(await $('#advertising-channels input:checked').evaluateAll(inputs=>inputs.map(i=>i.name)),selected);
+  }
+  await verify(['email','sms','kakao','app_push']);
+  await $('#advertising-channels [name=email]').uncheck();
+  await $('#advertising-channels [name=app_push]').uncheck();
+  await $('#account-marketing fieldset:not([aria-busy])').waitFor();
+  if (width===390) await $('#account-dialog [aria-label="이전 화면"]').click();
+  await $('#account-tab-security').click();
+  await $('#logout-session').click();
+  await $('#confirm-real-logout').click();
+  await page.waitForURL('**/#editor');
+  await go('#login');
+  await $('#auth-id').fill('channeltest');
+  await $('#auth-password').fill('local-example-123');
+  await $('#auth-submit').click();
+  await verify(['sms','kakao']);
+  if (width===390) {
+    const marketing = $('#account-marketing [name=marketing]');
+    await marketing.uncheck();
+    await $('#account-marketing fieldset:not([aria-busy])').waitFor();
+    await $('#advertising-channels [name=email]').click();
+    assert.equal(await $('#advertising-channels input:checked').count(),0);
+  }
+});
+
 test('password reset needs a one-time code and stays inside the same dialog',async t=>{
   const {page,$,tickets}=await open(t,'#login?find=password',390);
   await $('#recovery-id').fill('sampleuser');

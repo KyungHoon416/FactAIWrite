@@ -227,7 +227,43 @@ class MemberData(unittest.TestCase):
         self.assertNotIn("private@example.test", result.text)
         self.assertNotIn("@id.factaiwrite.web.app", result.text)
 
-    def test_signup_advertising_consent_leaves_delivery_channels_off(self):
+    def test_signup_all_channels_and_saved_preferences_on_sign_in(self):
+        keys = ("email", "sms", "kakao", "app_push")
+        for uid, provider, marketing, advertising in (("none", "password", False, False),
+                                                       ("marketing", "password", True, False),
+                                                       ("both", "password", True, True),
+                                                       ("allfour", "google.com", True, True)):
+            with self.subTest(uid=uid):
+                self.auth.tokens[uid] = {"uid": uid, "email": uid+"@id.factaiwrite.web.app" if provider == "password"
+                                         else uid+"@example.test", "firebase": {"sign_in_provider": provider}}
+                ack = dict(version="2.2", age_15_or_older=True, terms_agreed=True, privacy_agreed=False,
+                           marketing=marketing, advertising=advertising)
+                signup = {"signup_acknowledgement": ack}
+                if advertising:
+                    invalid = {"signup_acknowledgement": {**ack, "marketing": False}}
+                    self.assertEqual(self.call("POST", "/api/session", uid, invalid).status_code, 422)
+                    self.assertFalse(self.db.collection("users").document(uid).get().exists)
+                response = self.call("POST", "/api/session", uid, signup)
+                self.assertEqual(response.status_code, 200, response.text)
+                initial = response.json()["marketing_choices"]
+                self.assertEqual(initial["advertising"], advertising)
+                self.assertEqual(initial["marketing"], marketing)
+                for key in keys:
+                    self.assertEqual(initial[key], advertising and marketing)
+                ref = self.db.collection("users").document(uid)
+                original = ref.get().get("signupAcknowledgement")
+                self.assertEqual({key: original[key] for key in ack}, ack)
+                changed = dict(version="1.0", marketing=True, advertising=True, email=False,
+                               sms=True, kakao=False, app_push=True)
+                self.assertEqual(self.call("PUT", "/api/account/marketing", uid,
+                                           {**changed, "marketing": False}).status_code, 422)
+                self.assertEqual(self.call("PUT", "/api/account/marketing", uid, changed).status_code, 200)
+                for body in ({}, signup):
+                    current = self.call("POST", "/api/session", uid, body).json()["marketing_choices"]
+                    self.assertEqual({key: current[key] for key in changed}, changed)
+                self.assertEqual(ref.get().get("signupAcknowledgement"), original)
+
+    def test_legacy_signup_advertising_consent_leaves_delivery_channels_off(self):
         self.auth.tokens["signup"] = {"uid": "signup", "firebase": {"sign_in_provider": "google.com"}}
         receipt = {"version": "2.1", "age_15_or_older": True, "terms_agreed": True,
                    "privacy_agreed": False, "marketing": True, "advertising": True}
