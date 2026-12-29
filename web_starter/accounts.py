@@ -52,12 +52,12 @@ def _name(value: str) -> str:
 class RecoveryLimits:
     """Separate small windows per instance, in addition to the gateway-wide limit."""
     def __init__(self):
-        self.recent = {"id": deque(), "lookup": deque(), "ticket": deque(), "reset": deque()}
+        self.recent = {"id": deque(), "email": deque(), "lookup": deque(), "ticket": deque(), "reset": deque()}
         self.key = secrets.token_bytes(32)
         self.lock = threading.Lock()
 
     def check(self, kind, value):
-        total, per_value = {"id": (40, 10), "lookup": (15, 5), "ticket": (10, 3), "reset": (15, 4)}[kind]
+        total, per_value = {"id": (40, 10), "email": (30, 8), "lookup": (15, 5), "ticket": (10, 3), "reset": (15, 4)}[kind]
         key = hashlib.blake2s(value.encode(), key=self.key).digest()
         with self.lock:
             now = time.monotonic()
@@ -209,6 +209,7 @@ class FirebaseBackend:
                 tx.update(ref, values)
             else:
                 if username and not social and contact_email and role == "member":
+                    self._require_free_email(tx, contact_email)
                     values["recoveryEmailLower"] = contact_email
                 values.update(displayName=display_name, status="active", planCode="free",
                               documentStorageConsent=None, documentCount=0, createdAt=now,
@@ -226,6 +227,28 @@ class FirebaseBackend:
         except self._auth.UserNotFoundError:
             return True
         return False
+
+    def email_available(self, email, transaction=None):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        users = self._db.collection("users")
+        # Include existing recovery addresses and consented social emails.
+        # Only check existence; no profile fields leave the database.
+        for field in ("recoveryEmailLower", "emailLower"):
+            query = users.where(filter=FieldFilter(field, "==", email)).select([]).limit(1)
+            if query.get(transaction=transaction):
+                return False
+        return True
+
+    def _require_free_email(self, tx, email):
+        # Two signups for an unused address initially match no user document.
+        # Serialize the check and write on a shared bucket, without storing addresses.
+        bucket = hashlib.sha256(email.encode()).hexdigest()[:2]
+        gate = self._db.collection("signupEmailLocks").document(bucket)
+        gate.get(transaction=tx)
+        if not self.email_available(email, tx):
+            raise HTTPException(409, "이미 사용 중인 이메일입니다.",
+                                headers={"X-Signup-Conflict": "contact-email"})
+        tx.set(gate, {"updatedAt": self._server_time})
 
     def find_username(self, display_name, email):
         from google.cloud.firestore_v1.base_query import FieldFilter
@@ -317,6 +340,8 @@ class FirebaseBackend:
             if (user.get("username") != username or user.get("status") != "active"
                     or user.get("mustChangePassword")):
                 raise HTTPException(403, "계정 상태를 확인해 주세요.")
+            if user.get("recoveryEmailLower") != contact:
+                self._require_free_email(tx, contact)
             tx.delete(self._db.collection("passwordRecovery").document(uid))
             tx.update(ref, {"recoveryEmailLower": contact, "updatedAt": self._server_time})
 
@@ -614,6 +639,14 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             return {"available": backend().id_available(req.username)}
         except Exception:
             raise HTTPException(503, "중복 확인을 할 수 없습니다.") from None
+
+    @router.post("/api/auth/email-availability", summary="가입 이메일 중복 확인")
+    def email_available(req: ContactRequest):
+        limits.check("email", req.contact_email)
+        try:
+            return {"available": backend().email_available(req.contact_email)}
+        except Exception:
+            raise HTTPException(503, "이메일 중복 확인을 할 수 없습니다.") from None
 
     @router.post("/api/auth/recovery/id", summary="이름과 이메일로 가입 아이디 일부 확인")
     def lookup(req: LookupRequest):

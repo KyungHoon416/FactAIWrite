@@ -139,6 +139,8 @@
 .fa-portal .portal-auth-tabs a[aria-current=page]{color:var(--blue);border-color:var(--blue)}
 .fa-portal .portal-auth-layout .portal-card>.portal-muted{font-size:14px}
 .fa-portal .portal-auth-layout .signup-id-status{font-size:13px;line-height:1.55}
+.fa-portal .signup-id-status:empty{display:none}
+.fa-portal .signup-id-status .portal-link{display:inline;min-height:0;margin-left:4px;color:var(--blue);font-size:inherit;white-space:nowrap}
 .fa-portal .signup-id-status[data-state=available]{color:#087451;font-weight:600}
 .fa-portal .signup-id-status[data-state=available]::before{content:"✓";margin-right:5px}
 .fa-portal .signup-id-status[data-state=checking]{color:var(--blue)}

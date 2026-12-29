@@ -567,6 +567,48 @@ class MemberData(unittest.TestCase):
         self.assertEqual(lookup.headers["cache-control"], "no-store")
         self.assertIsNone(self.db.collection("users").document("writer1").get().get("emailLower"))
 
+    def test_email_availability_and_duplicate_signup(self):
+        path = "/api/auth/email-availability"
+        contact = {"contact_email": "Writer@Example.Test"}
+        for bad in ({}, {"contact_email":"bad"}, {"contact_email":"a@id.factaiwrite.web.app"}):
+            self.assertEqual(self.call("POST", path, body=bad).status_code, 422)
+        self.assertEqual(self.call("POST", path, body=contact).json(), {"available":True})
+        for uid in ("writer", "other"):
+            self.auth.tokens[uid] = {"uid":uid, "email":uid+"@id.factaiwrite.web.app",
+                                     "firebase":{"sign_in_provider":"password"}}
+        body = {**SIGNUP, **contact, "display_name":"작성자"}
+        self.assertEqual(self.call("POST", "/api/session", "writer", body).status_code, 200)
+        taken = self.call("POST", path, body={"contact_email":"writer@example.test"})
+        self.assertEqual(taken.json(), {"available":False})
+        self.assertEqual(taken.headers["cache-control"], "no-store")
+        duplicate = self.call("POST", "/api/session", "other",
+                              {**body, "contact_email":"writer@example.test", "display_name":"다른 이름"})
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(duplicate.headers["x-signup-conflict"], "contact-email")
+        self.assertFalse(self.db.collection("users").document("other").get().exists)
+        self.assertEqual(self.call("PUT", "/api/account/recovery-email", "alice", contact).status_code, 409)
+        self.assertEqual(self.call("POST", "/api/auth/recovery/id", body={
+            "display_name":"작성자", "email":"writer@example.test"}).json(), {"masked_username":"wri****"})
+        self.db.collection("users").document("bob1").update({"emailLower":"social@example.test"})
+        self.assertEqual(self.call("POST", path, body={"contact_email":"SOCIAL@example.test"}).json(),
+                         {"available":False})
+
+    def test_simultaneous_email_signup_creates_one_member(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        gate = Barrier(2)
+        for uid in ("first", "second"):
+            self.auth.tokens[uid] = {"uid":uid, "email":uid+"@id.factaiwrite.web.app",
+                                     "firebase":{"sign_in_provider":"password"}}
+        def signup(uid):
+            gate.wait(timeout=5)
+            return self.call("POST", "/api/session", uid, {
+                **SIGNUP, "display_name":uid, "contact_email":"race@example.test"}).status_code
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(sorted(pool.map(signup, ("first", "second"))), [200,409])
+        self.assertEqual(sum(self.db.collection("users").document(uid).get().exists
+                             for uid in ("first", "second")), 1)
+
     def test_existing_account_registers_contact_only_after_fresh_password_auth(self):
         path, body = "/api/account/recovery-email", {"contact_email": "alice@example.test"}
         self.assertEqual(self.call("PUT", path, body=body).status_code, 401)
@@ -610,6 +652,12 @@ class MemberData(unittest.TestCase):
             self.assertEqual(r.status_code, 200 if i < 5 else 429)
         self.assertEqual(self.call("POST",path,body=query,headers={"origin":"https://other.test"}).status_code,403)
         self.assertEqual(self.call("POST","/api/auth/id-availability",body={"username":"aa"}).status_code,422)
+        email_path = "/api/auth/email-availability"
+        self.assertEqual(self.call("POST", email_path, body={"contact_email":"invalid"}).status_code, 422)
+        for i in range(9):
+            address = "Taken@example.test" if i % 2 else "taken@example.test"
+            r = self.call("POST", email_path, body={"contact_email":address})
+            self.assertEqual(r.status_code, 200 if i < 8 else 429)
         # Unregistered POST paths fall through to the read-only static mount.
         self.assertEqual(self.call("POST","/api/auth/recovery/password",body=query).status_code,405)
 

@@ -62,6 +62,8 @@
     });
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
+    if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'contact-email')
+      throw {status:409,code:'signup/contact-in-use',detail:'이미 사용 중인 이메일입니다.'};
     if (!response.ok) throw {status: response.status, emailProvider:response.headers?.get?.("X-Social-Email"), code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
     return includeHeaders ? {data, headers:response.headers} : data;
   }
@@ -298,6 +300,12 @@
       if (typeof result?.available !== 'boolean') throw new Error('아이디를 확인할 수 없습니다.');
       return result.available;
     },
+    async emailAvailable(email, signal) {
+      const response = await publicAccountRequest('/api/auth/email-availability', {contact_email:email.trim()}, signal);
+      const result = await response.json();
+      if (typeof result?.available !== 'boolean') throw new Error('이메일을 확인할 수 없습니다.');
+      return result.available;
+    },
     async verifyRecovery(id, email) {
       const body = {username:normalizeId(id),email:email.trim()};
       const response = await publicAccountRequest('/api/auth/recovery/check',body);
@@ -347,6 +355,15 @@
         if (user.uid !== auth.currentUser?.uid) return;
         profile = data; lastError = ''; pendingUid = null; pendingContact = null;
       } catch (error) {
+        // Only roll back the new Firebase identity on an explicit signup conflict.
+        // A timeout may mean the member was already saved.
+        if (error.code === 'signup/contact-in-use' && user && user.uid === auth.currentUser?.uid) {
+          pendingContact = null;
+          pendingUid = null;
+          try { await user.delete(); }
+          catch { if (auth.currentUser?.uid === user.uid) await auth.signOut(); }
+          user = null;
+        }
         if (user && user.uid === auth.currentUser?.uid) pendingUid = user.uid;
         throw error;
       } finally {

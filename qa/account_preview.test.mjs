@@ -134,8 +134,8 @@ test('keep original address, sign up with only required consent, then check dupl
   await page.reload();
   await page.goto(new URL('/pages/signup/#signup',page.url()).href);
   await $('#auth-id').fill('WRITER_TEST');
-  await $('#auth-id-help[data-state=taken]').waitFor();
-  assert.match(await $('#auth-id-help').textContent(),/이미 사용/);
+  await $('#auth-id-status[data-state=taken]').waitFor();
+  assert.match(await $('#auth-id-status').textContent(),/이미 사용/);
   assert.equal(posts.filter(r=>r.path==='/__local/register').length,1);
 });
 
@@ -149,29 +149,29 @@ test('delayed result cannot overwrite a newer ID and invalid IDs are not sent',a
     await route.fulfill({json:{available:false}});
   });
   await $('#auth-id').fill('9');
-  await $('#auth-id-help[data-state=invalid]').waitFor();
+  await $('#auth-id-status[data-state=invalid]').waitFor();
   const started = page.waitForRequest('**'+path);
   await $('#auth-id').fill('sampleuser');
   await started;
   await $('#auth-id').fill('another');
-  await $('#auth-id-help[data-state=available]').waitFor();
+  await $('#auth-id-status[data-state=available]').waitFor();
   held.resolve();
   await $('#auth-id').blur();
   assert.deepEqual(posts.filter(r=>r.path===path).map(r=>r.body),[{username:'sampleuser'},{username:'another'}]);
-  assert.match(await $('#auth-id-help').textContent(),/사용할 수 있는/);
+  assert.match(await $('#auth-id-status').textContent(),/사용할 수 있는/);
 });
 
 test('availability failure or duplicate prevents creation',async t=>{
   const {page,$,posts} = await open(t);
   await fillSignup($,'sampleuser');
-  await $('#auth-email').fill('sample@example.test');
-  await $('#auth-id-help[data-state=taken]').waitFor();
+  await $('#auth-email').fill('other@example.test');
+  await $('#auth-id-status[data-state=taken]').waitFor();
   await $('#auth-submit').click();
   await page.route('**/api/auth/id-availability',route=>route.fulfill({status:503,json:{}}));
   await $('#auth-id').fill('otheruser');
-  await $('#auth-id-help[data-state=error]').waitFor();
+  await $('#auth-id-status[data-state=error]').waitFor();
   await $('#auth-submit').click();
-  await $('#auth-id-help[data-state=error]').waitFor();
+  await $('#auth-id-status[data-state=error]').waitFor();
   assert.ok(!posts.some(r=>r.path==='/__local/register'));
 });
 
@@ -179,10 +179,10 @@ test('a registration conflict after a successful availability check keeps the fo
   const {page,$} = await open(t);
   await fillSignup($,'late_conflict');
   await $('#auth-email').fill('writer@example.test');
-  await $('#auth-id-help[data-state=available]').waitFor();
+  await $('#auth-id-status[data-state=available]').waitFor();
   await page.route('**/__local/register',route=>route.fulfill({status:409,json:{code:'auth/email-already-in-use'}}));
   await $('#auth-submit').click();
-  await $('#auth-id-help[data-state=taken]').waitFor();
+  await $('#auth-id-status[data-state=taken]').waitFor();
   assert.equal(await $('#auth-email').inputValue(),'writer@example.test');
   assert.ok(await $('#auth-submit').isEnabled());
 });
@@ -244,24 +244,97 @@ test('missing or incorrect name and incorrect email cannot reveal an ID',async t
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
-test('newly signed up accounts can find their ID and ambiguous matches get no hint',async t=>{
-  const {page,$,go} = await open(t);
-  for (const id of ['abc1','abc2']) {
-    await fillSignup($,id);
-    await $('#auth-email').fill('author@example.test');
-    await $('#auth-submit').click();
-    await page.waitForURL('**/#editor');
-    await page.reload();
-    await go('#login?find=id');
-    await lookup($,'테스트 회원','Author@example.test');
-    if (id==='abc1') {
-      assert.equal(await $('.recovery-result strong').innerText(),'ab****');
-      await go('#signup');
-    } else {
-      await page.getByText(/아이디를 확인할 수 없어요/).waitFor();
-      assert.equal(await $('.recovery-result').count(),0);
-    }
-  }
+
+for (const width of [1280,390]) test('signup keeps ID guidance and offers lookup on duplicate email at '+width+'px',async t=>{
+  const {page,$,posts} = await open(t,'#signup',width);
+  const help='영문 소문자, 숫자, 밑줄(_)을 사용해 4~20자로 입력해 주세요.';
+  assert.equal(await $('#auth-id-help').innerText(),help);
+  await fillSignup($,'sampleuser');
+  await $('#auth-email').fill('Sample@example.test');
+  await $('#auth-id-status[data-state=taken]').waitFor();
+  assert.equal(await $('#auth-id-status').innerText(),'이미 사용 중인 아이디입니다.');
+  assert.equal(await $('#auth-id-help').innerText(),help);
+  await $('#auth-id').fill('another');
+  await $('#auth-id-status[data-state=available]').waitFor();
+  assert.equal(await $('#auth-id-help').innerText(),help);
+  await $('#auth-email-status[data-state=taken]').waitFor();
+  await $('#auth-submit').click();
+  assert.ok(!posts.some(r=>r.path==='/__local/register'||r.path==='/api/auth/recovery/id'));
+  assert.equal(await $('#auth-email-status a').innerText(),'아이디 찾기');
+  await $('#auth-email-status a').click();
+  assert.equal(await $('.recovery-result strong').innerText(),'sam****');
+  assert.equal(new URL(page.url()).hash,'#login?find=id');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('duplicate email on a new account keeps lookup editable if name is wrong',async t=>{
+  const {page,$,go,posts} = await open(t);
+  await fillSignup($,'abc1');
+  await $('#auth-email').fill('author@example.test');
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+  await page.reload();
+  await go('#signup');
+  await fillSignup($,'abc2');
+  await $('#auth-name').fill('다른 이름');
+  await $('#auth-email').fill('Author@example.test');
+  await $('#auth-email-status a').click();
+  await page.getByText(/아이디를 확인할 수 없어요/).waitFor();
+  assert.equal(await $('.recovery-result').count(),0);
+  assert.equal(await $('#recovery-name').inputValue(),'다른 이름');
+  assert.equal((await $('#recovery-email').inputValue()).toLowerCase(),'author@example.test');
+  await $('#recovery-name').fill('테스트 회원');
+  await $('.auth-recovery button[type=submit]').click();
+  assert.equal(await $('.recovery-result strong').innerText(),'ab****');
+  assert.equal(posts.filter(r=>r.path==='/__local/register').length,1);
+});
+
+test('duplicate email alone opens lookup without submitting an empty name',async t=>{
+  const {$,posts}=await open(t);
+  await $('#auth-email').fill('sample@example.test');
+  await $('#auth-email-status a').click();
+  assert.equal(await $('#recovery-name').inputValue(),'');
+  assert.equal(await $('#recovery-email').inputValue(),'sample@example.test');
+  assert.ok(!posts.some(r=>r.path==='/api/auth/recovery/id'));
+});
+
+test('email checks ignore stale results and prevent signup on failure',async t=>{
+  const {page,$,posts}=await open(t);
+  const path='**/api/auth/email-availability', held=Promise.withResolvers();
+  await page.route(path,async route=>{
+    const email=route.request().postDataJSON().contact_email;
+    if (email==='fail@example.test') return route.fulfill({status:503,json:{}});
+    if (email!=='sample@example.test') return route.fallback();
+    await held.promise;
+    await route.fulfill({json:{available:false}});
+  });
+  await fillSignup($,'writer123');
+  const started=page.waitForRequest(path);
+  await $('#auth-email').fill('sample@example.test');
+  await started;
+  await $('#auth-email').fill('another@example.test');
+  await $('#auth-email-status[data-state=available]').waitFor();
+  held.resolve();
+  await $('#auth-email').blur();
+  assert.equal(await $('#auth-email-status a').count(),0);
+  await $('#auth-email').fill('fail@example.test');
+  await $('#auth-submit').click();
+  await $('#auth-email-status[data-state=error]').waitFor();
+  assert.ok(!posts.some(r=>r.path==='/__local/register'));
+});
+
+test('an email conflict at save time releases only the provisional login for retry',async t=>{
+  const {page,$,posts}=await open(t);
+  await page.route('**/api/auth/email-availability',route=>route.fulfill({json:{available:true}}));
+  await fillSignup($,'conflict123');
+  await $('#auth-email').fill('sample@example.test');
+  await $('#auth-submit').click();
+  await $('#auth-email-status[data-state=taken] a').waitFor();
+  assert.equal(posts.filter(r=>r.path==='/__local/discard').length,1);
+  await fillSignup($,'conflict123');
+  await $('#auth-email').fill('new@example.test');
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
 });
 
 test('unexpected unmasked response is never shown and throttling allows retry later', async t=>{

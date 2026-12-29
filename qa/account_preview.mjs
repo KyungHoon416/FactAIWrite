@@ -28,7 +28,8 @@ function previewSDK() {
   }
   async function start(action,email,password) {
     const {uid,token} = await request(action,{username:email.split('@')[0],password});
-    const user = {uid,email,async getIdToken(){return token;},async updateProfile(){}};
+    const user = {uid,email,async getIdToken(){return token;},async updateProfile(){},
+      async delete(){await request('discard',{token});await service.signOut();}};
     service.currentUser = user;
     await notify(user);
     return {user};
@@ -111,6 +112,18 @@ export function accountPreview({tickets = new Map()} = {}) {
       if (!validId) return json({},400);
       return json({available:!accounts.has(username)});
     }
+    const emailTaken=address=>[...accounts.values()].some(user=>user.email?.toLowerCase()===address.toLowerCase());
+    if (path==='/api/auth/email-availability') {
+      if (!validEmail(body.contact_email)) return json({},400);
+      return json({available:!emailTaken(body.contact_email)});
+    }
+    if (path==='/__local/discard') {
+      const id=sessions.get(body.token);
+      if (!id || accounts.get(id)?.email) return json({},403);
+      accounts.delete(id);
+      sessions.delete(body.token);
+      return json({});
+    }
     if (path==='/__local/register' || path==='/__local/login') {
       if (!validId || !validPassword) return json({code:'auth/invalid-credential'},400);
       if (path==='/__local/register') {
@@ -140,6 +153,10 @@ export function accountPreview({tickets = new Map()} = {}) {
         const ack=body.signup_acknowledgement;
         if (!ack?.age_15_or_older || !ack.terms_agreed) return json({},428);
         if (!validEmail(body.contact_email) || !validName(body.display_name)) return json({},400);
+        if (emailTaken(body.contact_email)) {
+          res.setHeader('X-Signup-Conflict','contact-email');
+          return json({detail:'이미 사용 중인 이메일입니다.'},409);
+        }
         user.email=body.contact_email;
         user.name=body.display_name.trim().normalize();
       }
