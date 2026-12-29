@@ -430,13 +430,14 @@ test('account mismatch stays on the first screen without making a ticket', async
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
-for (const width of [1280,390]) test('signup name blocks single characters and isolated jamo at '+width+'px',async t=>{
+for (const width of [1280,390]) test('signup name blocks single letters, jamo, numbers and symbols at '+width+'px',async t=>{
   const {page,$,posts}=await open(t,'#signup',width);
   const name=$('#auth-name'), error=$('#auth-name-error');
   assert.equal(await error.isVisible(),false);
   await fillSignup($,'namecheck');
   await $('#auth-email').fill('namecheck@example.test');
-  for (const value of ['김','  김  ','ㅁOㅈ','이ㄱ수','김ᅡ','가\u200b','A','😀']) {
+  for (const value of ['김','  김  ','ㅁOㅈ','이ㄱ수','김ᅡ','가\u200b','A','😀',
+    '123','김민1','김２민','김민!','홍@길동','A_B','Lee-Jin','김민😀','김\u200b민','김\t민']) {
     await name.fill(value);
     assert.equal(await error.textContent(),'이름을 올바르게 입력해 주세요.');
     assert.ok(await error.isVisible());
@@ -445,8 +446,10 @@ for (const width of [1280,390]) test('signup name blocks single characters and i
     assert.ok(await $('#auth-name:focus').isVisible());
   }
   assert.equal(posts.some(r=>r.path==='/__local/register'),false);
-  await name.fill('Li');
-  assert.equal(await error.isVisible(),false);
+  for (const value of ['Li','Kim Min','Jose\u0301','김민','王小明']) {
+    await name.fill(value);
+    assert.equal(await error.isVisible(),false);
+  }
   await name.evaluate(input=>{
     input.value='김ㅁ';
     input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));

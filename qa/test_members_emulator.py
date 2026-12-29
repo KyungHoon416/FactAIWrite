@@ -610,7 +610,8 @@ class MemberData(unittest.TestCase):
                                         "firebase":{"sign_in_provider":"password"}}
         ref = self.db.collection("users").document("nametest")
         body = {**SIGNUP, "contact_email":"nametest@example.test"}
-        for name in ("김", "  김  ", "ㅁOㅈ", "홍길ㄷ", "홍ᄀ동", "김\u200b", "김\uffa1"):
+        for name in ("김", "  김  ", "ㅁOㅈ", "홍길ㄷ", "홍ᄀ동", "김\u200b", "김\uffa1",
+                     "123", "김민1", "김２민", "김민!", "홍@길동", "A_B", "Lee-Jin", "김민😀", "김\u200b민", "김\t민"):
             response = self.call("POST", "/api/session", "nametest", {**body, "display_name":name})
             self.assertEqual(response.status_code, 422, name)
             self.assertEqual(response.json()["detail"], "이름을 올바르게 입력해 주세요.")

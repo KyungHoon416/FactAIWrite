@@ -13,11 +13,12 @@
   const idToEmail = id => normalizeId(id) + '@' + ID_DOMAIN;
   // Modern, compatibility, extended and halfwidth Hangul jamo.
   const HANGUL_JAMO = /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]/u;
+  // Count letters, allowing ordinary spaces and accents attached to a letter.
+  const SIGNUP_NAME = /^(?:\p{L}[\p{Mn}\p{Mc}]* *){2,}$/u;
   function signupNameError(value) {
     const name = value.trim();
     if (!name) return '이름을 입력해 주세요.';
-    const visible = name.normalize('NFC').replace(/[\p{M}\p{Cf}]/gu, '').trim();
-    return HANGUL_JAMO.test(name) || Array.from(visible).length < 2
+    return HANGUL_JAMO.test(name) || !SIGNUP_NAME.test(name.normalize('NFC'))
       ? '이름을 올바르게 입력해 주세요.' : '';
   }
   const listeners = new Set();

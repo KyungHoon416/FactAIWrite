@@ -52,9 +52,17 @@ def _name(value: str) -> str:
 
 def _validate_signup_name(value: str) -> None:
     # Match signupNameError in auth.js without changing legacy account lookup.
-    visible = "".join(ch for ch in _name(value)
-                      if not unicodedata.category(ch).startswith("M") and unicodedata.category(ch) != "Cf")
-    if HANGUL_JAMO.search(value) or len(visible.strip()) < 2:
+    letters = 0
+    after_letter = False
+    for ch in _name(value):
+        if ch.isalpha():
+            letters += 1
+            after_letter = True
+        elif ch == " ":
+            after_letter = False
+        elif not after_letter or unicodedata.category(ch) not in ("Mn", "Mc"):
+            raise HTTPException(422, "이름을 올바르게 입력해 주세요.")
+    if HANGUL_JAMO.search(value) or letters < 2:
         raise HTTPException(422, "이름을 올바르게 입력해 주세요.")
 
 
