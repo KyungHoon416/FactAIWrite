@@ -50,7 +50,7 @@ def _name(value: str) -> str:
     return unicodedata.normalize("NFC", value.strip())
 
 
-def _validate_signup_name(value: str) -> None:
+def _validate_display_name(value: str) -> None:
     # Match signupNameError in auth.js without changing legacy account lookup.
     letters = 0
     after_letter = False
@@ -735,7 +735,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         role = token.get("role") if token.get("role") in ROLES else "member"
         provider = _sign_in_provider(token)
         if req.signup_acknowledgement and role == "member" and provider == "password":
-            _validate_signup_name(req.display_name or "")
+            _validate_display_name(req.display_name or "")
         try:
             contact = {}
             if req.contact_email is not None:
@@ -776,6 +776,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
 
     @router.post("/api/account/profile", summary="표시 이름 변경")
     def profile(req: ProfileRequest, token=Depends(claims)):
+        _validate_display_name(req.display_name)
         try:
             data = backend().update_display_name(token["uid"], req.display_name)
         except HTTPException:

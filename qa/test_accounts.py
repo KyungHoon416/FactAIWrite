@@ -189,10 +189,16 @@ class AccountRoutes(unittest.TestCase):
         self.assertEqual(self.post("/api/session").status_code, 403)
 
     def test_profile_update_validation(self):
-        self.post("/api/session")
+        self.post("/api/session", {"display_name": "기존 이름"})
         self.assertEqual(self.post("/api/account/profile", {"display_name": "   "}).status_code, 422)
         self.assertEqual(self.post("/api/account/profile", {"display_name": "가" * 41}).status_code, 422)
-        r = self.post("/api/account/profile", {"display_name": "바뀐 이름"})
+        for name in ("김", "  김  ", "ㅁOㅈ", "김ᅡ민", "홍길동1", "김２민", "홍@길동", "A_B", "김민😀"):
+            with self.subTest(name=name):
+                response = self.post("/api/account/profile", {"display_name": name})
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(response.json()["detail"], "이름을 올바르게 입력해 주세요.")
+                self.assertEqual(self.backend.users["u1"]["displayName"], "기존 이름")
+        r = self.post("/api/account/profile", {"display_name": "  바뀐 이름  "})
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(r.json()["display_name"], "바뀐 이름")
 

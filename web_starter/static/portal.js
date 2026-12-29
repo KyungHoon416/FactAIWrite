@@ -133,7 +133,7 @@
     }
     return {wrap, input};
   }
-  function watchSignupName({input, wrap}) {
+  function watchDisplayName({input, wrap}) {
     const error = node('small', '', 'portal-form-error', {id:input.id+'-error', 'aria-live':'polite'});
     wrap.append(error);
     input.setAttribute('aria-describedby', error.id);
@@ -567,7 +567,7 @@
       fields.name = inputField('이름', 'demo-name', {placeholder:'체험에 사용할 이름', maxLength:40});
       form.append(fields.name.wrap);
     }
-    const validateName = signup && watchSignupName(fields.name);
+    const validateName = signup && watchDisplayName(fields.name);
     fields.email = inputField('이메일 형식 확인', 'demo-email', {type:'email', value:'demo@example.test', maxLength:120,
       help:'예시 주소를 사용해도 됩니다. 확인 메일은 발송하지 않습니다.'});
     fields.password = inputField('체험용 비밀번호', 'demo-password', {type:'password', revealable:true, placeholder:'8자 이상의 체험용 문자열',
@@ -972,7 +972,7 @@
         attributes:{autocomplete:'name'}});
       form.append(fields.name.wrap);
     }
-    const validateName = signup && watchSignupName(fields.name);
+    const validateName = signup && watchDisplayName(fields.name);
     fields.id = inputField('아이디', 'auth-id', {maxLength:20, placeholder: signup ? '영문 소문자, 4~20자' : '',
       help: signup ? '영문 소문자, 숫자, 밑줄(_)을 사용해 4~20자로 입력해 주세요.' : '',
       attributes:{autocomplete:'username', autocapitalize:'none', spellcheck:'false'}});
@@ -1335,13 +1335,17 @@
     const rename = button('이름 변경', () => {
         openModal('표시 이름 변경', '화면에 보이는 이름을 바꿉니다.', (body, dialog) => {
           const field = inputField('이름', 'rename-account', {value:name, maxLength:40});
+          const validateName = watchDisplayName(field);
           const form = add(node('form', null, 'portal-form'), field.wrap);
           const error = node('p', '', 'portal-form-error', {role:'alert'});
+          field.input.addEventListener('input', () => { error.textContent = ''; });
           add(form, error, node('button', '저장', '', {type:'submit'}));
           form.addEventListener('submit', async event => {
             event.preventDefault();
+            if (field.input.disabled) return;
+            error.textContent = '';
+            if (!validateName()) return field.input.focus();
             const value = field.input.value.trim();
-            if (!value) { error.textContent = '이름을 입력해 주세요.'; return; }
             busyForm(form, true);
             try { await window.HWTAuth.updateName(value); dialog.close(); notify('이름을 변경했습니다.'); }
             catch (failure) { busyForm(form, false); error.textContent = failure.message; }

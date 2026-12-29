@@ -21,6 +21,11 @@
     return HANGUL_JAMO.test(name) || !SIGNUP_NAME.test(name.normalize('NFC'))
       ? '이름을 올바르게 입력해 주세요.' : '';
   }
+  function checkedDisplayName(value) {
+    const detail = signupNameError(value);
+    if (detail) throw {detail};
+    return value.trim();
+  }
   const listeners = new Set();
   let localDemo = false, betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
@@ -352,9 +357,7 @@
       await auth.signInWithEmailAndPassword(idToEmail(id), password);
     }),
     signUp: (name, id, password, acknowledgement, contactEmail) => guarded(async () => {
-      name = name.trim();
-      const nameError = signupNameError(name);
-      if (nameError) throw {detail:nameError};
+      name = checkedDisplayName(name);
       if (!ID_PATTERN.test(normalizeId(id))) throw {code:'auth/invalid-email'};
       if (accountRecovery && !contactEmail?.trim()) throw {detail:'이메일을 입력해 주세요.'};
       signingUp = true;
@@ -421,6 +424,7 @@
       emit();
     }),
     updateName: name => guarded(async () => {
+      name = checkedDisplayName(name);
       profile = {...profile, ...await api('/api/account/profile', {display_name: name})};
       await auth.currentUser.updateProfile({displayName: name});
       emit();

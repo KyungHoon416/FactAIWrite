@@ -622,6 +622,19 @@ class MemberData(unittest.TestCase):
         ref.update({"displayName":"김"})
         self.assertEqual(self.call("POST", "/api/session", "nametest", {}).status_code, 200)
 
+    def test_profile_name_validation_preserves_existing_member(self):
+        ref = self.db.collection("users").document("alice1")
+        ref.update({"displayName": "김"})
+        original = ref.get().to_dict()
+        for name in ("김", "ㅁOㅈ", "김민1", "홍@길동"):
+            response = self.call("POST", "/api/account/profile", "alice", {"display_name": name})
+            self.assertEqual(response.status_code, 422, name)
+            self.assertEqual(ref.get().to_dict(), original)
+        response = self.call("POST", "/api/account/profile", "alice", {"display_name": "  김민  "})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(ref.get().get("displayName"), "김민")
+        self.assertEqual(self.call("POST", "/api/session", "alice", {}).json()["display_name"], "김민")
+
     def test_email_availability_and_duplicate_signup(self):
         path = "/api/auth/email-availability"
         contact = {"contact_email": "Writer@Example.Test"}
