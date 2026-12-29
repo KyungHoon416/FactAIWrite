@@ -139,6 +139,71 @@ test('keep original address, sign up with only required consent, then check dupl
   assert.equal(posts.filter(r=>r.path==='/__local/register').length,1);
 });
 
+for (const width of [1280,390]) test('signup ID rejects typed and pasted whitespace at '+width+'px',async t=>{
+  const {page,$,posts} = await open(t,'#signup',width);
+  const id=$('#auth-id'), status=$('#auth-id-status');
+  async function blocked(expected) {
+    assert.equal(await id.inputValue(),expected);
+    assert.equal(await status.innerText(),'아이디에 공백을 사용할 수 없습니다.');
+    assert.equal(await id.getAttribute('aria-invalid'),'true');
+    assert.ok((await status.boundingBox()).y >= (await id.boundingBox()).y + (await id.boundingBox()).height);
+  }
+  await id.press('Space');
+  await blocked('');
+  await fillSignup($,'valid_id');
+  await $('#auth-email').fill('valid@example.test');
+  await $('#auth-id-status[data-state=available]').waitFor();
+  await id.press('Home');
+  await id.press('ArrowRight');
+  await id.press('Space');
+  await blocked('valid_id');
+  await id.press('End');
+  await id.press('Space');
+  await blocked('valid_id');
+  for (const text of [' otherid','other id','otherid ','a\tb','a\nb','a\u00a0b','a\u3000b','a'.repeat(20)+' ']) {
+    await id.selectText();
+    const allowed=await id.evaluate((input,text)=>{
+      const data=new DataTransfer();
+      data.setData('text/plain',text);
+      return input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true}));
+    },text);
+    assert.equal(allowed,false);
+    await blocked('valid_id');
+  }
+  await id.evaluate(input=>{
+    input.value='bad id';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await $('#auth-submit').click();
+  await blocked('valid_id');
+  assert.ok(!posts.some(r=>r.path==='/__local/register'));
+  await id.fill('sampleuser');
+  await $('#auth-id-status[data-state=taken]').waitFor();
+  await id.fill('fixed_id');
+  await $('#auth-id-status[data-state=available]').waitFor();
+  assert.equal(await id.getAttribute('aria-invalid'),null);
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+});
+
+test('signup ID whitespace warning survives a delayed duplicate check',async t=>{
+  const {page,$}=await open(t);
+  const path='**/api/auth/id-availability', held=Promise.withResolvers();
+  await page.route(path,async route=>{
+    await held.promise;
+    await route.fulfill({json:{available:false}});
+  });
+  const started=page.waitForRequest(path);
+  await $('#auth-id').fill('sampleuser');
+  await started;
+  const aborted=page.waitForEvent('requestfailed',req=>req.url().endsWith('/id-availability'));
+  await $('#auth-id').press('Space');
+  held.resolve();
+  await aborted;
+  await $('#auth-id').blur();
+  assert.equal(await $('#auth-id-status').innerText(),'아이디에 공백을 사용할 수 없습니다.');
+});
+
 test('delayed result cannot overwrite a newer ID and invalid IDs are not sent',async t=>{
   const {page,$,posts} = await open(t);
   const path = '/api/auth/id-availability';

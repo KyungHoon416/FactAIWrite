@@ -259,6 +259,30 @@
       controller?.abort();
       controller = null;
     }
+    let lastId = '', spaceRejected = false;
+    function rejectSpace() {
+      cancel();
+      checked = '';
+      spaceRejected = true;
+      show('invalid','아이디에 공백을 사용할 수 없습니다.');
+    }
+    // Autofill and some mobile keyboards can bypass cancelable beforeinput.
+    function restoreIfSpaced() {
+      if (!/\s/u.test(input.value)) return false;
+      input.value = lastId;
+      rejectSpace();
+      return true;
+    }
+    if (!isEmail) {
+      // Check the full paste before the browser removes newlines or truncates it.
+      function guard(event, text) {
+        if (!/\s/u.test(text || '')) return;
+        event.preventDefault();
+        rejectSpace();
+      }
+      input.addEventListener('paste', event => guard(event,event.clipboardData?.getData('text/plain')));
+      input.addEventListener('beforeinput', event => guard(event,event.data));
+    }
     async function check() {
       cancel();
       const candidate = value();
@@ -291,6 +315,12 @@
       }
     }
     input.addEventListener('input', () => {
+      if (!isEmail) {
+        if (restoreIfSpaced()) return;
+        lastId = input.value;
+        spaceRejected = false;
+        if (!auth.accountRecovery) return show('','');
+      }
       cancel();
       checked = '';
       if (!value() || (isEmail && !field.formatValid)) return show('','');
@@ -299,10 +329,11 @@
       timer = setTimeout(check,350);
     });
     input.addEventListener('blur', () => {
-      if (!isEmail) input.value = value();
+      if (!isEmail && !restoreIfSpaced()) lastId = input.value = value();
       if (status.dataset.state === 'taken' && checked === value()) input.setAttribute('aria-invalid','true');
     });
     return {check, get taken() { return status.dataset.state === 'taken' && checked === value(); },
+      hasSpaceError:() => restoreIfSpaced() || spaceRejected,
       conflict:() => { checked=value(); show('taken',taken); }};
   }
   function selectField(label, fieldId, options, selected) {
@@ -910,7 +941,8 @@
     fields.password = inputField('비밀번호', 'auth-password', {type:'password', revealable:signup, maxLength:128,
       placeholder: signup ? '8자 이상' : '', attributes:{autocomplete: signup ? 'new-password' : 'current-password'}});
     const validatePassword = signup && watchSignupPassword(fields.password);
-    const availability = signup && auth.accountRecovery && watchSignupAvailability(fields.id);
+    const idStatus = signup && watchSignupAvailability(fields.id);
+    const availability = auth.accountRecovery && idStatus;
     const email = availability && contactEmailField('auth-email');
     const emailAvailability = email && watchSignupAvailability(email,fields.name.input);
     if (email) email.wrap.append(node('small','계정 복구에 사용할 이메일을 직접 입력해 주세요.','portal-field-help'));
@@ -934,13 +966,14 @@
       if (submit.disabled) return;
       error.textContent = '';
       Object.values(fields).forEach(field => {
-        if (field !== fields.id || !availability) field.input.removeAttribute('aria-invalid');
+        if (field !== fields.id || !idStatus) field.input.removeAttribute('aria-invalid');
       });
       const passwordValid = !signup || validatePassword();
       const loginId = fields.id.input.value.trim().toLowerCase();
       const password = fields.password.input.value;
       const name = signup ? fields.name.input.value.trim() : '';
       if (signup && !name) return fail(fields.name, '이름을 입력해 주세요.');
+      if (signup && idStatus.hasSpaceError()) return fields.id.input.focus();
       if (availability && !auth.validId(loginId)) {
         await availability.check();
         return fields.id.input.focus();
