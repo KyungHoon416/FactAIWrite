@@ -21,6 +21,7 @@ from web_starter.plan_dates import active_grant
 from pydantic import SecretStr, AfterValidator, BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
 DISPLAY_NAME_MAX = 40
+HANGUL_JAMO = re.compile(r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]")
 # ID + password accounts use <id>@ID_DOMAIN as their Firebase email (see auth.js).
 ID_DOMAIN = "id.factaiwrite.web.app"
 
@@ -47,6 +48,14 @@ ContactEmail = Annotated[StrictStr, Field(max_length=254), AfterValidator(_conta
 
 def _name(value: str) -> str:
     return unicodedata.normalize("NFC", value.strip())
+
+
+def _validate_signup_name(value: str) -> None:
+    # Match signupNameError in auth.js without changing legacy account lookup.
+    visible = "".join(ch for ch in _name(value)
+                      if not unicodedata.category(ch).startswith("M") and unicodedata.category(ch) != "Cf")
+    if HANGUL_JAMO.search(value) or len(visible.strip()) < 2:
+        raise HTTPException(422, "이름을 올바르게 입력해 주세요.")
 
 
 class RecoveryLimits:
@@ -716,14 +725,16 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     def session(req: SessionRequest, token=Depends(claims)):
         name = req.display_name or token.get("name") or ""
         role = token.get("role") if token.get("role") in ROLES else "member"
+        provider = _sign_in_provider(token)
+        if req.signup_acknowledgement and role == "member" and provider == "password":
+            _validate_signup_name(req.display_name or "")
         try:
             contact = {}
             if req.contact_email is not None:
                 if (not req.signup_acknowledgement or not req.display_name or role == "admin"
-                        or not split_identity(token.get("email"))[0] or _sign_in_provider(token) != "password"):
+                        or not split_identity(token.get("email"))[0] or provider != "password"):
                     raise HTTPException(422, "아이디 가입 정보를 확인해 주세요.")
                 contact["contact_email"] = req.contact_email
-            provider = _sign_in_provider(token)
             email = token.get(CUSTOM_EMAIL_CLAIMS.get(provider, "email"))
             if req.social_email_agreed is not None:
                 if (provider not in EMAIL_CHOICE_PROVIDERS or role == "admin"

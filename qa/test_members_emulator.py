@@ -121,7 +121,7 @@ class MemberData(unittest.TestCase):
             account_router=router)
         self.client = TestClient(self.app, client=("203.0.113.7", 5000))
         for who in ("alice", "bob", "admin"):
-            self.assertEqual(self.call("POST", "/api/session", who, SIGNUP).status_code, 200)
+            self.assertEqual(self.call("POST", "/api/session", who, {**SIGNUP, "display_name": who}).status_code, 200)
 
     def test_public_operator_admin_write_and_conflict(self):
         public = "/api/operator-info"
@@ -239,8 +239,10 @@ class MemberData(unittest.TestCase):
                 ack = dict(version="2.2", age_15_or_older=True, terms_agreed=True, privacy_agreed=False,
                            marketing=marketing, advertising=advertising)
                 signup = {"signup_acknowledgement": ack}
+                if provider == "password":
+                    signup["display_name"] = "테스트 회원"
                 if advertising:
-                    invalid = {"signup_acknowledgement": {**ack, "marketing": False}}
+                    invalid = {**signup, "signup_acknowledgement": {**ack, "marketing": False}}
                     self.assertEqual(self.call("POST", "/api/session", uid, invalid).status_code, 422)
                     self.assertFalse(self.db.collection("users").document(uid).get().exists)
                 response = self.call("POST", "/api/session", uid, signup)
@@ -602,6 +604,22 @@ class MemberData(unittest.TestCase):
         self.assertEqual(lookup.json(), {"masked_username": "wri****"})
         self.assertEqual(lookup.headers["cache-control"], "no-store")
         self.assertIsNone(self.db.collection("users").document("writer1").get().get("emailLower"))
+
+    def test_signup_rejects_invalid_names_before_creating_member(self):
+        self.auth.tokens["nametest"] = {"uid":"nametest", "email":"nametest@id.factaiwrite.web.app",
+                                        "firebase":{"sign_in_provider":"password"}}
+        ref = self.db.collection("users").document("nametest")
+        body = {**SIGNUP, "contact_email":"nametest@example.test"}
+        for name in ("김", "  김  ", "ㅁOㅈ", "홍길ㄷ", "홍ᄀ동", "김\u200b", "김\uffa1"):
+            response = self.call("POST", "/api/session", "nametest", {**body, "display_name":name})
+            self.assertEqual(response.status_code, 422, name)
+            self.assertEqual(response.json()["detail"], "이름을 올바르게 입력해 주세요.")
+            self.assertFalse(ref.get().exists)
+        result = self.call("POST", "/api/session", "nametest", {**body, "display_name":"  김민  "})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(ref.get().get("displayName"), "김민")
+        ref.update({"displayName":"김"})
+        self.assertEqual(self.call("POST", "/api/session", "nametest", {}).status_code, 200)
 
     def test_email_availability_and_duplicate_signup(self):
         path = "/api/auth/email-availability"

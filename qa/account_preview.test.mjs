@@ -430,6 +430,38 @@ test('account mismatch stays on the first screen without making a ticket', async
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });
 
+for (const width of [1280,390]) test('signup name blocks single characters and isolated jamo at '+width+'px',async t=>{
+  const {page,$,posts}=await open(t,'#signup',width);
+  const name=$('#auth-name'), error=$('#auth-name-error');
+  assert.equal(await error.isVisible(),false);
+  await fillSignup($,'namecheck');
+  await $('#auth-email').fill('namecheck@example.test');
+  for (const value of ['김','  김  ','ㅁOㅈ','이ㄱ수','김ᅡ','가\u200b','A','😀']) {
+    await name.fill(value);
+    assert.equal(await error.textContent(),'이름을 올바르게 입력해 주세요.');
+    assert.ok(await error.isVisible());
+    assert.equal(await name.getAttribute('aria-invalid'),'true');
+    await $('#auth-submit').click();
+    assert.ok(await $('#auth-name:focus').isVisible());
+  }
+  assert.equal(posts.some(r=>r.path==='/__local/register'),false);
+  await name.fill('Li');
+  assert.equal(await error.isVisible(),false);
+  await name.evaluate(input=>{
+    input.value='김ㅁ';
+    input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+  });
+  assert.equal(await error.isVisible(),false);
+  await name.dispatchEvent('compositionend');
+  assert.ok(await error.isVisible());
+  await name.fill('  김민  ');
+  assert.equal(await error.isVisible(),false);
+  assert.equal(await name.getAttribute('aria-invalid'),null);
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+  assert.equal(posts.find(r=>r.path==='/api/session').body.display_name,'김민');
+});
+
 for (const width of [1280,390]) test('signup channel choices and preferences after logout at '+width+'px',async t=>{
   const {page,$,go}=await open(t,'#signup',width);
   await fillSignup($,'channeltest');

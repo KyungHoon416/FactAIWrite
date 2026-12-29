@@ -133,6 +133,23 @@
     }
     return {wrap, input};
   }
+  function watchSignupName({input, wrap}) {
+    const error = node('small', '', 'portal-form-error', {id:input.id+'-error', 'aria-live':'polite'});
+    wrap.append(error);
+    input.setAttribute('aria-describedby', error.id);
+    function validate() {
+      const message = auth.signupNameError(input.value);
+      if (error.textContent !== message) error.textContent = message;
+      if (message) input.setAttribute('aria-invalid','true');
+      else input.removeAttribute('aria-invalid');
+      return !message;
+    }
+    input.addEventListener('input', event => {
+      if (!event.isComposing) validate();
+    });
+    input.addEventListener('compositionend', validate);
+    return validate;
+  }
   function watchSignupPassword({input, wrap}) {
     const error = node('small', '', 'portal-form-error', {id:input.id+'-error', 'aria-live':'polite'});
     wrap.append(error);
@@ -550,6 +567,7 @@
       fields.name = inputField('이름', 'demo-name', {placeholder:'체험에 사용할 이름', maxLength:40});
       form.append(fields.name.wrap);
     }
+    const validateName = signup && watchSignupName(fields.name);
     fields.email = inputField('이메일 형식 확인', 'demo-email', {type:'email', value:'demo@example.test', maxLength:120,
       help:'예시 주소를 사용해도 됩니다. 확인 메일은 발송하지 않습니다.'});
     fields.password = inputField('체험용 비밀번호', 'demo-password', {type:'password', revealable:true, placeholder:'8자 이상의 체험용 문자열',
@@ -573,7 +591,7 @@
         field.input.setAttribute('aria-describedby','auth-error'); field.input.focus();
       };
       const email = fields.email.input.value.trim();
-      if (signup && !fields.name.input.value.trim()) return fail(fields.name,'체험에 사용할 이름을 입력해 주세요.');
+      if (signup && !validateName()) return fields.name.input.focus();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(fields.email,'이메일 형식을 확인해 주세요. 예: demo@example.test');
       if (Array.from(fields.password.input.value).length < 8) return fail(fields.password,'체험용 비밀번호를 8자 이상 입력해 주세요.');
       if (confirmation && !confirmation.validate(true)) return confirmation.input.focus();
@@ -954,6 +972,7 @@
         attributes:{autocomplete:'name'}});
       form.append(fields.name.wrap);
     }
+    const validateName = signup && watchSignupName(fields.name);
     fields.id = inputField('아이디', 'auth-id', {maxLength:20, placeholder: signup ? '영문 소문자, 4~20자' : '',
       help: signup ? '영문 소문자, 숫자, 밑줄(_)을 사용해 4~20자로 입력해 주세요.' : '',
       attributes:{autocomplete:'username', autocapitalize:'none', spellcheck:'false'}});
@@ -991,7 +1010,7 @@
       const loginId = fields.id.input.value.trim().toLowerCase();
       const password = fields.password.input.value;
       const name = signup ? fields.name.input.value.trim() : '';
-      if (signup && !name) return fail(fields.name, '이름을 입력해 주세요.');
+      if (signup && !validateName()) return fields.name.input.focus();
       if (signup && idStatus.hasSpaceError()) return fields.id.input.focus();
       if (availability && !auth.validId(loginId)) {
         await availability.check();

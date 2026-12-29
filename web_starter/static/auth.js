@@ -11,6 +11,15 @@
   const ID_PATTERN = /^[a-z][a-z0-9_]{3,19}$/;
   const normalizeId = value => String(value || '').trim().toLowerCase();
   const idToEmail = id => normalizeId(id) + '@' + ID_DOMAIN;
+  // Modern, compatibility, extended and halfwidth Hangul jamo.
+  const HANGUL_JAMO = /[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]/u;
+  function signupNameError(value) {
+    const name = value.trim();
+    if (!name) return '이름을 입력해 주세요.';
+    const visible = name.normalize('NFC').replace(/[\p{M}\p{Cf}]/gu, '').trim();
+    return HANGUL_JAMO.test(name) || Array.from(visible).length < 2
+      ? '이름을 올바르게 입력해 주세요.' : '';
+  }
   const listeners = new Set();
   let localDemo = false, betaFree = false, auth = null, profile = null, ready = false, available = false, lastError = '';
 
@@ -290,6 +299,7 @@
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     idPattern: ID_PATTERN,
     validId: id => ID_PATTERN.test(normalizeId(id)),
+    signupNameError,
     get accountRecovery() { return accountRecovery; },
     get accountPreview() { return accountPreview; },
     async idAvailable(id, signal) {
@@ -341,6 +351,9 @@
       await auth.signInWithEmailAndPassword(idToEmail(id), password);
     }),
     signUp: (name, id, password, acknowledgement, contactEmail) => guarded(async () => {
+      name = name.trim();
+      const nameError = signupNameError(name);
+      if (nameError) throw {detail:nameError};
       if (!ID_PATTERN.test(normalizeId(id))) throw {code:'auth/invalid-email'};
       if (accountRecovery && !contactEmail?.trim()) throw {detail:'이메일을 입력해 주세요.'};
       signingUp = true;
