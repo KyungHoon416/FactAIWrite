@@ -125,8 +125,8 @@
   function terms(){
     return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
   }
+  const connectingR56=()=>memberR56==='starting'&&!sampleDraft;
   function validation(){
-    if(memberR56==='starting' && !sampleDraft)return 'R56 교정 서버에 연결하고 있습니다.';
     if(memberR56==='unavailable' && !sampleDraft)
       return '회원 교정 서버에 연결되지 않았어요. 원문을 전송하지 않았습니다. 연결을 확인한 뒤 다시 열어 주세요.';
     if(Array.from(src.value).length>(usesR56()?1000:20000))return usesR56()?
@@ -140,7 +140,8 @@
     return choices?.length?[...edits,...choices].sort((a,b)=>a.start-b.start):edits;
   }
   function buttons(){
-    const rows=decisions(),error=validation(),selected=rows.filter(e=>e.on).length;
+    const connecting=connectingR56();
+    const rows=decisions(),error=connecting?'':validation(),selected=rows.filter(e=>e.on).length;
     $('input-error').textContent=error; src.setAttribute('aria-invalid',String(!!error));
     $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(usesR56()||memberR56?' / 1,000자':' / 20,000자');
     execution.setAttribute('aria-busy',String(!!pending));
@@ -150,7 +151,7 @@
     const locked=!member||!!sampleDraft;
     if(src.readOnly!==locked)src.readOnly=locked;
     if($('upload').disabled!==locked)$('upload').disabled=locked;
-    $('review').disabled=!!pending||original!==null||((member||memberR56)&&!!error);
+    $('review').disabled=connecting||!!pending||original!==null||((member||memberR56)&&!!error);
     const composing=inPlace&&original===null&&member&&!sampleDraft;
     $('step-input').classList.toggle('in-place',composing);
     $('review').textContent=pending?'분석 중…':composing?'교정하기':'기본 교정 →';
@@ -321,7 +322,7 @@
     controller.signal.addEventListener('abort',()=>clearTimeout(timer));
   }
   function requestReview(){
-    if(pending||original!==null)return;
+    if(pending||original!==null||connectingR56())return;
     if(sampleDraft){reviewSample();return;}
     if(!window.HWTPortal?.requireReviewLogin()||validation())return;
     if(!src.value.trim()){
