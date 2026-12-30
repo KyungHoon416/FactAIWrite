@@ -240,6 +240,43 @@ test('availability failure or duplicate prevents creation',async t=>{
   assert.ok(!posts.some(r=>r.path==='/__local/register'));
 });
 
+test('withdrawn ID or email blocks signup without offering ID lookup',async t=>{
+  const {page,$,posts}=await open(t);
+  const held=route=>route.fulfill({status:409,headers:{'X-Signup-Conflict':'rejoin'},json:{}});
+  await page.route('**/api/auth/id-availability',held);
+  await page.route('**/api/auth/email-availability',held);
+  await fillSignup($,'recentuser');
+  await $('#auth-email').fill('recent@example.test');
+  for (const field of ['id','email']) {
+    const status=$('#auth-'+field+'-status[data-state=invalid]');
+    await status.waitFor();
+    assert.equal(await status.innerText(),'탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.');
+  }
+  await $('#auth-submit').click();
+  assert.ok(!posts.some(r=>r.path==='/__local/register'));
+});
+
+for (const width of [1280,390]) test('withdrawal shows the deadline and cancels without deletion at '+width+'px',async t=>{
+  const {page,$,go}=await open(t,'#signup',width);
+  const deletes=[];
+  page.on('request',r=>{if(r.method()==='DELETE')deletes.push(r.url());});
+  await fillSignup($,'leave_test');
+  await $('#auth-email').fill('leave@example.test');
+  await $('#auth-submit').click();
+  await page.waitForURL('**/#editor');
+  await go('#account');
+  await $('#account-tab-security').click();
+  await page.clock.setFixedTime(new Date('2026-12-30T16:20:00Z'));
+  await page.getByRole('button',{name:'회원 탈퇴',exact:true}).click();
+  const dialog=$('#portal-dialog');
+  assert.match(await dialog.innerText(),/복구할 수 없습니다.*삭제되는 정보.*보관되는 이력.*탈퇴 후 7일이 지나면 다시 가입할 수 있습니다\..*2027년 1월 7일 01:20.*탈퇴하기/s);
+  assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await dialog.getByRole('button',{name:'취소'}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.ok(await $('#account-security').isVisible());
+  assert.deepEqual(deletes,[]);
+});
+
 test('a registration conflict after a successful availability check keeps the form',async t=>{
   const {page,$} = await open(t);
   await fillSignup($,'late_conflict');

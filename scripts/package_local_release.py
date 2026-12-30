@@ -66,6 +66,8 @@ OPTIONAL_FILES = (
     "web_starter/__init__.py", "web_starter/security.py", "web_starter/config.py",
     # Firebase accounts (session/profile/plans only; mounted with HWT_ACCOUNTS=firebase).
     "web_starter/accounts.py", "web_starter/members.py", "web_starter/static/auth.js",
+    "web_starter/rejoin.py", "web_starter/plan_dates.py", "web_starter/report_dates.py",
+    "web_starter/published_policies.py", "web_starter/member_prices.py",
     "web_starter/model_admin.py", "web_starter/traffic.py", "web_starter/social.py", "web_starter/payments.py",
     # Neural correction stage (off unless HWT_NEURAL_MODE=standard). Runtime code
     # only: no training scripts, datasets or evaluation tools.

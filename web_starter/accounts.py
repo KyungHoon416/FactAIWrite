@@ -18,6 +18,7 @@ from typing import Annotated, Literal, Optional
 
 from fastapi import Response, APIRouter, Depends, HTTPException, Path, Query, Request
 from web_starter.plan_dates import active_grant
+from web_starter.rejoin import check_rejoin, identifiers, social_keys
 from pydantic import SecretStr, AfterValidator, BaseModel, ConfigDict, Field, StrictStr, field_validator, model_validator
 
 DISPLAY_NAME_MAX = 40
@@ -162,6 +163,11 @@ class FirebaseBackend:
     def delete_auth_user(self, uid):
         self._auth.delete_user(uid)
 
+    def provider_subject(self, uid, provider):
+        # Missing provider claims must not turn a stable SNS hold into a Firebase UID hold.
+        account = self._auth.get_user(uid)
+        return next(item.uid for item in account.provider_data if item.provider_id == provider and item.uid)
+
     def verify(self, token):
         try:
             return self._auth.verify_id_token(token, check_revoked=True)
@@ -191,7 +197,8 @@ class FirebaseBackend:
         token = self._auth.create_custom_token(uid, claims)
         return token.decode() if isinstance(token, bytes) else token
 
-    def upsert_user(self, uid, email, display_name, role, consent=None, social_provider=None, contact_email=None, email_choice=None):
+    def upsert_user(self, uid, email, display_name, role, consent=None, social_provider=None, contact_email=None,
+                    email_choice=None, social_ids=()):
         from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
         now = self._server_time
@@ -207,6 +214,8 @@ class FirebaseBackend:
                 raise HTTPException(403, "이용이 제한된 계정입니다.")
             needs_receipt = not snap.exists or (social and not existing.get("signupAcknowledgement"))
             if needs_receipt and role != "admin":
+                address = _social_email(email) if social else real_email
+                check_rejoin(self._db, identifiers(username, (address, contact_email), social_ids), tx)
                 if consent is None:
                     raise HTTPException(428, "가입 안내 확인이 필요합니다.",
                                         headers={"X-Social-Email": social_provider}
@@ -238,6 +247,7 @@ class FirebaseBackend:
         return created, ref.get().to_dict()
 
     def id_available(self, username):
+        check_rejoin(self._db, identifiers(username))
         # Auth also knows about signups that have not completed their first session.
         try:
             self._auth.get_user_by_email(f"{username}@{ID_DOMAIN}")
@@ -247,6 +257,8 @@ class FirebaseBackend:
 
     def email_available(self, email, transaction=None):
         from google.cloud.firestore_v1.base_query import FieldFilter
+        if transaction is None:
+            check_rejoin(self._db, identifiers(emails=(email,)))
         users = self._db.collection("users")
         # Include existing recovery addresses and consented social emails.
         # Only check existence; no profile fields leave the database.
@@ -358,6 +370,7 @@ class FirebaseBackend:
                     or user.get("mustChangePassword")):
                 raise HTTPException(403, "계정 상태를 확인해 주세요.")
             if user.get("recoveryEmailLower") != contact:
+                check_rejoin(self._db, identifiers(emails=(contact,)), tx)
                 self._require_free_email(tx, contact)
             tx.delete(self._db.collection("passwordRecovery").document(uid))
             tx.update(ref, {"recoveryEmailLower": contact, "updatedAt": self._server_time})
@@ -661,6 +674,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         limits.check("id", req.username)
         try:
             return {"available": backend().id_available(req.username)}
+        except HTTPException:
+            raise
         except Exception:
             raise HTTPException(503, "중복 확인을 할 수 없습니다.") from None
 
@@ -669,6 +684,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         limits.check("email", req.contact_email)
         try:
             return {"available": backend().email_available(req.contact_email)}
+        except HTTPException:
+            raise
         except Exception:
             raise HTTPException(503, "이메일 중복 확인을 할 수 없습니다.") from None
 
@@ -738,6 +755,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             _validate_display_name(req.display_name or "")
         try:
             contact = {}
+            if provider in SOCIAL_EMAIL_PROVIDERS:
+                contact["social_ids"] = social_keys(provider, token, backend())
             if req.contact_email is not None:
                 if (not req.signup_acknowledgement or not req.display_name or role == "admin"
                         or not split_identity(token.get("email"))[0] or provider != "password"):

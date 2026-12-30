@@ -475,3 +475,9 @@ firebase emulators:exec --only firestore --project demo-hwt ".venv/bin/python -m
 - **요금제:** 확정 가격, `taxType`(예: 부가세 포함), `example:false`로 바꾼 버전, 환불 기준과 고지 버전
 - **Secret Manager:** `welcome-sign-key`(입력됨), `welcome-billing-sign-key`, `billkey-encryption-key`를 넣고, Cloud Run 서비스 계정에 secretAccessor 권한을 준다.
 - **Cloud Scheduler:** `POST https://<run.app>/api/payments/jobs/renew` 하루 1회, OIDC(서비스 계정 = `PAYMENTS_SCHEDULER_SA`, audience = `PAYMENTS_JOB_AUDIENCE`). **운영 활성화는 별도 승인 후 진행한다.**
+
+### 자진 탈퇴 후 재가입 제한
+
+- 회원 탈퇴 시 프로필 삭제와 같은 트랜잭션에서 아이디, 현재 등록된 이메일, SNS 계정별 HMAC 대조값을 `rejoinBlocks` 문서 ID로 기록한다. 본문은 만료 시각만 담는다. 서버 전용 `serverKeys/rejoin` 키는 최초 탈퇴 시 생성하며 활성 제한이 있는 동안에는 삭제하거나 교체하지 않는다.
+- 카카오·네이버는 제공사 식별자 기반 UID, Google·Apple은 제공사 고유 식별자를 대조한다. 이메일을 저장하지 않은 SNS 회원은 SNS 계정 기준으로 제한한다. 과거 탈퇴자는 소급하지 않는다.
+- 가입 전 중복 확인과 최종 회원 생성 시 검사한다. 탈퇴 시각부터 168시간이 지나면 TTL 삭제 대기 중에도 가입할 수 있다. 운영 반영 시 `firestore.indexes.json`의 `rejoinBlocks.expireAt` TTL 설정을 적용하고 활성 상태를 확인한다. 처리방침과 가입 안내 변경도 함께 검토한다.

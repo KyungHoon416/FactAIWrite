@@ -132,6 +132,11 @@
 .fa-desk .portal-toast{background:#173777;border-radius:16px;border:none;color:white;font-size:15px;box-shadow:0 12px 32px #0d316a20}
 .fa-desk .portal-toast.is-error{background:#962b3a}
 .fa-desk .portal-dialog .portal-close{padding:5px;min-height:38px;min-width:38px;font-size:21px;border-radius:50%}
+.portal-dialog .leave-data{margin:0 0 20px;font-size:14px;line-height:1.6;word-break:keep-all}
+.portal-dialog .leave-data dt{font-weight:700;margin:12px 0 4px}
+.portal-dialog .leave-data dd{margin:0 0 6px;color:#435774}
+.portal-dialog .leave-rejoin{display:grid;gap:4px;padding:14px 16px;border-radius:12px;background:#eef4ff;color:#344f76;font-size:14px;line-height:1.55;word-break:keep-all}
+.portal-dialog .leave-rejoin strong{color:#1544c9}
 .fa-portal .portal-auth-layout{display:block;max-width:510px;margin:0 auto}
 .fa-portal .portal-auth-layout .portal-pill{display:none}
 .fa-portal .portal-auth-layout .portal-title{font-size:27px;text-align:center;margin-bottom:18px}

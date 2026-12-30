@@ -10,6 +10,8 @@ import time
 import unittest
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -65,6 +67,11 @@ class FakeAuth:
             if record["email"] == email:
                 return record
         raise self.UserNotFoundError
+
+    def get_user(self, uid):
+        token = next(t for t in self.tokens.values() if t["uid"] == uid)
+        provider = token["firebase"]["sign_in_provider"]
+        return SimpleNamespace(provider_data=[SimpleNamespace(provider_id=provider, uid=token.get("subject", uid))])
 
     def verify_id_token(self, token, check_revoked=True):
         if token not in self.tokens:
@@ -843,6 +850,66 @@ class MemberData(unittest.TestCase):
                                    {"category": "other", "contact_email": "alice@example.test", "subject": "6", "message": "m"}).status_code, 429)
 
     # -- deletion ----------------------------------------------------------------
+    def test_rejoin_id_email_and_deadline(self):
+        self.db.collection("users").document("alice1").update({"recoveryEmailLower": "alice@example.test"})
+        before = datetime.now(timezone.utc)
+        result = self.call("DELETE", "/api/account", "alice", {"confirm": "회원 탈퇴"})
+        self.assertEqual(result.status_code, 200, result.text)
+        deadline = datetime.fromisoformat(result.json()["rejoin_at"])
+        self.assertTrue(before <= deadline - timedelta(days=7) <= datetime.now(timezone.utc))
+        holds = list(self.db.collection("rejoinBlocks").stream())
+        self.assertEqual(len(holds), 2)
+        for hold in holds:
+            self.assertRegex(hold.id, "^[a-f0-9]{64}$")
+            self.assertEqual(hold.to_dict(), {"expireAt": deadline})
+        del self.auth.tokens["alice"]
+        for kind, body in (("id", {"username": "alice"}), ("email", {"contact_email": "Alice@EXAMPLE.test"})):
+            r = self.call("POST", f"/api/auth/{kind}-availability", None, body)
+            self.assertEqual(r.status_code, 409, r.text)
+            self.assertEqual(r.headers.get("X-Signup-Conflict"), "rejoin")
+        def signup(name, email):
+            self.auth.tokens["new"] = {"uid": "new1", "email": name+"@id.factaiwrite.web.app",
+                                       "firebase": {"sign_in_provider": "password"}}
+            return self.call("POST", "/api/session", "new", {**SIGNUP, "display_name": "가나다", "contact_email": email})
+        self.assertEqual(signup("alice", "other@example.test").status_code, 409)
+        self.assertEqual(signup("other", "Alice@example.test").status_code, 409)
+        self.assertFalse(self.db.collection("users").document("new1").get().exists)
+        self.assertEqual(self.call("POST", "/api/session", "bob", {}).status_code, 200)
+        self.auth.tokens["social"] = {"uid":"new2", "email":"alice@example.test",
+                                      "firebase":{"sign_in_provider":"google.com"}}
+        self.assertEqual(self.call("POST", "/api/session", "social", SIGNUP).status_code, 409)
+        # At the exact deadline, even rows still pending TTL cleanup no longer block signup.
+        with _retired_patch("web_starter.rejoin.datetime") as clock:
+            clock.now.return_value = deadline - timedelta(microseconds=1)
+            self.assertEqual(signup("alice", "alice@example.test").status_code, 409)
+            clock.now.return_value = deadline
+            self.assertEqual(signup("alice", "alice@example.test").status_code, 200)
+
+    def test_rejoin_same_social_without_email(self):
+        for provider in ("apple.com", "google.com", "kakao", "naver"):
+            custom = provider in ("kakao", "naver")
+            uid = "social" + provider
+            token = {"uid":uid, "provider":provider, "auth_time":int(time.time()),
+                     "firebase":{"sign_in_provider":"custom" if custom else provider,
+                                 "identities":{provider:["same-subject"]}}}
+            self.auth.tokens[uid] = token
+            self.assertEqual(self.call("POST", "/api/session", uid, SIGNUP).status_code, 200)
+            body = {"confirm":"회원 탈퇴"}
+            if custom:
+                body["withdrawal"] = "a"*32
+            with _retired_patch("web_starter.members.MemberStore.withdrawal_proof", return_value=True), \
+                    _retired_patch("web_starter.social.revoke_grant", return_value=True):
+                r = self.call("DELETE", "/api/account", uid, body)
+            self.assertEqual(r.status_code, 200, r.text)
+            if not custom:
+                token["uid"] = "other" + uid
+                token["subject"] = token["firebase"].pop("identities")[provider][0]
+            for payload in ({}, SIGNUP):
+                r = self.call("POST", "/api/session", uid, payload)
+                self.assertEqual(r.status_code, 409, r.text)
+                self.assertEqual(r.headers.get("X-Signup-Conflict"), "rejoin")
+            self.assertFalse(self.db.collection("users").document(token["uid"]).get().exists)
+
     def test_account_deletion_removes_member_data(self):
         self.grant("alice", "document_storage")
         self.save()

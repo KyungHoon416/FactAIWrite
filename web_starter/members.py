@@ -21,6 +21,7 @@ import uuid
 from fastapi import Depends, HTTPException, Path, Query, Request, Response
 from pydantic import SecretStr
 from fastapi.concurrency import run_in_threadpool
+from web_starter.rejoin import record_withdrawal, social_keys
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
 from web_starter.accounts import (ContactEmail, Username, SOCIAL_EMAIL_PROVIDERS,
@@ -482,25 +483,30 @@ class MemberStore:
         return {**{k: data[k] for k in keys if k in data},
                 "withdrawn": True, "status": "open" if pending else "closed"}
 
-    def _detach_tickets(self, uid, keep_profile):
+    def _detach_tickets(self, uid, keep_profile, social):
         query = self.db.collection("supportTickets").where(filter=self._eq("uid", uid)).limit(100)
 
         @self.fs.transactional
         def detach_page(tx):
             docs = list(query.stream(transaction=tx))
+            deadline = None
+            if len(docs) < 100 and not keep_profile:
+                profile = self._user(uid).get(transaction=tx)
+                if profile.exists:
+                    deadline = record_withdrawal(self.db, tx, profile.to_dict(), social)
             for doc in docs:
                 tx.set(doc.reference, self._withdrawn_ticket(doc.to_dict()))
             # Admin deletion already disabled the profile and removes it separately.
             if len(docs) < 100 and not keep_profile:
                 tx.delete(self._user(uid))
-            return len(docs)
+            return len(docs), deadline
 
         total = 0
         while True:
-            count = detach_page(self.db.transaction())
+            count, deadline = detach_page(self.db.transaction())
             total += count
             if count < 100:
-                return total
+                return total, deadline
 
     def set_ticket_status(self, actor, ticket_id, status):
         ref = self.db.collection("supportTickets").document(ticket_id)
@@ -752,7 +758,7 @@ class MemberStore:
 
         return run(self.db.transaction())
 
-    def delete_member(self, uid, keep_profile=False):
+    def delete_member(self, uid, keep_profile=False, social=()):
         sub = self.db.collection("subscriptions").document(uid).get()
         s = sub.to_dict() or {} if sub.exists else {}
         # An auto-renewing subscription must be cancelled first; a pass or a cancelled
@@ -768,7 +774,9 @@ class MemberStore:
         }
         for name in ("entitlements", "subscriptions", "billingKeys", "memberPrices", "passwordRecovery"):
             self.db.collection(name).document(uid).delete()
-        removed["support_ticket_links"] = self._detach_tickets(uid, keep_profile)
+        removed["support_ticket_links"], deadline = self._detach_tickets(uid, keep_profile, social)
+        if deadline:
+            removed["rejoin_at"] = deadline.isoformat()
         # consentEvents are kept as the record of what was agreed and withdrawn;
         # they hold only uid/purpose/version/decision/time.
         return removed
@@ -1264,15 +1272,18 @@ def add_routes(router, ctx):
             raise HTTPException(403, "탈퇴하려면 동일한 계정으로 다시 인증해 주세요.")
         release = getattr(ctx, "release_billing", None)
         try:
+            social = await run_in_threadpool(social_keys, provider, token, ctx.backend())
             sub = await run_in_threadpool(lambda: store().db.collection("subscriptions").document(uid).get().to_dict() or {})
             if release is not None and not sub.get("autoRenew"):
                 await run_in_threadpool(release, uid)        # PG billing key, if any, before the record goes
-            removed = await run_in_threadpool(store().delete_member, uid)
+            removed = await run_in_threadpool(store().delete_member, uid, social=social)
         except Conflict:
             raise HTTPException(409, "자동 갱신 구독을 먼저 해지해 주세요.") from None
         except Exception:
             raise HTTPException(503, "탈퇴를 처리하지 못했습니다. 다시 시도해 주세요.") from None
         result = {"deleted": True, "removed": removed}
+        if "rejoin_at" in removed:
+            result["rejoin_at"] = removed.pop("rejoin_at")
         if provider != "password":
             from web_starter.social import COOKIE, revoke_grant
             if provider in ("kakao", "naver"):

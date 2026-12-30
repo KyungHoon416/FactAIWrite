@@ -45,7 +45,7 @@ class FakeBackend:
     def revoke(self, uid):
         self.revoked.append(uid)
 
-    def upsert_user(self, uid, email, display_name, role, consent=None, social=False):
+    def upsert_user(self, uid, email, display_name, role, consent=None, social=False, social_ids=()):
         if uid in self.users:
             data = self.users[uid]
             if display_name and not data["displayName"]:

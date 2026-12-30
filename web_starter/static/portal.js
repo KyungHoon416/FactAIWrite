@@ -323,8 +323,11 @@
         show(available ? 'available' : 'taken',available ?
           (isEmail ? '사용할 수 있는 이메일입니다.' : '사용할 수 있는 아이디입니다.') : taken);
         return available;
-      } catch {
-        if (current()) show('error','중복 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+      } catch (failure) {
+        if (current()) {
+          if (failure.code === 'signup/rejoin') show('invalid',failure.message);
+          else show('error','중복 확인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+        }
         return false;
       } finally {
         clearTimeout(timeout);
@@ -1993,14 +1996,31 @@
     const provider = realProfile()?.sign_in_provider;
     const social = new Map([['kakao','카카오'],['naver','네이버'],['google.com','Google'],['apple.com','Apple']]).get(provider);
     if (!social && provider !== 'password') return notify('로그인 방식을 확인할 수 없습니다. 다시 로그인해 주세요.',true);
-    openModal('계정을 삭제할까요?',
-      accountDeletionNotice + ' 삭제한 정보는 복구할 수 없습니다.',
+    const rejoinDate = new Intl.DateTimeFormat('ko-KR', {
+      timeZone:'Asia/Seoul', year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+    });
+    openModal('회원 탈퇴 확인',
+      '탈퇴한 계정과 삭제된 정보는 복구할 수 없습니다. 다시 가입해도 이전 이용 내역은 돌아오지 않습니다.',
       (body,dialog)=>{
+        const details = add(node('dl',null,'leave-data'),
+          node('dt','삭제되는 정보'),
+          node('dd','계정과 프로필, 사용량, 계정에 연결된 피드백 통계와 복구 정보가 삭제됩니다. 남은 횟수와 이용 기간은 소멸됩니다.'),
+          node('dt','보관되는 이력'),
+          node('dd','결제 및 동의·철회 이력은 보관합니다. 미처리 문의의 제목, 내용, 회신 이메일은 처리 완료 시까지 보관하며, 처리 후에는 접수 번호, 유형, 상태와 일시만 남습니다.'),
+          node('dd','재가입 제한을 위해 아이디, 등록된 가입 이메일과 SNS 계정의 대조값을 7일간 보관합니다.'));
+        const date = node('span',null,'',{id:'leave-rejoin-date'});
+        const updateDate = () => {
+          date.textContent = '지금 탈퇴하면 ' + rejoinDate.format(Date.now() + 7 * 86400000) + '부터 재가입 가능 (한국 시간)';
+        };
+        updateDate();
+        const timer = setInterval(updateDate,1000);
+        const rejoin = add(node('div',null,'leave-rejoin'),
+          node('strong','탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.'),date);
         const form = node('form',null,'portal-form');
         const password = !social && inputField('현재 비밀번호','leave-password',{type:'password',autocomplete:'current-password',attributes:{required:''}});
         const phrase = inputField('확인을 위해 “회원 탈퇴”를 입력하세요','leave-confirm',{attributes:{required:''}});
         const error = node('p','','portal-form-error',{role:'alert'});
-        const submit = node('button','영구 삭제 및 탈퇴','portal-danger',{type:'submit'});
+        const submit = node('button','탈퇴하기','portal-danger',{type:'submit'});
         const abort = new AbortController();
         let withdrawal;
         const verify = button(social+' 계정으로 본인 확인',async()=>{
@@ -2025,9 +2045,12 @@
           submit.disabled = phrase.input.disabled = true;
           add(form,node('p','현재 로그인한 '+social+' 계정으로 본인 확인을 해 주세요. 탈퇴를 확정하면 '+social+'과 FactAI의 연결 해제도 요청합니다.'),verify);
         } else form.append(password.wrap);
-        add(form,phrase.wrap,error,actions(button('취소',()=>dialog.close()),submit));
-        body.append(form);
-        dialog.addEventListener('close',()=>{abort.abort(); withdrawal=undefined; if(password) password.input.value='';},{once:true});
+        add(form,phrase.wrap,error,rejoin,actions(button('취소',()=>dialog.close()),submit));
+        add(body,details,form);
+        dialog.addEventListener('close',()=>{
+          clearInterval(timer); abort.abort(); withdrawal=undefined;
+          if(password) password.input.value='';
+        },{once:true});
         form.addEventListener('submit',async event=>{
           event.preventDefault();
           if (submit.disabled || !sameMember(uid)) return;
@@ -2047,6 +2070,7 @@
             resetWorkspace();
             navigate('editor');
             let message = '회원 탈퇴가 완료되었습니다.';
+            if (result.rejoin_at) message += ' ' + rejoinDate.format(new Date(result.rejoin_at)) + '부터 재가입할 수 있습니다(한국 시간).';
             const incomplete = social && result.unlinked !== true;
             if (social) message += incomplete
               ? ' '+social+' 연결 해제를 확인하지 못했습니다. '+social+' 계정 설정에서 FactAI 연결을 해제해 주세요.'

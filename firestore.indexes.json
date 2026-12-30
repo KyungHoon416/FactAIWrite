@@ -157,6 +157,12 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "rejoinBlocks",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "usageReservations",
       "fieldPath": "expireAt",
       "ttl": true,

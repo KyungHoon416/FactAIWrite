@@ -56,6 +56,12 @@
     'auth/account-exists-with-different-credential': '이미 다른 로그인 방식으로 가입된 이메일입니다.',
   };
   const explain = error => messages[error?.code] || error?.detail || '요청을 처리하지 못했습니다. 다시 시도해 주세요.';
+  function checkRejoin(response) {
+    if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'rejoin') {
+      const detail = '탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.';
+      throw Object.assign(new Error(detail), {status:409, code:'signup/rejoin', detail});
+    }
+  }
 
   function emit() { listeners.forEach(fn => { try { fn(); } catch (_) { /* listener errors stay local */ } }); }
 
@@ -77,6 +83,7 @@
     });
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
+    checkRejoin(response);
     if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'contact-email')
       throw {status:409,code:'signup/contact-in-use',detail:'이미 사용 중인 이메일입니다.'};
     if (!response.ok) throw {status: response.status, emailProvider:response.headers?.get?.("X-Social-Email"), code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
@@ -91,6 +98,7 @@
       credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer',
       signal:signal || AbortSignal.timeout(10000)
     });
+    checkRejoin(response);
     if (response.status === 429) throw Object.assign(new Error(messages['auth/too-many-requests']),{status:429});
     if (!response.ok) throw Object.assign(new Error('요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'),{status:response.status});
     return response;
@@ -111,7 +119,7 @@
       profile = null;
       lastError = explain(error);
       // A suspended account or rejected token must not stay half signed in.
-      if (error?.status === 401 || error?.status === 403) await auth.signOut();
+      if (error?.status === 401 || error?.status === 403 || error?.code === 'signup/rejoin') await auth.signOut();
     }
   }
 
@@ -374,7 +382,7 @@
       } catch (error) {
         // Only roll back the new Firebase identity on an explicit signup conflict.
         // A timeout may mean the member was already saved.
-        if (error.code === 'signup/contact-in-use' && user && user.uid === auth.currentUser?.uid) {
+        if (['signup/contact-in-use','signup/rejoin'].includes(error.code) && user && user.uid === auth.currentUser?.uid) {
           pendingContact = null;
           pendingUid = null;
           try { await user.delete(); }
