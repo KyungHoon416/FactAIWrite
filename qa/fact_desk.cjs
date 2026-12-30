@@ -101,10 +101,10 @@ async function run() {
   assert.ok(!$('sample-cloud').hidden && source.readOnly);
   for (const id of $('pick').getAttribute('aria-describedby').split(' ')) assert.ok($(id));
   $('pick').disabled = true;
-  $('file-note').textContent = 'PDF 읽는 중 · 1 / 2쪽';
+  $('file-status').textContent = 'PDF 읽는 중 · 1 / 2쪽';
   await tick();
   stage('loading');
-  assert.equal($('wait-message').textContent, $('file-note').textContent);
+  assert.equal($('wait-message').textContent, $('file-status').textContent);
   $('pick').disabled = false;
   await tick();
   stage('input');

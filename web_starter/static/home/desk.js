@@ -9,7 +9,7 @@
   const tabs = Array.from(desk.querySelectorAll('[data-view]'));
   const execution = id('execution'), wait = id('desk-wait');
 
-  const pick = id('pick'), fileNote = id('file-note');
+  const pick = id('pick'), fileNote = id('file-status');
   const waitTitle = id('wait-heading'), waitMessage = id('wait-message');
   const reviewTitle = waitTitle.textContent, reviewMessage = waitMessage.textContent;
 

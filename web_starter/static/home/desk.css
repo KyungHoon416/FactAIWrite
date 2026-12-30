@@ -117,7 +117,9 @@ body.fa-desk:has(#editor-view:not([hidden])){padding-bottom:0}
 #editor-view #count{font-size:14px;color:#697991;letter-spacing:0}
 #editor-view .panelbottom{order:2;gap:14px;padding:17px 0 20px;margin:0 var(--pad);border-top:1px solid #e7edf6;min-height:0;display:flex;align-items:center;justify-content:flex-end}
 #editor-view .import-bar{margin-right:auto;display:flex;align-items:center;flex-wrap:wrap;background:none;padding:0;border:0;gap:6px 14px}
-#editor-view #file-note{font-size:13px;color:#62748e;overflow-wrap:anywhere}
+#editor-view #file-note{font-size:13px;color:#62748e;overflow-wrap:anywhere;word-break:keep-all}
+#editor-view #file-note>span:not(#file-status){white-space:nowrap}
+#editor-view #file-status:not(:empty){display:block;margin-top:3px}
 #editor-view #pick,#editor-view #clear{
   padding:10px 16px;border:1px solid #dce5f4;color:#314c71;background:white;min-height:44px;flex-shrink:0;
 }

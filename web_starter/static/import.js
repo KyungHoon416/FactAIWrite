@@ -2,18 +2,19 @@
 (() => {
   'use strict';
   const byId = id => document.getElementById(id);
-  const picker = byId('upload'), button = byId('pick'), note = byId('file-note');
+  const picker = byId('upload'), button = byId('pick'), note = byId('file-status');
   const source = byId('source');
   const MiB = 1024 * 1024;
   class ImportError extends Error {}
+  class ImportLimitError extends ImportError {}
   function check(condition, message) {
     if (!condition) throw new ImportError(message);
   }
   function withinLimit(text) {
-    if(window.HWTEditor?.usesR56)check(text.length<=2000&&Array.from(text).length<=1000,
-      'R56은 1,000자까지 교정할 수 있습니다. 문서를 나누어 다시 열어 주세요.');
-    check(text.length <= 40000 && Array.from(text).length <= 20000,
-      '20,000자를 초과합니다. 문서를 나누어 다시 열어 주세요.');
+    const limit = window.HWTEditor.characterLimit;
+    if (text.length > 2*limit || Array.from(text).length > limit) {
+      throw new ImportLimitError('최대 '+limit.toLocaleString('ko-KR')+'자까지 교정할 수 있습니다. 문서를 나누어 다시 열어 주세요.');
+    }
     return text;
   }
   function readText(bytes) {
@@ -43,7 +44,7 @@
           check(at+30 <= pos && u32(at) === 0x04034b50 && !(u16(pos+8)&1), invalid);
           const start = at+30+u16(at+26)+u16(at+28), stop = start+u32(pos+20);
           check(stop <= pos && (method === 8 || method === 0), invalid);
-          check(size <= 8*MiB, '문서 구조가 너무 큽니다. TXT로 저장해서 열어 주세요.');
+          if (size > 8*MiB) throw new ImportLimitError('문서 구조가 너무 큽니다. TXT로 저장해서 열어 주세요.');
           const body = new Blob([bytes.subarray(start,stop)]);
           let stream = body.stream();
           if (method === 8) {
@@ -126,7 +127,7 @@
     let skipped = 0;
     try {
       const doc = await task.promise;
-      check(doc.numPages <= 200, '200페이지 이하로 나눠서 열어 주세요.');
+      if (doc.numPages > 200) throw new ImportLimitError('200페이지 이하로 나눠서 열어 주세요.');
       for (let i=1; i <= doc.numPages; i++) {
         note.textContent = 'PDF 읽는 중 · '+i+' / '+doc.numPages+'쪽';
         const page = await doc.getPage(i);
@@ -148,7 +149,7 @@
   button.addEventListener('click', () => {
     if (window.HWTPortal?.requireReviewLogin()) picker.click();
   });
-  button.setAttribute('aria-describedby',note.id+' file-privacy');
+  button.setAttribute('aria-describedby','file-note file-privacy');
   picker.addEventListener('change', async () => {
     const file = picker.files[0];
     picker.value = '';
@@ -159,7 +160,7 @@
     try {
       const ext = file.name.split('.').pop().toLowerCase();
       check(['txt','pdf','docx'].includes(ext), 'TXT, DOCX, PDF 파일만 열 수 있습니다.');
-      check(file.size <= 10*MiB, '10MB 이하의 파일을 선택해 주세요.');
+      if (file.size > 10*MiB) throw new ImportLimitError('10MB 이하의 파일을 선택해 주세요.');
       check(file.size > 0, '빈 파일입니다.');
       const bytes = new Uint8Array(await file.arrayBuffer());
       const raw = ext === 'txt' ? readText(bytes) : ext === 'pdf' ? await readPDF(bytes) : await readDocx(bytes);
@@ -176,7 +177,12 @@
       note.textContent = ext.toUpperCase()+' · '+Array.from(text).length.toLocaleString('ko-KR')+'자 불러옴. 분석 전에 내용을 확인해 주세요.';
       source.focus();
     } catch (err) {
-      note.textContent = err instanceof ImportError ? err.message : '파일을 열 수 없습니다. 파일 형식과 손상 여부를 확인해 주세요.';
+      if (err instanceof ImportLimitError) {
+        note.textContent = '';
+        window.alert(err.message);
+      } else {
+        note.textContent = err instanceof ImportError ? err.message : '파일을 열 수 없습니다. 파일 형식과 손상 여부를 확인해 주세요.';
+      }
     } finally { button.disabled = false; }
   });
 })();

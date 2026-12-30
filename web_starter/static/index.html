@@ -212,7 +212,10 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-8 8a6 6 0 0 1-8.5-8.5L12 2a4.3 4.3 0 1 1 6.1 6L9 17a2.4 2.4 0 0 1-3.4-3.4L14 5.3"/></svg>파일 열기
               </button>
               <input hidden disabled type="file" id="upload" accept=".txt,.docx,.pdf">
-              <label id="file-note" for="pick" aria-live="polite">TXT · DOCX · PDF</label>
+              <label id="file-note" for="pick">
+                <span>TXT · DOCX · PDF</span> · <span>10MB 이하</span> · <span>최대 <span id="file-char-limit">1,000</span>자</span>
+                <span id="file-status" aria-live="polite"></span>
+              </label>
             </div>
             <button id="clear" class="secondary" type="button" title="원문과 교정 결과 초기화" disabled>초기화</button>
             <div class="desk-action">

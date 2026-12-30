@@ -672,12 +672,53 @@ async function reviews(page, {origin,send}, requests, failures) {
     return stats;
   }
   stage='local file and input limits';
-  await $('#upload').setInputFiles({name:'too-long.txt',mimeType:'text/plain',
-    buffer:Buffer.from('😀'.repeat(1001))});
-  await page.waitForFunction(()=>document.querySelector('#file-note').textContent.includes('1,000자까지'));
-  assert.equal(await $('#source').inputValue(),'');
-  await $('#source').fill('가'.repeat(1001));
-  assert.ok(await $('#review').isDisabled());
+  const hint='TXT · DOCX · PDF · 10MB 이하 · 최대 1,000자';
+  const draft='이 원문은 그대로 유지됩니다.';
+  await $('#source').fill(draft);
+  for(const [buffer,message] of [
+    [Buffer.from('😀'.repeat(1001)),'최대 1,000자까지 교정할 수 있습니다. 문서를 나누어 다시 열어 주세요.'],
+    [Buffer.alloc(10*1024*1024+1),'10MB 이하의 파일을 선택해 주세요.']
+  ]){
+    assert.equal((await $('#file-note').innerText()).trim(),hint);
+    const [alert]=await Promise.all([
+      page.waitForEvent('dialog').then(async dialog=>{
+        const result=[dialog.type(),dialog.message()];
+        await dialog.accept();
+        return result;
+      }),
+      $('#upload').setInputFiles({name:'too-long.txt',mimeType:'text/plain',buffer})
+    ]);
+    assert.deepEqual(alert,['alert',message]);
+    await $('#pick:enabled').waitFor();
+    assert.equal(await $('#source').inputValue(),draft);
+    assert.equal((await $('#file-note').innerText()).trim(),hint);
+  }
+  const warnings=[];
+  const recordWarning=async dialog=>{
+    warnings.push([dialog.type(),dialog.message()]);
+    await dialog.dismiss();
+  };
+  page.on('dialog',recordWarning);
+  try{
+    await $('#source').fill('가'.repeat(1000));
+    assert.ok(await $('#review').isEnabled());
+    assert.equal(warnings.length,0);
+    await $('#source').press('End');
+    await $('#source').press('a');
+    const warning=['alert','최대 1,000자까지 교정할 수 있습니다. 문서를 나누어 입력해 주세요.'];
+    assert.deepEqual(warnings,[warning]);
+    assert.ok(await $('#review').isDisabled());
+    await $('#source').press('b');
+    assert.equal(warnings.length,1);
+    await $('#source').fill('가'.repeat(1000));
+    assert.ok(await $('#review').isEnabled());
+    await $('#source').fill('가'.repeat(1001));
+    assert.deepEqual(warnings,[warning,warning]);
+    assert.equal(await $('#source').inputValue(),'가'.repeat(1001));
+    assert.ok(await $('#review').isDisabled());
+  }finally{
+    page.off('dialog',recordWarning);
+  }
   assert.equal(requests.length,0);
   const first='업무 자료가 준비되엇습니다. 검토 내역을 확인햇습니다. 작업을 진행할 떄 누락된 항목을 읽어 봅니다. 우리는 함께 성장할수 있는 팀을 만듭니다.';
   await submit('member',first,'resume',{cancel:true,expected:first.replace('되엇','되었').replace('확인햇','확인했')

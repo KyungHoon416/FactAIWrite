@@ -7,6 +7,7 @@
   const pendingKey=$('input-hint')?.querySelector?.('.pending-key');
   let localR56=null, memberR56=false, memberReview=null, hostedCheck=null;
   const usesR56=()=>!!localR56||memberR56==='rank56';
+  const characterLimit=()=>usesR56()||memberR56?1000:20000;
   let pending=null, limited=false, resultSummary=null, coverageDetails=null;
   function cancelReview(){
     pending?.abort();
@@ -126,11 +127,12 @@
     return sampleDraft ? [] : [...new Set([...defaults,...restoredTerms].filter(t=>src.value.includes(t)))];
   }
   const connectingR56=()=>memberR56==='starting'&&!sampleDraft;
-  function validation(){
+  const lengthWarning=()=>'최대 '+count(characterLimit())+'자까지 교정할 수 있습니다. 문서를 나누어 입력해 주세요.';
+  let limitAlertShown=false;
+  function validation(length=Array.from(src.value).length){
     if(memberR56==='unavailable' && !sampleDraft)
       return '회원 교정 서버에 연결되지 않았어요. 원문을 전송하지 않았습니다. 연결을 확인한 뒤 다시 열어 주세요.';
-    if(Array.from(src.value).length>(usesR56()?1000:20000))return usesR56()?
-      'R56은 한 번에 1,000자까지 교정할 수 있습니다. 문서를 나눠 주세요.':'한 번에 20,000자까지 교정할 수 있습니다.';
+    if(length>characterLimit())return lengthWarning();
     const p=terms();
     if(p.length>100)return '보호할 표현은 최대 100개까지 입력해 주세요.';
     return '';
@@ -141,9 +143,14 @@
   }
   function buttons(){
     const connecting=connectingR56();
-    const rows=decisions(),error=connecting?'':validation(),selected=rows.filter(e=>e.on).length;
+    const length=Array.from(src.value).length;
+    if(length<=characterLimit())limitAlertShown=false;
+    const rows=decisions(),error=connecting?'':validation(length),selected=rows.filter(e=>e.on).length;
     $('input-error').textContent=error; src.setAttribute('aria-invalid',String(!!error));
-    $('count').textContent=Array.from(src.value).length.toLocaleString('ko-KR')+(usesR56()||memberR56?' / 1,000자':' / 20,000자');
+    const limit=count(characterLimit());
+    $('count').textContent=count(length)+' / '+limit+'자';
+    const fileLimit=$('file-char-limit');
+    if(fileLimit && fileLimit.textContent!==limit)fileLimit.textContent=limit;
     execution.setAttribute('aria-busy',String(!!pending));
     const member=!!window.HWTPortal?.canReview();
     localR56?.update(edits,applied);
@@ -497,7 +504,7 @@
       if(current===edits)status('복사 권한이 없습니다. 미리보기의 문장을 선택해 복사해 주세요.');
     }
   });
-  const fileNote=$('file-note'), initialNote=fileNote?.textContent;
+  const fileNote=$('file-status'), initialNote=fileNote?.textContent;
   function clearDraft(){
     if(sampleDraft){finishSample();return;}
     src.value='';restoredTerms=[];
@@ -555,7 +562,16 @@
     const paste=((event.ctrlKey||event.metaKey)&&key.toLowerCase()==='v')||(event.shiftKey&&key==='Insert');
     if(typing||paste||key==='Enter'||key==='Process')requestInput(event);
   });
-  src.addEventListener('input',changed);$('genre').addEventListener('change',changed);
+  // Wait for the IME to commit a syllable before interrupting the user.
+  function warnIfTooLong(event){
+    if(event.isComposing||src.readOnly||limitAlertShown||Array.from(src.value).length<=characterLimit())return;
+    limitAlertShown=true;
+    window.alert(lengthWarning());
+  }
+  src.addEventListener('input',changed);
+  src.addEventListener('input',warnIfTooLong);
+  src.addEventListener('compositionend',warnIfTooLong);
+  $('genre').addEventListener('change',changed);
   function selectGenre(value){
     const field=$('genre');
     field.value=memberR56==='rank56'&&value==='resume'?'cv':value||'general';
@@ -564,6 +580,7 @@
   window.HWTEditor=Object.freeze({
     get localR56(){return !!localR56;},
     get usesR56(){return usesR56();},
+    get characterLimit(){return characterLimit();},
     modelCoverage(){return coverageDetails?.cloneNode(true);},
     refreshAccess(){
       if(sampleDraft){
