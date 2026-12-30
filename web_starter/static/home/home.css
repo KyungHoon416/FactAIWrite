@@ -145,14 +145,6 @@ body.fa-landing footer .fa-write,body.fa-landing #engine-status,#fact-home[hidde
 @media(hover:hover){
   .fa-friend:hover span{visibility:visible;opacity:1;transform:translateY(-106%)}
 }
-#fact-home .fa-motion:not([hidden]){
-  position:absolute;right:18px;bottom:15px;width:38px;height:38px;min-height:0;
-  display:grid;place-items:center;border:1px solid #ffffffb0;
-  background:#ffffffba;color:#385885;border-radius:50%;z-index:2;backdrop-filter:blur(5px);
-}
-#fact-home .fa-motion:hover{background:white;color:var(--blue)}
-.fa-motion svg{width:19px;height:19px}
-.fa-motion:not(.paused) .fa-play,.fa-motion.paused .fa-pause{display:none}
 
 /* Interactive before / after */
 #fact-home .fa-demo{padding-top:clamp(48px,4.5vw,80px)}
@@ -252,7 +244,6 @@ body.fa-landing footer .fa-write,body.fa-landing #engine-status,#fact-home[hidde
   .fa-head .fa-open{margin-left:auto;min-height:38px;padding:10px 15px;font-size:14px;gap:6px}
   .fa-head .fa-open svg{width:14px}
   .fa-logo{font-size:25px;gap:4px}
-  #fact-home .fa-motion:not([hidden]){top:13px;right:13px;width:33px;height:33px}
   .fa-how,.fa-faq{padding-block:54px}
   #fact-home h2{font-size:28px}
   #fact-home .fa-how ol{display:block;margin-top:24px}

@@ -58,8 +58,7 @@
     showTip(friend?.getAttribute('aria-expanded')==='false'?friend:null);
   });
 
-  const hero=$('.fa-hero'), motion=$('.fa-motion');
-  let paused=false;
+  const hero=$('.fa-hero');
 
   // Jump cues use seconds, and horizontal destinations as fractions of the paper width.
   // Both tracks return to their origin on the last landing, without sliding between hops.
@@ -78,8 +77,7 @@
     const stage=$('.fa-art'), copy=$('.fa-copy'), cta=$('.fa-copy .fa-go');
     function actor(selector,steps){
       const node=$(selector);
-      return {node,steps,time:0,plush:node.querySelector('.fa-plush'),shade:node.querySelector('.fa-shadow'),
-        button:node.querySelector('button'),held:false};
+      return {node,steps,plush:node.querySelector('.fa-plush'),shade:node.querySelector('.fa-shadow')};
     }
     const left=actor('.fa-left',leftSteps), right=actor('.fa-right',rightSteps), runner=actor('.fa-runner');
     const cast=[left,right,runner];
@@ -108,10 +106,10 @@
       part.shade.style.transform='scale('+(depth*(1-distance*.36)).toFixed(3)+')';
       part.shade.style.opacity=(1-distance*.77).toFixed(2);
     }
-    function jump(part,delta){
-      let x=0, lift=0, tilt=0, airborne=false;
+    function jump(part){
+      let x=0, lift=0, tilt=0;
       for(const [start,end,duration] of part.steps){
-        const phase=(part.time-start)/duration;
+        const phase=(clock-start)/duration;
         const sign=end===x?1:Math.sign(end-x);
         if(phase<0){
           // Lean into the take-off without moving the contact point.
@@ -119,7 +117,6 @@
           break;
         }
         if(phase<1){
-          airborne=true;
           x+=(end-x)*phase;
           const t=phase*duration;
           lift=.5*1.74*width*t*(duration-t);
@@ -133,9 +130,6 @@
       const dx=x*width*(narrow?1.6:width<900 ? 0.62 : 1);
       const slope=part===left ? 0.16 : -0.27;
       place(part,dx,dx*slope,lift,tilt);
-      if(airborne || !(part.held||part.button.getAttribute('aria-expanded')==='true')){
-        part.time=(part.time+delta)%10;
-      }
     }
     // The small check follows the curve of the page. Its route dips below the CTA
     // and recedes in depth near the middle, even when text wraps or the font changes.
@@ -165,43 +159,30 @@
     function draw(delta){
       if(!width)return;
       clock=(clock+delta)%10;
-      jump(left,delta);jump(right,delta);run();
+      jump(left);jump(right);run();
     }
     function tick(time,ms){draw(Math.min(ms,65)/1000);}
     function sync(){
-      const play=visible&&!document.hidden&&!paused;
+      const play=visible&&!document.hidden;
       if(play===active)return;
       active=play;
       if(play)gsap.ticker.add(tick);
       else gsap.ticker.remove(tick);
     }
-    function renderControl(){
-      motion.classList.toggle('paused',paused);
-      motion.setAttribute('aria-label',paused?'캐릭터 움직임 재생':'캐릭터 움직임 멈추기');
-      sync();
-    }
-    function toggle(){paused=!paused;renderControl();}
-    const events=new AbortController(), options={signal:events.signal};
-    for(const part of [left,right]){
-      part.button.addEventListener('pointerenter',e=>{part.held=e.pointerType==='mouse';},options);
-      part.button.addEventListener('pointerleave',()=>{part.held=false;},options);
-    }
     const resize=new ResizeObserver(measure);
     resize.observe(hero);resize.observe(cta);
     const observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync();});
     observer.observe(hero);
-    document.addEventListener('visibilitychange',sync,options);
-    motion.addEventListener('click',toggle,options);
-    motion.hidden=false;
-    measure();renderControl();
+    document.addEventListener('visibilitychange',sync);
+    measure();sync();
     return ()=>{
-      events.abort();observer.disconnect();resize.disconnect();
+      document.removeEventListener('visibilitychange',sync);
+      observer.disconnect();resize.disconnect();
       gsap.ticker.remove(tick);
       for(const {node,plush,shade} of cast){
         node.style.removeProperty('transform');plush.style.removeProperty('transform');
         shade.style.removeProperty('transform');shade.style.removeProperty('opacity');
       }
-      motion.hidden=true;
     };
   }
   function animate(){
