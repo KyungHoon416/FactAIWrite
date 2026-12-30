@@ -23,7 +23,8 @@ from pydantic import SecretStr
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
-from web_starter.accounts import ContactEmail, Username, _sign_in_provider
+from web_starter.accounts import (ContactEmail, Username, SOCIAL_EMAIL_PROVIDERS,
+                                  _email_allowed, _sign_in_provider, _social_email)
 from web_starter.plan_dates import active_grant, grant_end, payment_dates
 from web_starter.report_dates import report_dates
 
@@ -1033,12 +1034,16 @@ def add_routes(router, ctx):
         except Exception:
             raise HTTPException(503, "회원 데이터 서비스를 사용할 수 없습니다.") from None
 
-    async def member(token=Depends(ctx.claims)):
+    async def active_member_data(token):
         data = await call(lambda: store()._user(token["uid"]).get().to_dict())
         if not data:
             raise HTTPException(409, "계정 정보를 먼저 준비해 주세요. 다시 로그인해 주세요.")
         if data.get("status") != "active":
             raise HTTPException(403, "이용이 제한된 계정입니다.")
+        return data
+
+    async def member(token=Depends(ctx.claims)):
+        await active_member_data(token)
         return token
 
     # -- usage / entitlements --------------------------------------------------
@@ -1141,6 +1146,18 @@ def add_routes(router, ctx):
         return {"counts": await call(store().feedback_summary, token["uid"])}
 
     # -- support --------------------------------------------------------------
+    @router.get("/api/support/reply-email", summary="본인의 문의 답변 이메일 기본값")
+    async def reply_email(token=Depends(ctx.claims)):
+        data = await active_member_data(token)
+        # Never use the login alias or a previous ticket's reply address.
+        address = None
+        provider = data.get("socialProvider")
+        if data.get("username"):
+            address = data.get("recoveryEmailLower")
+        elif provider in SOCIAL_EMAIL_PROVIDERS and _email_allowed(data, provider):
+            address = data.get("emailLower")
+        return {"contact_email": _social_email(address)}
+
     @router.post("/api/support/guest-tickets", summary="로그인 전 계정 문의", status_code=201)
     async def guest_ticket(req: GuestTicketRequest):
         ctx.recovery_limits.check("ticket", req.contact_email)

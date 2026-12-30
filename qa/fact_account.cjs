@@ -43,6 +43,10 @@ async function run() {
       if(url==='/api/usage') return {review_count:2,chars:88};
       if(url==='/api/payments/subscription')return {name:'Plus',mode:'one_time',start:'2026-12-01',end:'2027-01-01'};
       if(url==='/api/payments/history?limit=20')return {data:[{name:'Plus',date:'2026-12-01',amount:1000,status:'paid'}],headers:{get:()=>null}};
+      if(url==='/api/support/reply-email'){
+        assert.equal(method,'GET');
+        return {contact_email:'signup@example.test'};
+      }
       if(url==='/api/support/tickets'){
         if(body){tickets.push({...body,id:'ticket123',created_at:'2026-12-01',status:'open'});return tickets[0];}
         return {tickets};
@@ -236,9 +240,18 @@ async function run() {
   $('account-inquiry-subject').value='테스트 문의';
   $('account-inquiry-message').value='로컬 입력';
   const send=$('account-inquiry').querySelector('button[type=submit]');
+  const reply=$('account-inquiry-email'), replyError=$('account-inquiry-email-error');
+  assert.equal(reply.value,'signup@example.test');
+  assert.equal(reply.labels[0].textContent,'답변 받을 이메일 (필수)');
+  reply.value='';
   send.click();await tick();assert.equal(tickets.length,0);
-  $('account-inquiry-email').value='writer@example.test';
+  assert.match(replyError.textContent,/입력해 주세요/);
+  reply.value='wrong@domain';
+  send.click();await tick();assert.equal(tickets.length,0);
+  assert.match(replyError.textContent,/형식/);
+  reply.value='writer@example.test';
   send.click();await tick();
+  assert.equal(tickets[0].contact_email,'writer@example.test');
   assert.match($('account-tickets').textContent,/미처리/);
   assert.match($('account-tickets').textContent,/writer@example.test/);
   assert.equal($('account-tickets').querySelectorAll('.ticket-detail').length,1);

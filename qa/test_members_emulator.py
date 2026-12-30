@@ -168,10 +168,12 @@ class MemberData(unittest.TestCase):
             ref = self.db.collection("users").document(uid)
             self.assertEqual(login(**SIGNUP, social_email_agreed=True).status_code, 200)
             self.assertEqual(ref.get().get("emailLower"), address)
+            self.assertEqual(self.call("GET", "/api/support/reply-email", uid).json(), {"contact_email": address})
             original = ref.get().get("signupAcknowledgement")
             self.assertEqual(login(social_email_agreed=False).status_code, 200)
             self.assertFalse(login().json()["social_email"]["ask"])
             self.assertIsNone(ref.get().get("emailLower"))
+            self.assertEqual(self.call("GET", "/api/support/reply-email", uid).json(), {"contact_email": None})
             ref.update({"socialEmailChoice": None})
             self.assertTrue(login().json()["social_email"]["ask"])
             self.assertEqual(login(social_email_agreed=True).status_code, 200)
@@ -789,6 +791,27 @@ class MemberData(unittest.TestCase):
         self.assertEqual(self.call("POST",path,body={**body,"message":"추가 문의"}).status_code,201)
         self.assertEqual(self.call("POST",path,body=body).status_code,201)
         self.assertEqual(self.call("POST",path,body=body).status_code,429)
+
+    def test_support_reply_email_is_member_scoped_and_ticket_edits_are_local(self):
+        path = "/api/support/reply-email"
+        self.auth.tokens["writer"] = {"uid": "writer1", "email": "writer@id.factaiwrite.web.app",
+                                      "firebase": {"sign_in_provider": "password"}}
+        signup = {**SIGNUP, "display_name": "회원 이름", "contact_email": "Writer@example.test"}
+        self.assertEqual(self.call("POST", "/api/session", "writer", signup).status_code, 200)
+        self.assertEqual(self.call("GET", path).status_code, 401)
+        self.assertEqual(self.call("GET", path, "bob").json(), {"contact_email": None})
+        response = self.call("GET", path, "writer")
+        self.assertEqual(response.json(), {"contact_email": "writer@example.test"})
+        self.assertIn("no-store", response.headers["cache-control"])
+        fields = {"category": "other", "subject": "문의", "message": "문의 내용", "contact_email": "reply@example.test"}
+        ticket = self.call("POST", "/api/support/tickets", "writer", fields)
+        self.assertEqual(ticket.status_code, 201, ticket.text)
+        self.assertEqual(ticket.json()["contact_email"], "reply@example.test")
+        self.assertEqual(self.call("GET", path, "writer").json(), response.json())
+        ref = self.db.collection("users").document("writer1")
+        self.assertEqual(ref.get().get("recoveryEmailLower"), "writer@example.test")
+        ref.update({"status": "suspended"})
+        self.assertEqual(self.call("GET", path, "writer").status_code, 403)
 
     def test_support_ticket_flow(self):
         fields = {"category": "account", "subject": "로그인", "message": "로그인이 안 됩니다."}

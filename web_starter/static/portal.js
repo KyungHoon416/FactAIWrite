@@ -2127,11 +2127,18 @@
       return;
     }
     const form = node('form',null,'portal-form');
+    form.noValidate = true;
     const prefix = inside ? 'account-'+inside.key+'-' : 'ticket-';
     const category = selectField('유형',prefix+'category',{account:'계정 및 개인정보',bug:'기능 오류',quality:'편집 품질',other:'기타'},deletion?'account':'other');
     const subject = inputField('제목',prefix+'subject',{maxLength:100,value:deletion?'개인정보 삭제 요청':'',attributes:{required:''}});
-    const email = contactEmailField(prefix+'email','연락 이메일 (필수)');
-    email.wrap.append(node('small','담당자가 이 이메일로 직접 답변을 보내드립니다. 탈퇴 후에도 미처리 문의의 제목, 내용, 회신 이메일은 처리 완료 시까지 보관합니다.','portal-field-help'));
+    const email = contactEmailField(prefix+'email','답변 받을 이메일 (필수)');
+    email.wrap.append(node('small','이메일을 수정하면 이번 문의의 답변 주소만 변경됩니다. 탈퇴 후에도 미처리 문의의 제목, 내용, 회신 이메일은 처리 완료 시까지 보관합니다.','portal-field-help'));
+    let replyAddress = '', edited = false;
+    email.input.addEventListener('input',()=>{
+      edited = true;
+      if (!email.input.value) email.validate();
+    });
+    email.input.addEventListener('blur',()=>{ if (!email.input.value) email.validate(); });
     const message = node('textarea',null,'',{id:prefix+'message',required:'',maxlength:2000,rows:6,placeholder:deletion?'삭제를 원하는 정보와 범위를 입력해 주세요.':'어떤 도움이 필요하신가요?'});
     const error = node('p','','portal-form-error',{role:'alert'});
     const submit = node('button',deletion?'삭제 요청 접수':'문의 접수','',{type:'submit'});
@@ -2143,6 +2150,17 @@
     if (inside?.key !== 'tickets') grid.append(add(card('문의 작성','계정과 함께 문의 내용을 저장합니다. 비밀번호, 민감한 개인정보, 문서 원문은 입력하지 마세요.'),form));
     if (!inside || inside.key==='tickets') grid.append(list);
     root.append(grid);
+    if (inside?.key !== 'tickets') {
+      memberApi('/api/support/reply-email').then(result=>{
+        if (!form.isConnected || !sameMember(uid) || !result?.contact_email) return;
+        replyAddress = result.contact_email;
+        // A slow lookup must not undo typing or an intentional deletion.
+        if (!edited && !email.input.value) {
+          email.input.value = replyAddress;
+          email.validate(false);
+        }
+      }).catch(()=>{ /* Manual entry remains available if the lookup fails. */ });
+    }
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       if (submit.disabled || !sameMember(uid)) return;
@@ -2161,6 +2179,8 @@
         if (inside) inside.done(receipt);
         else {
           form.reset();
+          edited = false;
+          email.input.value = replyAddress;
           email.validate(false);
           list.replaceChildren(node('h2','내 문의'));
           await showTickets(receipt);
