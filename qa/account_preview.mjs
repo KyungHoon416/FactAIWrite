@@ -28,7 +28,7 @@ function previewSDK() {
     return data;
   }
   async function start(action,email,password) {
-    const {uid,token} = await request(action,{username:email.split('@')[0],password});
+    const {uid,token} = await request(action,{username:email.split('@')[0],auth_email:email,password});
     const user = {uid,email,async getIdToken(){return token;},async updateProfile(){},
       async delete(){await request('discard',{token});await service.signOut();}};
     service.currentUser = user;
@@ -51,7 +51,7 @@ function previewSDK() {
 
 export function accountPreview({tickets = new Map()} = {}) {
   const accounts=new Map([[testId,{uid:newToken(),name:'테스트 회원',email:testEmail,verified:true,
-    code:"0123456789abcdef".repeat(2),...credential(newToken())}]]);
+    auth_email:testEmail,...credential(newToken())}]]);
   const sessions=new Map();
   // This server only accepts loopback requests. Keep lookup and ticket budgets separate.
   const recent = new Map();
@@ -105,7 +105,7 @@ export function accountPreview({tickets = new Map()} = {}) {
       body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (!body || typeof body!=='object') return json({},400);
     } catch {return json({},400);}
-    const {username,email,password}=body;
+    let {username,email,password}=body;
     if (marketingUpdate) {
       const user=accounts.get(sessions.get(req.headers.authorization?.replace(/^Bearer /,'')));
       if (!user?.email) return json({},401);
@@ -136,28 +136,35 @@ export function accountPreview({tickets = new Map()} = {}) {
       return json({});
     }
     if (path==='/__local/register' || path==='/__local/login') {
-      if (!validId || !validPassword) return json({code:'auth/invalid-credential'},400);
+      if (!validEmail(body.auth_email) || !validPassword) return json({code:'auth/invalid-credential'},400);
+      const alias=body.auth_email.endsWith('@id.factaiwrite.web.app');
+      if (!alias) username=[...accounts].find(([,a])=>a.auth_email===body.auth_email)?.[0];
       if (path==='/__local/register') {
+        username ||= 'tmp'+newToken().slice(0,12);
         if (accounts.has(username)) return json({code:'auth/email-already-in-use'},409);
-        accounts.set(username,{uid:newToken(),verified:false,...credential(password)});
+        accounts.set(username,{uid:newToken(),auth_email:body.auth_email,verified:false,...credential(password)});
       }
       const user=accounts.get(username);
-      if (!user || !timingSafeEqual(scryptSync(password,user.salt,32),user.hash)) return json({code:'auth/invalid-credential'},401);
+      if (!user || user.auth_email!==body.auth_email || !timingSafeEqual(scryptSync(password,user.salt,32),user.hash)) return json({code:'auth/invalid-credential'},401);
       const token=newToken();
       sessions.set(token,username);
       return json({uid:user.uid,token});
     }
-    if (path==='/api/auth/recovery/check' || path==='/api/auth/recovery/reset') {
+    if (path==='/api/auth/id-login') {
+      const user=accounts.get(username);
+      if (!user || !validPassword || !timingSafeEqual(scryptSync(password,user.salt,32),user.hash)) return json({},401);
+      return json({address:user.auth_email});
+    }
+    if (path==='/api/auth/recovery/email-link') {
       const record=accounts.get(username);
-      const matched=!!record && validEmail(email) && record.email?.toLowerCase()===email.toLowerCase();
-      if(path.endsWith('/check')) return json({matched});
-      if(!matched || !validPassword || !record.code || body.code!==record.code) return json({},403);
-      delete record.code;
-      Object.assign(record,credential(password));
-      return json({changed:true});
+      if (!record || record.email!==email) return json({sent:false,retry_after:0});
+      const delay=Math.ceil(((record.until || 0)-Date.now())/1000);
+      if (delay>0) return json({sent:false,retry_after:delay});
+      record.until=Date.now()+180000;
+      return json({sent:true,retry_after:180});
     }
     if (path==='/api/session') {
-      const id=sessions.get(req.headers.authorization?.replace(/^Bearer /,''));
+      let id=sessions.get(req.headers.authorization?.replace(/^Bearer /,''));
       const user=accounts.get(id);
       if (!user) return json({},401);
       if (!user.email) {
@@ -169,6 +176,15 @@ export function accountPreview({tickets = new Map()} = {}) {
           res.setHeader('X-Signup-Conflict','contact-email');
           return json({detail:'이미 사용 중인 이메일입니다.'},409);
         }
+        if (!validId || body.contact_email!==user.auth_email) return json({},422);
+        if (accounts.has(username)) {
+          res.setHeader('X-Signup-Conflict','username');
+          return json({},409);
+        }
+        accounts.delete(id);
+        id=username;
+        accounts.set(id,user);
+        sessions.set(req.headers.authorization.replace(/^Bearer /,''),id);
         user.email=body.contact_email;
         user.name=body.display_name.trim().normalize();
         const marketing=ack.marketing===true;
@@ -178,7 +194,7 @@ export function accountPreview({tickets = new Map()} = {}) {
           ...Object.fromEntries(channels.map(key=>[key,marketing && allOn]))};
       }
       return json({uid:user.uid,username:id,display_name:user.name,email_verified:user.verified,
-        sign_in_provider:'password',plan_code:'free',role:'member',marketing_choices:user.marketing_choices});
+        sign_in_provider:'password',reset_email_linked:true,has_recovery_email:true,plan_code:'free',role:'member',marketing_choices:user.marketing_choices});
     }
     if (path==='/api/auth/recovery/id') {
       if (limited(path,10)) return json({},429);

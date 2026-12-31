@@ -5,8 +5,7 @@
 (() => {
   'use strict';
   const SDK = '/__/firebase/12.6.0/';
-  // Sign-in is by ID + password. Firebase Auth needs an email-shaped identifier,
-  // so an ID maps to <id>@ID_DOMAIN. No mail is ever sent to these addresses.
+  // Existing IDs keep working before linking their real Firebase address.
   const ID_DOMAIN = 'id.factaiwrite.web.app';
   const ID_PATTERN = /^[a-z][a-z0-9_]{3,19}$/;
   const normalizeId = value => String(value || '').trim().toLowerCase();
@@ -84,6 +83,8 @@
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
     checkRejoin(response);
+    if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'username')
+      throw {status:409,code:'auth/email-already-in-use'};
     if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'contact-email')
       throw {status:409,code:'signup/contact-in-use',detail:'이미 사용 중인 이메일입니다.'};
     if (!response.ok) throw {status: response.status, emailProvider:response.headers?.get?.("X-Social-Email"), code:data?.code, amount:data?.amount, notice_version:data?.notice_version, detail: data?.detail || '요청을 처리하지 못했습니다.'};
@@ -299,7 +300,7 @@
       const uid = pendingUid;
       if (!uid || uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
       const data = await api('/api/session', {signup_acknowledgement:acknowledgement, social_email_agreed:emailChoice,
-        ...(pendingContact?.uid === uid && {contact_email:pendingContact.email, display_name:pendingContact.name})});
+        ...(pendingContact?.uid === uid && {contact_email:pendingContact.email, display_name:pendingContact.name,username:pendingContact.id})});
       if (uid !== auth.currentUser?.uid) return;
       pendingContact = null;
       profile = data; pendingUid = null; lastError = ''; emit();
@@ -330,15 +331,13 @@
       if (typeof result?.available !== 'boolean') throw new Error('이메일을 확인할 수 없습니다.');
       return result.available;
     },
-    async verifyRecovery(id, email) {
-      const body = {username:normalizeId(id),email:email.trim()};
-      const response = await publicAccountRequest('/api/auth/recovery/check',body);
-      return (await response.json()).matched === true;
-    },
-    async recoverPassword(id,email,code,password) {
-      const response = await publicAccountRequest('/api/auth/recovery/reset',
-        {username:normalizeId(id),email:email.trim(),code:code.trim(),password});
-      if ((await response.json()).changed !== true) throw new Error();
+    async sendResetLink(id, email) {
+      const response = await publicAccountRequest('/api/auth/recovery/email-link',
+        {username:normalizeId(id),email:email.trim().toLowerCase()});
+      const result = await response.json();
+      if (typeof result.sent !== 'boolean' || !Number.isInteger(result.retry_after) ||
+          result.retry_after < 0 || result.retry_after > 180) throw new Error();
+      return result;
     },
     async findUsername(name, email) {
       const response = await publicAccountRequest('/api/auth/recovery/id',
@@ -362,7 +361,21 @@
     },
     signIn: (id, password) => guarded(async () => {
       if (!ID_PATTERN.test(normalizeId(id))) throw {code: 'auth/invalid-credential'};
-      await auth.signInWithEmailAndPassword(idToEmail(id), password);
+      try {
+        await auth.signInWithEmailAndPassword(idToEmail(id), password);
+      } catch (err) {
+        if (!accountRecovery || !['auth/invalid-credential','auth/invalid-login-credentials','auth/user-not-found','auth/wrong-password'].includes(err.code)) throw err;
+        let response;
+        try {
+          response = await publicAccountRequest('/api/auth/id-login',{username:normalizeId(id),password});
+        } catch (error) {
+          if (error.status===401) throw {code:'auth/invalid-credential'};
+          throw {detail:error.message};
+        }
+        const {address} = await response.json();
+        if (!address) throw {code:'auth/invalid-credential'};
+        await auth.signInWithEmailAndPassword(address,password);
+      }
     }),
     signUp: (name, id, password, acknowledgement, contactEmail) => guarded(async () => {
       name = checkedDisplayName(name);
@@ -371,18 +384,20 @@
       signingUp = true;
       let user;
       try {
-        ({user} = await auth.createUserWithEmailAndPassword(idToEmail(id), password));
-        // An unverified contact must not replace the Firebase sign-in identifier.
-        if (accountRecovery) pendingContact = {uid:user.uid, name, email:contactEmail.trim()};
+        const email = accountRecovery ? contactEmail.trim().toLowerCase() : idToEmail(id);
+        ({user} = await auth.createUserWithEmailAndPassword(email, password));
+        if (accountRecovery) pendingContact = {uid:user.uid, name, email, id:normalizeId(id)};
         await user.updateProfile({displayName:name});
         const data = await api('/api/session', {display_name:name, signup_acknowledgement:acknowledgement,
-          ...(accountRecovery && {contact_email:pendingContact.email})});
+          ...(accountRecovery && {contact_email:pendingContact.email,username:pendingContact.id})});
         if (user.uid !== auth.currentUser?.uid) return;
         profile = data; lastError = ''; pendingUid = null; pendingContact = null;
       } catch (error) {
         // Only roll back the new Firebase identity on an explicit signup conflict.
         // A timeout may mean the member was already saved.
-        if (['signup/contact-in-use','signup/rejoin'].includes(error.code) && user && user.uid === auth.currentUser?.uid) {
+        if (accountRecovery && !user && error.code==='auth/email-already-in-use')
+          throw {code:'signup/contact-in-use',detail:'이미 사용 중인 이메일입니다.'};
+        if (['signup/contact-in-use','signup/rejoin','auth/email-already-in-use'].includes(error.code) && user && user.uid === auth.currentUser?.uid) {
           pendingContact = null;
           pendingUid = null;
           try { await user.delete(); }
@@ -411,7 +426,6 @@
         throw error;
       }
     }),
-    resetPassword: email => guarded(async () => { await auth.sendPasswordResetEmail(email); }),
     resendVerification: () => guarded(async () => { await auth.currentUser.sendEmailVerification(); }),
     refresh: () => guarded(async () => {
       await auth.currentUser?.reload();
@@ -425,6 +439,14 @@
       await user.reauthenticateWithCredential(credential);
       await user.getIdToken(true);
       if (user.uid !== auth.currentUser?.uid) throw {detail:'로그인 상태를 확인해 주세요.'};
+      if (typeof profile.reset_email_linked === 'boolean') {
+        if (user.email.toLowerCase()===email.trim().toLowerCase()) throw {detail:'이미 연결된 이메일입니다.'};
+        const address=email.trim().toLowerCase();
+        const check=await api('/api/account/recovery-email/check',{contact_email:address});
+        if (check?.available!==true || user.uid!==auth.currentUser?.uid) throw {detail:'이메일을 확인하지 못했습니다.'};
+        await user.verifyBeforeUpdateEmail(address);
+        return {verificationSent:true};
+      }
       const result = await api('/api/account/recovery-email', {contact_email:email.trim()}, 'PUT');
       if (user.uid !== profile?.uid || result?.has_recovery_email !== true)
         throw {detail:'이메일 등록 상태를 확인해 주세요.'};

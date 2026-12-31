@@ -282,7 +282,7 @@ test('a registration conflict after a successful availability check keeps the fo
   await fillSignup($,'late_conflict');
   await $('#auth-email').fill('writer@example.test');
   await $('#auth-id-status[data-state=available]').waitFor();
-  await page.route('**/__local/register',route=>route.fulfill({status:409,json:{code:'auth/email-already-in-use'}}));
+  await page.route('**/api/session',route=>route.fulfill({status:409,headers:{'X-Signup-Conflict':'username'},json:{}}));
   await $('#auth-submit').click();
   await $('#auth-id-status[data-state=taken]').waitFor();
   assert.equal(await $('#auth-email').inputValue(),'writer@example.test');
@@ -425,14 +425,16 @@ test('email checks ignore stale results and prevent signup on failure',async t=>
   assert.ok(!posts.some(r=>r.path==='/__local/register'));
 });
 
-test('an email conflict at save time releases only the provisional login for retry',async t=>{
+for(const conflict of ['Firebase','session']) test('email conflict at '+conflict+' releases only a provisional login',async t=>{
   const {page,$,posts}=await open(t);
   await page.route('**/api/auth/email-availability',route=>route.fulfill({json:{available:true}}));
+  if (conflict==='session') await page.route('**/api/session',r=>r.fulfill({
+    status:409,headers:{'X-Signup-Conflict':'contact-email'},json:{}}),{times:1});
   await fillSignup($,'conflict123');
-  await $('#auth-email').fill('sample@example.test');
+  await $('#auth-email').fill(conflict==='Firebase'?'sample@example.test':'reserved@example.test');
   await $('#auth-submit').click();
   await $('#auth-email-status[data-state=taken] a').waitFor();
-  assert.equal(posts.filter(r=>r.path==='/__local/discard').length,1);
+  assert.equal(posts.filter(r=>r.path==='/__local/discard').length,conflict==='session'?1:0);
   await fillSignup($,'conflict123');
   await $('#auth-email').fill('new@example.test');
   await $('#auth-submit').click();
@@ -581,32 +583,66 @@ for (const width of [1280,390]) test('signup channel choices and preferences aft
   }
 });
 
-test('password reset needs a one-time code and stays inside the same dialog',async t=>{
-  const {page,$,tickets}=await open(t,'#login?find=password',390);
+for (const width of [1280,390]) test('Firebase reset link and 180 second resend at '+width+'px',async t=>{
+  const {page,$,posts,tickets}=await open(t,'#login?find=password',width);
+  await page.clock.install();
   await $('#recovery-id').fill('sampleuser');
   await $('#recovery-email').fill('sample@example.test');
-  const submit=$('.auth-recovery button[type=submit]');
-  await submit.click();
-  await $('#reset-new').fill('replacement-123');
-  await $('#reset-again').fill('mismatch-123');
-  await submit.click();
-  await page.getByText(/일치하지 않습니다/).waitFor();
-  await $('#reset-again').fill('replacement-123');
-  await submit.click();
-  await $('#reset-code').fill('0'.repeat(32));
-  await submit.click();
-  await page.getByText(/가입 정보와 복구 코드/).waitFor();
-  await $('#reset-code').fill('0123456789abcdef'.repeat(2));
-  await submit.click();
-  await page.getByText('비밀번호를 변경했습니다').waitFor();
-  assert.equal(new URL(page.url()).hash,'#login?find=password');
+  await $('.auth-recovery button[type=submit]').click();
+  const resend=$('#reset-resend');
+  await resend.waitFor();
+  assert.ok(await resend.isDisabled());
+  assert.equal(await $('#reset-code,#reset-new,input[type=password]:visible').count(),0);
+  assert.ok(await $('#login-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await page.clock.fastForward(178000);
+  assert.ok(await resend.isDisabled());
+  await page.clock.fastForward(2500);
+  assert.ok(await resend.isEnabled());
+  const response=page.waitForResponse('**/api/auth/recovery/email-link');
+  await resend.click();
+  assert.ok((await (await response).json()).retry_after>0);
+  assert.ok(await resend.isDisabled());
   assert.equal(tickets.size,0);
-  assert.ok(!await page.evaluate(()=>window.HWTAuth.profile));
-  await $('.auth-recovery .modal-primary').click();
-  await $('#auth-id').fill('sampleuser');
-  await $('#auth-password').fill('replacement-123');
-  await $('#auth-submit').click();
-  await page.waitForURL('**/#editor');
+  assert.deepEqual(posts.filter(r=>r.path.includes('/recovery/')).map(r=>r.body),
+    Array(2).fill({username:'sampleuser',email:'sample@example.test'}));
+});
+
+test('Firebase unavailable keeps password reset form open',async t=>{
+  const {page,$}=await open(t,'#login?find=password');
+  await page.route('**/api/auth/recovery/email-link',r=>r.fulfill({status:503,json:{}}));
+  await $('#recovery-id').fill('sampleuser');
+  await $('#recovery-email').fill('sample@example.test');
+  await $('.auth-recovery button[type=submit]').click();
+  await page.getByText(/메일을 보내지 못했습니다/).waitFor();
+  assert.equal(await $('#reset-resend').count(),0);
+  assert.ok(await $('.auth-recovery button[type=submit]').isEnabled());
+});
+
+test('legacy ID owner verifies a real address before linking',async t=>{
+  const {page,$} = await open(t,'#login',390);
+  await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',mode:'hosted_demo',account_recovery:true}}));
+  await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
+    '('+function(){
+      const user={uid:'fixture',email:'writer@id.factaiwrite.web.app',getIdToken:async()=>'fixture',
+        async verifyBeforeUpdateEmail(address){window.verification=address;},async reauthenticateWithCredential(credential){
+          if(credential!=='test-only')throw {code:'auth/wrong-password'};
+        }};
+      function auth(){return {currentUser:user,onAuthStateChanged:fn=>fn(user)};}
+      auth.EmailAuthProvider={credential:(email,password)=>password};
+      window.firebase={apps:[{}],auth};
+    }.toString()+')()'}));
+  await page.route('**/api/session',r=>r.fulfill({json:{uid:'fixture',display_name:'회원',username:'writer',role:'member',
+    status:'active',authenticated:true,sign_in_provider:'password',has_recovery_email:true,reset_email_linked:false}}));
+  await page.route('**/api/account/recovery-email/check',r=>r.fulfill({json:{available:true}}));
+  await page.goto(new URL('/pages/account/#account',page.url()).href);
+  await $('#account-tab-general').click();
+  await page.getByRole('button',{name:'이메일 연결'}).click();
+  await $('#account-recovery-email').fill('typed@example.test');
+  await $('#recovery-current-password').fill('test-only');
+  await $('#portal-dialog button[type=submit]').click();
+  await $('#portal-dialog').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.verification),'typed@example.test');
+  assert.equal(await $('#issue-recovery').count(),0);
 });
 
 for (const width of [1280,390]) test('My Page keeps password change separate from recovery email and one-time code at '+width+'px',async t=>{

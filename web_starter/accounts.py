@@ -23,7 +23,7 @@ from pydantic import SecretStr, AfterValidator, BaseModel, ConfigDict, Field, St
 
 DISPLAY_NAME_MAX = 40
 HANGUL_JAMO = re.compile(r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]")
-# ID + password accounts use <id>@ID_DOMAIN as their Firebase email (see auth.js).
+# Legacy ID accounts use <id>@ID_DOMAIN. New accounts use the registered email.
 ID_DOMAIN = "id.factaiwrite.web.app"
 
 ROLES = ("member", "admin")
@@ -34,7 +34,7 @@ Username = Annotated[StrictStr, Field(pattern=r"^[a-z][a-z0-9_]{3,19}$")]
 
 
 def _contact_email(value: str) -> str:
-    # The contact is never a login address or evidence of account ownership.
+    # Knowing an address is never proof of ownership.
     local, _, domain = value.lower().partition("@")
     if (not re.fullmatch(r"[a-z0-9!#$%&'*+/=?^_\x60{|}~.-]{1,64}", local)
             or local.startswith(".") or local.endswith(".") or ".." in local
@@ -69,13 +69,16 @@ def _validate_display_name(value: str) -> None:
 
 class RecoveryLimits:
     """Separate small windows per instance, in addition to the gateway-wide limit."""
+    windows = {"id": (40, 10), "email": (30, 8), "lookup": (15, 5), "ticket": (10, 3), "reset": (15, 4),
+               "id_login": (60, 8)}
+
     def __init__(self):
-        self.recent = {"id": deque(), "email": deque(), "lookup": deque(), "ticket": deque(), "reset": deque()}
+        self.recent = {kind: deque() for kind in self.windows}
         self.key = secrets.token_bytes(32)
         self.lock = threading.Lock()
 
     def check(self, kind, value):
-        total, per_value = {"id": (40, 10), "email": (30, 8), "lookup": (15, 5), "ticket": (10, 3), "reset": (15, 4)}[kind]
+        total, per_value = self.windows[kind]
         key = hashlib.blake2s(value.encode(), key=self.key).digest()
         with self.lock:
             now = time.monotonic()
@@ -198,18 +201,27 @@ class FirebaseBackend:
         return token.decode() if isinstance(token, bytes) else token
 
     def upsert_user(self, uid, email, display_name, role, consent=None, social_provider=None, contact_email=None,
-                    email_choice=None, social_ids=()):
+                    email_choice=None, social_ids=(), signup_id=None, verified_email=False):
         from google.cloud import firestore
         ref = self._db.collection("users").document(uid)
         now = self._server_time
         social = social_provider in SOCIAL_EMAIL_PROVIDERS
-        username, real_email = (None, None) if social else split_identity(email)
+        alias, real_email = (None, None) if social else split_identity(email)
 
         @firestore.transactional
         def save(tx):
             snap = ref.get(transaction=tx)
-            values = {"lastLoginAt": now, "roleMirror": role, "username": username, "emailLower": real_email}
             existing = snap.to_dict() or {}
+            username = existing.get("username") or alias or signup_id
+            if signup_id and snap.exists and existing.get("username") != signup_id:
+                raise HTTPException(409, "이미 등록된 계정입니다.")
+            if existing.get("username") and social:
+                raise HTTPException(403, "아이디와 비밀번호로 로그인해 주세요.")
+            if signup_id and signup_id != username:
+                raise HTTPException(409, "가입 아이디가 일치하지 않습니다.")
+            values = {"lastLoginAt": now, "roleMirror": role, "username": username, "emailLower": real_email}
+            if username:
+                values["emailLower"] = None
             if snap.exists and existing.get("status") != "active":
                 raise HTTPException(403, "이용이 제한된 계정입니다.")
             needs_receipt = not snap.exists or (social and not existing.get("signupAcknowledgement"))
@@ -220,6 +232,8 @@ class FirebaseBackend:
                     raise HTTPException(428, "가입 안내 확인이 필요합니다.",
                                         headers={"X-Social-Email": social_provider}
                                         if social_provider in EMAIL_CHOICE_PROVIDERS and _social_email(email) else None)
+                if social_provider == "password" and real_email and not signup_id:
+                    raise HTTPException(422, "가입 아이디와 이메일을 입력해 주세요.")
                 values["signupAcknowledgement"] = {**consent.model_dump(), "recordedAt": now}
                 values["marketingChoices"] = {**consent.active_choices().model_dump(), "updatedAt": now}
             if social:
@@ -230,13 +244,31 @@ class FirebaseBackend:
                 if _email_allowed({**existing, **values}, social_provider):
                     values["emailLower"] = _social_email(email)
             if snap.exists:
+                if (username and real_email and social_provider == "password"
+                        and existing.get("recoveryEmailLower") != real_email):
+                    if not verified_email or not _social_email(real_email):
+                        raise HTTPException(403, "이메일 인증을 완료해 주세요.")
+                    check_rejoin(self._db, identifiers(emails=(real_email,)), tx)
+                    self._require_free_email(tx, real_email)
+                    values["recoveryEmailLower"] = real_email
+                    tx.delete(self._db.collection("passwordRecovery").document(uid))
                 if display_name and not existing.get("displayName"):
                     values.update(displayName=display_name, updatedAt=now)
                 tx.update(ref, values)
             else:
+                gate = None
+                if username:
+                    bucket = hashlib.sha256(username.encode()).hexdigest()[:2]
+                    gate = self._db.collection("signupIdLocks").document(bucket)
+                    gate.get(transaction=tx)
+                    if self.username_matches(username, tx):
+                        raise HTTPException(409, "이미 사용 중인 아이디입니다.",
+                                            headers={"X-Signup-Conflict": "username"})
                 if username and not social and contact_email and role == "member":
                     self._require_free_email(tx, contact_email)
                     values["recoveryEmailLower"] = contact_email
+                if gate is not None:
+                    tx.set(gate, {"updatedAt": now})
                 values.update(displayName=display_name, status="active", planCode="free",
                               documentStorageConsent=None, documentCount=0, createdAt=now,
                               updatedAt=now, deletedAt=None)
@@ -246,8 +278,15 @@ class FirebaseBackend:
         created = save(self._db.transaction())
         return created, ref.get().to_dict()
 
+    def username_matches(self, username, tx=None):
+        from google.cloud.firestore_v1.base_query import FieldFilter
+        return self._db.collection("users").where(
+            filter=FieldFilter("username", "==", username)).limit(2).get(transaction=tx)
+
     def id_available(self, username):
         check_rejoin(self._db, identifiers(username))
+        if self.username_matches(username):
+            return False
         # Auth also knows about signups that have not completed their first session.
         try:
             self._auth.get_user_by_email(f"{username}@{ID_DOMAIN}")
@@ -301,13 +340,19 @@ class FirebaseBackend:
         username = matches[0]
         return username[:min(3, len(username) - 2)] + "****"
 
-    def recovery_target(self, username, email):
+    def password_member(self, username):
         try:
             account = self._auth.get_user_by_email(f"{username}@{ID_DOMAIN}")
         except self._auth.UserNotFoundError:
             return None
         if (account.disabled or (account.custom_claims or {}).get("role", "member") != "member"
                 or not any(p.provider_id == "password" for p in account.provider_data)):
+            return None
+        return account
+
+    def recovery_target(self, username, email):
+        account = self.password_member(username)
+        if not account:
             return None
         data = self._db.collection("users").document(account.uid).get().to_dict() or {}
         if (data.get("status") == "active" and data.get("roleMirror") == "member"
@@ -353,11 +398,15 @@ class FirebaseBackend:
 
         if not consume(self._db.transaction()):
             return False
+        self.finish_password_reset(uid, password)
+        return True
+
+    def finish_password_reset(self, uid, password):
         self._auth.update_user(uid, password=password)
         self._auth.revoke_refresh_tokens(uid)
-        profile.update({"mustChangePassword": False, "passwordResetAt": self._server_time,
-                        "updatedAt": self._server_time})
-        return True
+        self._db.collection("users").document(uid).update({
+            "mustChangePassword": False, "passwordResetAt": self._server_time,
+            "updatedAt": self._server_time})
 
     def set_recovery_email(self, uid, username, contact):
         from google.cloud import firestore
@@ -373,6 +422,8 @@ class FirebaseBackend:
                 check_rejoin(self._db, identifiers(emails=(contact,)), tx)
                 self._require_free_email(tx, contact)
             tx.delete(self._db.collection("passwordRecovery").document(uid))
+            tx.delete(self._db.collection("temporaryLogins").document(uid))
+            tx.delete(self._db.collection("recoveryDevices").document(uid))
             tx.update(ref, {"recoveryEmailLower": contact, "updatedAt": self._server_time})
 
         update(self._db.transaction())
@@ -401,6 +452,8 @@ class FirebaseBackend:
 
     def password_changed(self, uid):
         ref = self._db.collection("users").document(uid)
+        self._db.collection("temporaryLogins").document(uid).delete()
+        self._db.collection("recoveryDevices").document(uid).delete()
         ref.update({"mustChangePassword": False, "updatedAt": self._server_time})
         return ref.get().to_dict() or {}
 
@@ -430,6 +483,8 @@ class FirebaseBackend:
         self._auth.revoke_refresh_tokens(target_uid)
         now = self._server_time
         batch = self._db.batch()
+        batch.delete(self._db.collection("temporaryLogins").document(target_uid))
+        batch.delete(self._db.collection("recoveryDevices").document(target_uid))
         batch.update(ref, {"mustChangePassword": True, "passwordResetAt": now, "updatedAt": now})
         # The password itself is never written anywhere.
         batch.set(self._db.collection("adminAuditLogs").document(), {
@@ -532,6 +587,7 @@ class LookupRequest(BaseModel):
 
 
 class SessionRequest(BaseModel):
+    username: Optional[Username] = None
     social_email_agreed: Optional[bool] = None
     contact_email: Optional[ContactEmail] = None
     signup_acknowledgement: Optional[SignupAcknowledgement | ChannelSignupAcknowledgement] = Field(
@@ -618,11 +674,13 @@ def _sign_in_provider(claims):
 def _profile(claims, data, created=False):
     role = claims.get("role") if claims.get("role") in ROLES else "member"
     username, real_email = split_identity(claims.get("email"))
+    username = data.get("username") or username
     return {
         "authenticated": True,
         "uid": claims["uid"],
         "username": username,
-        "email": real_email,
+        "email": None if username else real_email,
+        "reset_email_linked": bool(username and real_email and real_email == data.get("recoveryEmailLower")),
         "email_verified": bool(claims.get("email_verified")),
         "has_recovery_email": bool(username and data.get("recoveryEmailLower")),
         "display_name": data.get("displayName") or claims.get("name") or "",
@@ -732,6 +790,25 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             raise HTTPException(403, "가입 정보와 복구 코드를 확인해 주세요.")
         return {"changed": True}
 
+    @router.post("/api/account/recovery-email/check", summary="이메일 연결 전 중복·재가입 제한 확인")
+    def check_link_email(req: ContactRequest, token=Depends(claims)):
+        if (_sign_in_provider(token) != "password" or token.get("role") == "admin"
+                or not 0 <= time.time() - token.get("auth_time", 0) <= 300):
+            raise HTTPException(403, "현재 비밀번호로 다시 인증해 주세요.")
+        try:
+            store = backend()
+            data = store._db.collection("users").document(token["uid"]).get().to_dict() or {}
+            if (data.get("status") != "active" or data.get("roleMirror") != "member"
+                    or not data.get("username") or data.get("socialProvider")):
+                raise HTTPException(403, "아이디로 다시 로그인해 주세요.")
+            if data.get("recoveryEmailLower") != req.contact_email and not store.email_available(req.contact_email):
+                raise HTTPException(409, "이미 사용 중인 이메일입니다.")
+            return {"available": True}
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "이메일을 확인하지 못했습니다.") from None
+
     @router.put("/api/account/recovery-email", summary="재인증 후 아이디 찾기용 이메일 등록·변경")
     def recovery_email(req: ContactRequest, token=Depends(claims)):
         username, _ = split_identity(token.get("email"))
@@ -757,9 +834,17 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
             contact = {}
             if provider in SOCIAL_EMAIL_PROVIDERS:
                 contact["social_ids"] = social_keys(provider, token, backend())
+            alias, auth_address = split_identity(token.get("email"))
+            if req.username is not None:
+                if (not req.contact_email or req.contact_email != auth_address
+                        or provider != "password" or role != "member"):
+                    raise HTTPException(422, "가입 이메일과 로그인 주소를 확인해 주세요.")
+                contact["signup_id"] = req.username
+            if provider == "password" and auth_address and token.get("email_verified") is True:
+                contact["verified_email"] = True
             if req.contact_email is not None:
                 if (not req.signup_acknowledgement or not req.display_name or role == "admin"
-                        or not split_identity(token.get("email"))[0] or provider != "password"):
+                        or not (alias or req.username) or provider != "password"):
                     raise HTTPException(422, "아이디 가입 정보를 확인해 주세요.")
                 contact["contact_email"] = req.contact_email
             email = token.get(CUSTOM_EMAIL_CLAIMS.get(provider, "email"))
@@ -892,6 +977,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     ctx = SimpleNamespace(backend=backend, claims=claims, admin=admin, recovery_limits=limits, enforce_quota=enforce_quota,
                           engine_accept=engine_accept, accept_model=accept_model)
     member_routes.add_routes(router, ctx)
+    from web_starter import email_reset
+    email_reset.add_routes(router, ctx)
     from web_starter import published_policies
     published_policies.add_routes(router, ctx)
     from web_starter import member_prices

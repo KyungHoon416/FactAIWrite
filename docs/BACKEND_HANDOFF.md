@@ -476,6 +476,16 @@ firebase emulators:exec --only firestore --project demo-hwt ".venv/bin/python -m
 - **Secret Manager:** `welcome-sign-key`(입력됨), `welcome-billing-sign-key`, `billkey-encryption-key`를 넣고, Cloud Run 서비스 계정에 secretAccessor 권한을 준다.
 - **Cloud Scheduler:** `POST https://<run.app>/api/payments/jobs/renew` 하루 1회, OIDC(서비스 계정 = `PAYMENTS_SCHEDULER_SA`, audience = `PAYMENTS_JOB_AUDIENCE`). **운영 활성화는 별도 승인 후 진행한다.**
 
+### 아이디 회원의 Firebase 비밀번호 재설정
+
+- 신규 아이디 가입은 실제 이메일로 Firebase Auth 계정을 생성한다. /api/session은 토큰의 이메일과 가입 이메일이 일치하는지 확인하고 UID에 아이디를 연결한다. 중복 아이디와 이메일은 Firestore 트랜잭션에서 재확인한다.
+- 기존 아이디 로그인은 종전 가상 주소를 먼저 시도한다. 연결된 계정은 /api/auth/id-login이 Firebase에서 비밀번호와 UID를 확인한 뒤에만 실제 로그인 주소를 반환한다. 웹 SDK가 로그인 세션을 만든다. 요청 본문과 토큰을 로깅하지 않는다.
+- 가상 주소로 가입한 기존 회원은 마이페이지에서 현재 비밀번호로 재인증하고 이메일 연결을 요청한다. Firebase 확인 링크를 사용한 뒤 같은 아이디로 다시 로그인해야 변경이 반영된다. 로그인할 수 없고 주소를 연결하지 않은 경우 1:1 문의로 안내한다. 비로그인 요청으로 인증 주소를 변경하지 않는다.
+- /api/auth/recovery/email-link는 활성 아이디 회원의 등록 주소와 Firebase Auth 주소, UID를 대조한 뒤 Firebase 기본 PASSWORD_RESET 메일을 요청한다. 임시 비밀번호와 브라우저 등록 경로는 제거했다. 관리자 전용 초기화 기능은 별개다.
+- resetMailLocks/{uid}에 발송 대기 시각을 보관한다. 성공 후 180초가 지나면 재전송할 수 있고 링크 유효기간은 Firebase가 관리한다. 메일 발송 실패 시 해당 요청의 잠금만 해제한다.
+- 서버에서 Identity Toolkit 호출이 허용되는 같은 프로젝트의 HWT_FIREBASE_WEB_API_KEY를 사용한다. factaiwrite에 한해 미설정 시 Hosting 공개 초기화 구성을 사용한다. Firebase Authentication 이메일 템플릿에서 발신 도메인을 DNS 인증하고 적용해야 맞춤 발신 주소를 사용할 수 있다.
+- 로컬 검증은 Firestore 에뮬레이터에서 qa.test_email_reset을 실행하고 브라우저에서 node --test qa/account_preview.test.mjs로 확인한다.
+
 ### 자진 탈퇴 후 재가입 제한
 
 - 회원 탈퇴 시 프로필 삭제와 같은 트랜잭션에서 아이디, 현재 등록된 이메일, SNS 계정별 HMAC 대조값을 `rejoinBlocks` 문서 ID로 기록한다. 본문은 만료 시각만 담는다. 서버 전용 `serverKeys/rejoin` 키는 최초 탈퇴 시 생성하며 활성 제한이 있는 동안에는 삭제하거나 교체하지 않는다.

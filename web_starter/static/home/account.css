@@ -395,3 +395,7 @@ html:has(#account-dialog[open]){overflow:hidden}
   letter-spacing:-.035em;font-weight:550;margin:4px 0 0;
 }
 #login-dialog .brand-motto b{color:#194fff;font-weight:780}
+#login-dialog .reset-mail-controls{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-radius:14px;background:#f2f6ff}
+#login-dialog .reset-mail-time{font-size:14px;font-weight:600;color:#2146a5;font-variant-numeric:tabular-nums}
+#login-dialog #reset-resend{margin:0;width:auto;min-height:42px;padding:8px 14px;font-size:14px;background:white;border:1px solid #cad8f4;color:#154bec}
+#login-dialog #reset-resend:disabled{color:#607395;cursor:default}

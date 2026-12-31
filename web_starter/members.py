@@ -772,7 +772,8 @@ class MemberStore:
             "feedback": self._delete_query(self.db.collection("feedbackEvents").where(filter=self._eq("uid", uid))),
             "usage_reservations": self._delete_query(self.db.collection("usageReservations").where(filter=self._eq("uid", uid))),
         }
-        for name in ("entitlements", "subscriptions", "billingKeys", "memberPrices", "passwordRecovery"):
+        for name in ("entitlements", "subscriptions", "billingKeys", "memberPrices", "passwordRecovery",
+                     "temporaryLogins", "recoveryDevices", "resetMailLocks"):
             self.db.collection(name).document(uid).delete()
         removed["support_ticket_links"], deadline = self._detach_tickets(uid, keep_profile, social)
         if deadline:
@@ -1174,8 +1175,7 @@ def add_routes(router, ctx):
 
     @router.post("/api/support/tickets", summary="문의 접수", status_code=201)
     async def create_ticket(req: TicketRequest, token=Depends(member)):
-        from web_starter.accounts import split_identity
-        username, _ = split_identity(token.get("email"))
+        username = (await active_member_data(token)).get("username")
         fields = {"category": req.category, "subject": req.subject, "message": req.message,
                   "contactEmail": req.contact_email}
         return await call(store().create_ticket, token["uid"], username, fields)
