@@ -213,7 +213,10 @@ async function run() {
     assert.deepEqual([...panel.querySelectorAll('a')].map(a=>a.pathname),
       ['/privacy-policy.html','/terms.html','/notices/signup.html']);
     assert.deepEqual([...panel.querySelectorAll('h3')].map(h=>h.textContent),['개인정보 관리']);
-    assert.equal(panel.querySelector('button.account-jump'),null);
+    const control=panel.querySelector('button.account-jump');
+    assert.equal(control.querySelector('strong').textContent,'마케팅 목적 개인정보 이용 동의 (선택)');
+    assert.equal(control.querySelector('small').textContent,'미동의 · 상세보기');
+    return control;
   };
   checkPrivacy();
   $('account-tab-marketing').click();
@@ -223,6 +226,26 @@ async function run() {
   checkPrivacy();
   assert.deepEqual(calls,Array(6).fill('/api/account/marketing'));
   assert.ok(!savedChoices.marketing && !savedChoices.sms && !savedChoices.advertising);
+  const consent=checkPrivacy();
+  consent.click();
+  const details=$('portal-dialog');
+  for (const label of ['수집 항목','이용 목적','보유 기간']) assert.ok(details.textContent.includes(label));
+  assert.equal(details.querySelector('a').pathname,'/notices/marketing.html');
+  details.querySelector('.portal-actions button').click();
+  assert.equal(calls.length,6);
+  consent.click();
+  $('portal-dialog').querySelector('.portal-actions .primary').click();await tick();
+  assert.ok(savedChoices.marketing && !savedChoices.advertising && option('marketing').checked);
+  assert.equal(consent.querySelector('small').textContent,'동의함 · 상세보기');
+  $('account-tab-marketing').click();
+  option('email').click();await tick();
+  assert.ok(savedChoices.email);
+  $('account-tab-privacy').click();
+  consent.click();
+  $('portal-dialog').querySelector('.portal-actions .primary').click();await tick();
+  assert.ok(!savedChoices.marketing && !savedChoices.advertising && !savedChoices.email);
+  assert.ok(!option('marketing').checked && channels().every(channel=>!channel.checked));
+  checkPrivacy();
   await dismiss();
   await goto(d.querySelector('#workspace-nav a[href="#settings"]'));
   assert.equal($('account-dialog'),null);

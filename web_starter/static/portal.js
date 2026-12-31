@@ -634,6 +634,8 @@
     form.setAttribute('aria-busy', String(busy));
   }
   const signupNoticeUrl = '/notices/signup.html';
+  const marketingNoticeUrl = '/notices/marketing.html';
+  const marketingTitle = '마케팅 목적 개인정보 이용 동의';
   const emailSources = {naver:'네이버',kakao:'카카오','google.com':'구글'};
   const emailNotice = '회원 식별과 고객 문의 처리를 위해 SNS 이메일을 저장하고 관리자 회원 목록에 표시합니다. 동의 철회 또는 탈퇴 시 삭제하며, 거절해도 가입과 이용이 가능합니다.';
   function signupConsentFields(signup, saved={}, emailSource) {
@@ -655,7 +657,7 @@
     const terms = signup && check('terms_agreed','서비스 이용약관 동의',{required:true,href:'/terms.html'});
     const privacy = signup && check('privacy_agreed','개인정보 수집 및 이용 동의',{href:signupNoticeUrl});
     const emailChoice = emailSource ? privacy : undefined;
-    const marketing = check('marketing','마케팅 목적 개인정보 이용 동의',{href:'/notices/marketing.html'});
+    const marketing = check('marketing',marketingTitle,{href:marketingNoticeUrl});
     if (signup) {
       const advertising = check('advertising','광고성 정보 수신 동의',{href:'/notices/advertising.html'});
       const scope = node('small','선택하면 마케팅 목적 개인정보 이용에도 함께 동의하며, 이메일·문자·카카오톡·앱 푸시 수신이 모두 켜집니다. 마이페이지에서 채널별로 변경할 수 있습니다.',
@@ -1417,10 +1419,45 @@
     }
     const preferences = signupConsentFields(false,profile.marketing_choices || {});
     let confirmed = preferences.choices(), pending, saving = false;
-    preferences.box.addEventListener('change',async()=>{
+    const consentTitle = marketingTitle+' (선택)';
+    const consentControl = accountJump(consentTitle,()=>{
+      const agreed = confirmed.marketing;
+      openModal(consentTitle,'동의하지 않아도 가입과 서비스 이용이 가능합니다.',(content,dialog)=>{
+        const error = node('p','','portal-form-error',{role:'alert'});
+        async function changeConsent() {
+          if (saving || realProfile()?.uid !== profile.uid) return;
+          busyForm(content,true);
+          preferences.restore(agreed ? {marketing:false} : {...preferences.choices(),marketing:true});
+          const failure = await savePreferences('마케팅 동의 설정을 저장했습니다.');
+          if (failure && dialog.open) {
+            error.textContent = failure;
+            busyForm(content,false);
+          } else if (failure) notify(failure,true);
+          else dialog.close();
+        }
+        content.append(
+          add(node('p'),node('strong','수집 항목'),node('span',' · 선택한 채널의 이메일 주소, 휴대전화번호, 카카오톡 채널 친구·수신 상태 등')),
+          add(node('p'),node('strong','이용 목적'),node('span',' · FactAI 상품, 할인 및 이벤트 안내')),
+          add(node('p'),node('strong','보유 기간'),node('span',' · 동의 철회 또는 회원 탈퇴 중 먼저 발생하는 시점까지')),
+          node('a','상세보기','',{href:marketingNoticeUrl,target:'_blank',rel:'noopener noreferrer','aria-label':marketingTitle+' 상세보기 (새 탭)'}),
+          node('p',agreed ? '동의를 철회하면 모든 채널의 광고 수신도 꺼집니다.' :
+            '광고 수신 채널은 마이페이지의 알림에서 별도로 선택할 수 있습니다.','portal-muted'),
+          error,actions(button(agreed?'취소':'동의하지 않음',()=>dialog.close()),
+            button(agreed?'동의 철회':'동의하고 저장',changeConsent,'primary')));
+      });
+    },'미동의 · 상세보기');
+    function updateConsentControl() {
+      consentControl.disabled = saving;
+      consentControl.querySelector('small').textContent = saving ? '저장 중…' :
+        confirmed.marketing ? '동의함 · 상세보기' : '미동의 · 상세보기';
+    }
+    updateConsentControl();
+    panels.privacy.append(consentControl);
+    async function savePreferences(message) {
       pending = preferences.choices();
       if (saving) return;
       saving = true;
+      updateConsentControl();
       preferences.box.setAttribute('aria-busy','true');
       try {
         // Serialize writes so an older response cannot overwrite a newer toggle.
@@ -1428,21 +1465,27 @@
           const next = pending;
           pending = null;
           confirmed = await memberApi('/api/account/marketing',next,'PUT');
+          if (realProfile()?.uid !== profile.uid) return;
           realProfile().marketing_choices = confirmed;
         }
         if (profile.uid === realProfile()?.uid && preferences.box.isConnected) {
-          notify('수신 설정을 저장했습니다.');
+          notify(message);
         }
       } catch (error) {
         pending = null;
         if (profile.uid === realProfile()?.uid) {
           preferences.restore(confirmed);
-          notify('수신 설정을 저장하지 못했습니다. '+error.message,true);
+          return '마케팅·광고 동의 설정을 저장하지 못했습니다. '+error.message;
         }
       } finally {
         saving = false;
+        updateConsentControl();
         preferences.box.removeAttribute('aria-busy');
       }
+    }
+    preferences.box.addEventListener('change',async()=>{
+      const failure = await savePreferences('수신 설정을 저장했습니다.');
+      if (failure) notify(failure,true);
     });
     panels.marketing.append(add(card(),preferences.box));
     add(panels.security, add(card('로그아웃',logoutNotice),
