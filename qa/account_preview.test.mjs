@@ -240,9 +240,10 @@ test('availability failure or duplicate prevents creation',async t=>{
   assert.ok(!posts.some(r=>r.path==='/__local/register'));
 });
 
-test('withdrawn ID or email blocks signup without offering ID lookup',async t=>{
-  const {page,$,posts}=await open(t);
-  const held=route=>route.fulfill({status:409,headers:{'X-Signup-Conflict':'rejoin'},json:{}});
+const rejoinMessage='2027년 1월 7일 14:30:42부터 다시 가입할 수 있습니다. (한국 시간)';
+const held=route=>route.fulfill({status:409,headers:{'X-Signup-Conflict':'rejoin'},json:{detail:rejoinMessage}});
+for (const width of [1280,390]) test('withdrawn ID or email shows the server deadline at '+width+'px',async t=>{
+  const {page,$,posts}=await open(t,'#signup',width);
   await page.route('**/api/auth/id-availability',held);
   await page.route('**/api/auth/email-availability',held);
   await fillSignup($,'recentuser');
@@ -250,10 +251,22 @@ test('withdrawn ID or email blocks signup without offering ID lookup',async t=>{
   for (const field of ['id','email']) {
     const status=$('#auth-'+field+'-status[data-state=invalid]');
     await status.waitFor();
-    assert.equal(await status.innerText(),'탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.');
+    assert.equal(await status.innerText(),rejoinMessage);
+    assert.ok(await status.evaluate(e=>e.scrollWidth<=e.clientWidth));
   }
   await $('#auth-submit').click();
   assert.ok(!posts.some(r=>r.path==='/__local/register'));
+});
+
+test('final signup conflict shows the deadline and releases the provisional account',async t=>{
+  const {page,$,posts}=await open(t);
+  await page.route('**/api/session',held);
+  await fillSignup($,'recentuser');
+  await $('#auth-email').fill('recent@example.test');
+  await $('#auth-submit').click();
+  await $('#auth-error:not(:empty)').waitFor();
+  assert.equal(await $('#auth-error').innerText(),rejoinMessage);
+  assert.equal(posts.filter(r=>r.path==='/__local/discard').length,1);
 });
 
 for (const width of [1280,390]) test('withdrawal shows the deadline and cancels without deletion at '+width+'px',async t=>{

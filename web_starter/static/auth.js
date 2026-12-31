@@ -55,9 +55,10 @@
     'auth/account-exists-with-different-credential': '이미 다른 로그인 방식으로 가입된 이메일입니다.',
   };
   const explain = error => messages[error?.code] || error?.detail || '요청을 처리하지 못했습니다. 다시 시도해 주세요.';
-  function checkRejoin(response) {
+  function checkRejoin(response, data) {
     if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'rejoin') {
-      const detail = '탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.';
+      const detail = typeof data?.detail === 'string' && data.detail.trim()
+        ? data.detail : '탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.';
       throw Object.assign(new Error(detail), {status:409, code:'signup/rejoin', detail});
     }
   }
@@ -82,7 +83,7 @@
     });
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
-    checkRejoin(response);
+    checkRejoin(response, data);
     if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'username')
       throw {status:409,code:'auth/email-already-in-use'};
     if (response.status === 409 && response.headers?.get?.('X-Signup-Conflict') === 'contact-email')
@@ -99,7 +100,7 @@
       credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer',
       signal:signal || AbortSignal.timeout(10000)
     });
-    checkRejoin(response);
+    if (response.status === 409) checkRejoin(response, await response.json().catch(() => null));
     if (response.status === 429) throw Object.assign(new Error(messages['auth/too-many-requests']),{status:429});
     if (!response.ok) throw Object.assign(new Error('요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'),{status:response.status});
     return response;

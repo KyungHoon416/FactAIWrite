@@ -862,11 +862,14 @@ class MemberData(unittest.TestCase):
         for hold in holds:
             self.assertRegex(hold.id, "^[a-f0-9]{64}$")
             self.assertEqual(hold.to_dict(), {"expireAt": deadline})
+        local = (deadline + timedelta(microseconds=999999)).astimezone(timezone(timedelta(hours=9)))
+        expected = f"{local.year}년 {local.month}월 {local.day}일 {local:%H:%M:%S}부터 다시 가입할 수 있습니다. (한국 시간)"
         del self.auth.tokens["alice"]
         for kind, body in (("id", {"username": "alice"}), ("email", {"contact_email": "Alice@EXAMPLE.test"})):
             r = self.call("POST", f"/api/auth/{kind}-availability", None, body)
             self.assertEqual(r.status_code, 409, r.text)
             self.assertEqual(r.headers.get("X-Signup-Conflict"), "rejoin")
+            self.assertEqual(r.json()["detail"], expected)
         def signup(name, email):
             self.auth.tokens["new"] = {"uid": "new1", "email": name+"@id.factaiwrite.web.app",
                                        "firebase": {"sign_in_provider": "password"}}
@@ -878,6 +881,14 @@ class MemberData(unittest.TestCase):
         self.auth.tokens["social"] = {"uid":"new2", "email":"alice@example.test",
                                       "firebase":{"sign_in_provider":"google.com"}}
         self.assertEqual(self.call("POST", "/api/session", "social", SIGNUP).status_code, 409)
+        # Distinct holds must use the later deadline regardless of digest order.
+        later = datetime(deadline.year + 1, 12, 31, 15, 0, 42, tzinfo=timezone.utc)
+        holds[1].reference.update({"expireAt": later})
+        matched = signup("alice", "alice@example.test")
+        self.assertEqual(matched.status_code, 409)
+        self.assertEqual(matched.json()["detail"],
+                         f"{later.year + 1}년 1월 1일 00:00:42부터 다시 가입할 수 있습니다. (한국 시간)")
+        holds[1].reference.update({"expireAt": deadline})
         # At the exact deadline, even rows still pending TTL cleanup no longer block signup.
         with _retired_patch("web_starter.rejoin.datetime") as clock:
             clock.now.return_value = deadline - timedelta(microseconds=1)
@@ -901,6 +912,8 @@ class MemberData(unittest.TestCase):
                     _retired_patch("web_starter.social.revoke_grant", return_value=True):
                 r = self.call("DELETE", "/api/account", uid, body)
             self.assertEqual(r.status_code, 200, r.text)
+            deadline = datetime.fromisoformat(r.json()["rejoin_at"])
+            local = (deadline + timedelta(microseconds=999999)).astimezone(timezone(timedelta(hours=9)))
             if not custom:
                 token["uid"] = "other" + uid
                 token["subject"] = token["firebase"].pop("identities")[provider][0]
@@ -908,6 +921,7 @@ class MemberData(unittest.TestCase):
                 r = self.call("POST", "/api/session", uid, payload)
                 self.assertEqual(r.status_code, 409, r.text)
                 self.assertEqual(r.headers.get("X-Signup-Conflict"), "rejoin")
+                self.assertIn(f"{local.year}년 {local.month}월 {local.day}일 {local:%H:%M:%S}부터", r.json()["detail"])
             self.assertFalse(self.db.collection("users").document(token["uid"]).get().exists)
 
     def test_account_deletion_removes_member_data(self):

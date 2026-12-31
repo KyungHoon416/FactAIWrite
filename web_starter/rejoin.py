@@ -5,6 +5,8 @@ import secrets
 
 from fastapi import HTTPException
 
+KST = timezone(timedelta(hours=9))
+
 
 def social_keys(provider, token, backend):
     if provider in ("kakao", "naver"):
@@ -55,9 +57,18 @@ def record_withdrawal(db, tx, profile, social):
 
 def check_rejoin(db, keys, tx=None):
     now = datetime.now(timezone.utc)
+    # When different identifiers match, signup opens only after the last hold.
+    deadline = now
     for ref in _refs(db, tx, keys):
         block = ref.get(transaction=tx)
         # Physical TTL cleanup can lag. Never extend the hold because of it.
-        if block.exists and block.get("expireAt") > now:
-            raise HTTPException(409, "탈퇴 후 7일이 지나면 다시 가입할 수 있습니다.",
-                                headers={"X-Signup-Conflict": "rejoin"})
+        if block.exists:
+            deadline = max(deadline, block.get("expireAt"))
+    if deadline > now:
+        local = deadline.astimezone(KST)
+        # Show the first whole second at which a retry can succeed.
+        if local.microsecond:
+            local += timedelta(microseconds=1_000_000 - local.microsecond)
+        when = f"{local.year}년 {local.month}월 {local.day}일 {local:%H:%M:%S}"
+        raise HTTPException(409, f"{when}부터 다시 가입할 수 있습니다. (한국 시간)",
+                            headers={"X-Signup-Conflict": "rejoin"})
