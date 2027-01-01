@@ -646,6 +646,29 @@ def _timestamp(value):
     return value.isoformat() if hasattr(value, "isoformat") else None
 
 
+def _admin_member_profile(data):
+    if data.get("deletedAt") or data.get("status") == "deleted":
+        return {}
+    provider = data.get("socialProvider")
+    signup = data.get("signupAcknowledgement") or {}
+    address = None
+    if data.get("username"):
+        method = "username"
+        # Only member signups use this field as their registered address.
+        if signup.get("version") and data.get("roleMirror") != "admin":
+            address = _social_email(data.get("recoveryEmailLower"))
+    elif provider in SOCIAL_EMAIL_PROVIDERS:
+        method = provider
+        if _email_allowed(data, provider):
+            address = _social_email(data.get("emailLower"))
+    else:
+        method = None
+    saved = data.get("marketingChoices") or {}
+    choices = {k: saved[k] for k in ("marketing", "advertising", "email", "sms", "kakao", "app_push")
+               if isinstance(saved.get(k), bool)}
+    return {"registered_email": address, "login_provider": method, "preferences": choices}
+
+
 def _admin_row(data, stats=None):
     row = {"uid": data["uid"], "username": data.get("username"), "display_name": data.get("displayName") or "",
            "status": data.get("status") or "active", "role": data.get("roleMirror") or "member",
@@ -914,7 +937,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
         return token
 
     @router.get("/api/admin/accounts", summary="회원 검색 (관리자)")
-    def admin_accounts(q: str = Query(default="", max_length=20),
+    def admin_accounts(response: Response, include_profile: bool = Query(default=False),
+                       q: str = Query(default="", max_length=20),
                        after: Optional[str] = Query(default=None, pattern=UID_PATTERN), token=Depends(admin)):
         prefix = q.strip().lower()
         if not SEARCH_PATTERN.match(prefix):
@@ -934,7 +958,12 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                 stats = members.account_stats([row["uid"] for row in rows])
             except Exception:
                 stats = {}  # the list still loads; stats show as unavailable
-        return {"accounts": [_admin_row(row, stats.get(row["uid"])) for row in rows], "next_cursor": next_cursor}
+        response.headers["Cache-Control"] = "private, no-store"
+        accounts = [_admin_row(row, stats.get(row["uid"])) for row in rows]
+        if include_profile:
+            for account, row in zip(accounts, rows):
+                account["member_profile"] = _admin_member_profile(row)
+        return {"accounts": accounts, "next_cursor": next_cursor}
 
     @router.post("/api/admin/accounts/{uid}/password-reset", summary="임시 비밀번호 발급 (관리자)")
     def admin_reset(req: ResetRequest, uid: str = Path(pattern=UID_PATTERN), token=Depends(admin)):

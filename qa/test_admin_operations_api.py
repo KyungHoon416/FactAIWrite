@@ -59,6 +59,31 @@ class RoutesWithoutMemberStore(unittest.TestCase):
     def get(self, path, token="admin"):
         return self.client.get(path, headers={"host": HOST, "origin": ORIGIN, "authorization": "Bearer " + token})
 
+    def test_directory_profiles_require_admin_and_explicit_request(self):
+        member = dict(uid="one", username="sample", signupAcknowledgement={"version": "2.2"},
+                      recoveryEmailLower="User@example.test", marketingChoices={"email": False, "other": True})
+        social = dict(uid="two", socialProvider="naver", emailLower="sns@example.test",
+                      signupAcknowledgement={"privacy_agreed": True},
+                      socialEmailChoice={"provider": "naver", "agreed": False})
+        self.backend.search_users = lambda prefix, limit: [member, social]
+        path = "/api/admin/accounts"
+        self.assertNotIn("user@example.test", self.get(path).text.lower())
+        path += "?include_profile=true"
+        self.assertEqual(self.get(path, "good").status_code, 403)
+        result = self.get(path)
+        self.assertIn("no-store", result.headers["cache-control"])
+        rows = result.json()["accounts"]
+        self.assertEqual(rows[0]["member_profile"], {"login_provider": "username",
+                         "registered_email": "user@example.test", "preferences": {"email": False}})
+        self.assertNotIn("sns@example.test", result.text)
+        social["socialEmailChoice"]["agreed"] = True
+        self.assertEqual(self.get(path).json()["accounts"][1]["member_profile"]["registered_email"],
+                         "sns@example.test")
+        for changes in (dict(roleMirror="admin"), dict(deletedAt=True), dict(signupAcknowledgement=None),
+                        dict(recoveryEmailLower="alias@id.factaiwrite.web.app")):
+            self.backend.search_users = lambda prefix, limit: [{**member, **changes}]
+            self.assertFalse(self.get(path).json()["accounts"][0]["member_profile"].get("registered_email"))
+
     def test_admin_only_and_unavailable_store(self):
         for path in ("/api/admin/revenue?days=7", "/api/admin/policies"):
             self.assertEqual(self.get(path, "good").status_code, 403, path)

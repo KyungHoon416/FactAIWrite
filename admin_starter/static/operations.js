@@ -451,12 +451,25 @@ window.createOperations = function (api) {
     return load();
   }
 
+  let directory;
+  function setMemberDialogs(dialogs){
+    if(!window.createMemberDirectory || window.readOnlySource)return;
+    const showLegacy=()=>{
+      root.replaceChildren();root.hidden=true;$('console-view').hidden=false;
+      $('search-id').focus();
+    };
+    directory=window.createMemberDirectory({api,root,el,button,render,dialogs,showLegacy});
+  }
   async function render(next=page){
     if(!active || !Object.hasOwn(titles,next))return;
     page=next;const ticket=++seq;
     for(const b of $('ops-nav').querySelectorAll('button'))b.setAttribute('aria-current',b.dataset.page===page?'page':'false');
     $('console-view').hidden=page!=='accounts';root.hidden=page==='accounts';
     root.replaceChildren(el('h2',titles[page]));
+    if(page==='accounts' && directory){
+      $('console-view').hidden=true;root.hidden=false;
+      return directory.open();
+    }
     if(root.hidden)return;
     const note=el('p','데이터를 확인하고 있습니다.'); note.className='hint';add(note);
     try{
@@ -496,5 +509,5 @@ window.createOperations = function (api) {
     }catch(e){if(ticket!==seq)return;note.textContent=[404,405].includes(e.status)?'집계 API 연결 전입니다. 아직 조회할 수 있는 데이터가 없습니다.':e.status===403?'관리자 권한이 필요합니다.':'데이터를 불러오지 못했습니다.';add(button('다시 조회',()=>render()));}
   }
   $('ops-nav').onclick=e=>{const b=e.target.closest('button[data-page]');if(b)render(b.dataset.page);};
-  return {start(){active=true;render('dashboard');},clear(){active=false;seq++;days=7;customPeriod=null;root.replaceChildren();$('console-view').hidden=true;}};
+  return {setMemberDialogs,start(){active=true;render('dashboard');},clear(){active=false;seq++;days=7;customPeriod=null;root.replaceChildren();$('console-view').hidden=true;}};
 };

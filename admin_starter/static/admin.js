@@ -9,6 +9,7 @@
   const $ = id => document.getElementById(id);
   let auth = null, target = null, session = 0, query = 0;
   const ops = window.createOperations(api);
+  ops.setMemberDialogs?.({openHistory,openPrices:account=>openPrices(account,true)});
 
   const authMessages = {
     'auth/invalid-credential': '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -289,7 +290,8 @@
   }
   products.onchange=()=>{$('price-default').checked=false;showPrice();};
   $('price-default').onchange=showPrice;
-  async function openPrices(account){
+  async function openPrices(account,readOnly=false){
+    amount.readOnly=$('price-reason').readOnly=readOnly;
     const target=pricing={path:'/api/admin/accounts/'+encodeURIComponent(account.uid)+'/prices',items:new Map()};
     $('price-user').textContent=(account.username || account.uid)+' · '+(account.display_name || '이름 없음');
     $('price-result').textContent='상품을 불러오는 중입니다.';
@@ -311,7 +313,7 @@
         }
       }
       if(!target.items.size)throw Error();
-      products.disabled=$('price-default').disabled=$('price-save').disabled=false;showPrice();
+      products.disabled=false;$('price-default').disabled=$('price-save').disabled=readOnly;showPrice();
     }catch(e){if(pricing===target)$('price-result').textContent=e.detail||'상품을 불러오지 못했습니다.';}
   }
   $('price-form').onsubmit=async e=>{
@@ -348,6 +350,7 @@
   }
 
   async function refreshAdmin(user) {
+    document.querySelectorAll('dialog.member-detail').forEach(dialog=>dialog.close());
     if(deletion.open)deletion.close();
     listing={prefix:'',cursors:[],next:null};
     if(historyDialog.open)historyDialog.close();

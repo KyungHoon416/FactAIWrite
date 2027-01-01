@@ -35,6 +35,8 @@ def main():
                 return r.fulfill(json={'apiKey': 'mock'})
             if path.startswith('/__/firebase/'):
                 return r.fulfill(content_type='text/javascript', body='')
+            if path == '/api/plans':
+                return r.fulfill(json={'plans':[]})
             if path.startswith('/api/admin/'):
                 assert r.request.headers.get('authorization') == 'Bearer fixture'
                 if path=='/api/admin/support/tickets/sample123':
@@ -72,6 +74,13 @@ def main():
                     assert r.request.post_data_json=={'confirm':'last','reason':'test'}
                     grant['deleted']=True
                     return r.fulfill(json={'deleted':True})
+                if path == '/api/admin/accounts?include_profile=true':
+                    return r.fulfill(json=dict(next_cursor='member', accounts=[dict(uid='member',
+                        username='fixture',status='active',plan_code='free',payment_status='unpaid',
+                        member_profile=dict(registered_email='member@example.test',preferences=dict(email=False)))]))
+                if path == '/api/admin/accounts?include_profile=true&after=member':
+                    return r.fulfill(json=dict(accounts=[dict(uid='social',status='active',
+                        member_profile=dict(login_provider='naver',registered_email=None))]))
                 if path.endswith('&after=another'):
                     return r.fulfill(json={'accounts':[] if grant.get('deleted') else [dict(uid='last',status='active',plan_code='free')]})
                 if path.startswith('/api/admin/accounts'):
@@ -95,7 +104,7 @@ def main():
                         'pages':[{'page':'editor','guest':6,'member':4}],
                         'clicks':[{'page':'editor','action':'review','guest':3,'member':2}]})
                 return r.fulfill(status=404,json={})
-            if path in ('/','/style.css','/operations.js','/admin.js','/check.webp','/mascots.webp','/FactType.woff2'):
+            if path in ('/','/style.css','/operations.js','/admin.js','/member-directory.js','/member-directory.css','/check.webp','/mascots.webp','/FactType.woff2'):
                 return r.fulfill(path=STATIC/(path[1:] or 'index.html'))
             return r.abort()
         page.route('**/*',route)
@@ -144,7 +153,18 @@ def main():
         expect(box.locator('.ticket-state')).to_have_text('미처리')
         box.get_by_label('문의 상태').select_option('closed')
         expect(box).to_contain_text('해당하는 문의가 없습니다.')
-        tab('accounts');expect(page.locator('#accounts-body')).to_contain_text('fixture')
+        tab('accounts')
+        rows=page.locator('.member-records tbody tr')
+        expect(rows).to_have_count(2)
+        expect(rows.nth(1)).to_contain_text('네이버')
+        expect(rows.first).to_contain_text('member@example.test')
+        rows.first.get_by_role('button',name='상세').click()
+        detail=page.locator('dialog.member-detail')
+        expect(detail.locator('.member-profile>p')).to_have_text('member@example.test')
+        expect(detail.locator('.member-profile')).to_contain_text('미동의')
+        page.keyboard.press('Escape')
+        box.get_by_role('button',name='기존 회원 관리').click()
+        expect(page.locator('#accounts-body')).to_contain_text('fixture')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         row=page.locator('#accounts-body tr').first
         expect(page.locator('#accounts-body tr')).to_have_count(20)
