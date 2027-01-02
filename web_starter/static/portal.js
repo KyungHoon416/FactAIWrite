@@ -1885,7 +1885,7 @@
       card('내가 확정하는 결과','선택한 제안만 이 기기에서 적용합니다. 교정 결과가 의도한 뜻과 맞는지 직접 읽어 보세요.'));
     add(root,grid,add(node('div',null,'portal-two-columns'),
       add(card('문서와 계정','로그인하면 원문 입력, 파일 열기와 기본 교정을 이용할 수 있습니다. 샘플은 로그인 없이 체험할 수 있습니다. 회원은 기존 계정 문서 조회, 사용량, 문체 설정, 동의 관리와 문의 기능을 이용할 수 있습니다.'),actions(link('마이페이지','account'),link('개인정보 관리','privacy'))),
-      add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help'),link('실행 정보 확인','models')))));
+      add(card('할 수 있는 일과 한계','맞춤법·문법·의미의 완전한 교정이나 사실 확인을 보증하지 않습니다. 제안이 없다고 문서가 완벽하다는 뜻은 아닙니다. 제출할 문서는 맥락과 수치, 이름을 다시 읽어 주세요.'),actions(link('이용 안내','help')))));
   }
 
   function helpPage(root) {
@@ -1898,7 +1898,7 @@
       card('03　결과 확정','‘복사하기’로 미리보기의 글을 바로 복사할 수 있어요. ‘교정하기’를 누르면 선택한 표현을 확정할 수 있어요.'));
     const faq=card('자주 묻는 질문');
     add(faq,questionsList());add(root,flow,faq,add(card('다음으로 살펴볼 곳'),
-      actions(link('문체 설정','settings'),link('신경망 정보','models'),link('개인정보 안내','privacy'),link('문의하기','support'))));
+      actions(link('문체 설정','settings'),link('개인정보 안내','privacy'),link('문의하기','support'))));
   }
   function questionsList() {
     const questions=node('div',null,'public-faq');

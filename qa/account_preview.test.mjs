@@ -111,6 +111,15 @@ for (const width of [390,1280]) test('support omits privacy shortcuts and keeps 
   await settings.waitFor({timeout:3000});
 });
 
+test('workspace, about and help omit links to model details',async t=>{
+  const {$,go}=await open(t,'#about');
+  await $('#portal-view a[href="#help"]').waitFor();
+  assert.equal(await $('a[href$="#models" i]').count(),0);
+  await go('#help');
+  await $('#portal-view a[href="#support"]').waitFor();
+  assert.equal(await $('a[href$="#models" i]').count(),0);
+});
+
 test('both privacy views keep the amendment notice on site',async t=>{
   const {page,$}=await open(t,'#privacy');
   for (const path of ['#privacy','/privacy-policy.html']) {
