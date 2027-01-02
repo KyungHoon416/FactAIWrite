@@ -1,6 +1,7 @@
 /* Workspace and account screens. */
 #portal-view[hidden],#editor-view[hidden]{display:none!important}
 #portal-view{min-height:650px;padding-bottom:54px}
+body:has(#portal-view[data-page="support"]) footer .legal-links a[href="#privacy"]{display:none}
 #workspace-nav{max-width:1280px;margin:auto;padding:12px 40px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
 #workspace-nav a{min-height:42px;padding:8px 16px;border-radius:7px;white-space:nowrap;color:var(--muted);text-decoration:none;font-weight:550}
 #workspace-nav a:hover{background:#eef2e9;color:var(--accent)}
@@ -94,7 +95,6 @@
 .portal-auth-layout>.portal-card{padding:32px;margin:0;box-shadow:0 12px 45px #263f2c06}
 .portal-auth-layout .portal-title{font-size:27px;letter-spacing:-1.2px;margin-top:15px;margin-bottom:12px}
 .portal-auth-layout .portal-card>.portal-muted{font-size:12px}
-.signup-tagline{text-align:center;color:var(--muted);font-size:15px;line-height:1.5;margin:0}
 .signup-privacy-note{margin:0;color:var(--ink);font-size:clamp(13px,3.6vw,15px);line-height:1.6;word-break:keep-all}
 .signup-privacy-note a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .signup-privacy-note a:is(:hover,:focus-visible){color:var(--accent)}

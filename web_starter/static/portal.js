@@ -437,6 +437,7 @@
     if (location.hash === '#' + route) renderRoute(true);
     else location.hash = route;
   }
+  const isAuthRoute = name => name === 'login' || name === 'signup';
   function updateHeader() {
     const account = document.getElementById('account-link');
     const member = canReview();
@@ -455,7 +456,7 @@
     account.setAttribute('aria-controls',signedIn ? 'account-dialog' : 'login-dialog');
     if (signedIn) account.setAttribute('aria-expanded',String(routeName === 'account'));
     else account.removeAttribute('aria-expanded');
-    if (!signedIn && routeName==='login') account.setAttribute('aria-current','page');
+    if (!signedIn && isAuthRoute(routeName)) account.setAttribute('aria-current','page');
     else account.removeAttribute('aria-current');
     const matching = routeName === 'billing' ? 'pricing' : routeName;
     document.querySelectorAll('#workspace-nav a').forEach(anchor => {
@@ -537,9 +538,6 @@
       }
       group.append(control);
     }
-    if (auth?.supportsSocial?.('kakao') || auth?.supportsSocial?.('naver')) {
-      group.append(node('small','카카오·네이버로 처음 가입할 때 회원 계정 관리를 위해 이메일 제공 동의를 요청할 수 있어요.','portal-muted'));
-    }
     if (pending.length) group.append(node('small',pending.join('·')+' 로그인은 준비 중입니다.','portal-muted',{id:'social-pending'}));
     return group;
   }
@@ -558,8 +556,6 @@
       node('small', '현재는 로컬 화면 체험입니다. 실제 인증 서버·계정 생성·외부 전송은 연결되어 있지 않습니다.'));
     const panel = card();
     add(panel, node('span', '계정 화면 미리보기', 'portal-pill'),
-      signup && node('h1', '나만의 작업 공간을\n살펴보세요.', 'portal-title',
-        {id:'portal-heading', tabindex:'-1'}),
       node('p', '실제 계정에 쓰는 비밀번호 대신 체험용 문자열을 입력하세요. 입력한 비밀번호는 저장하지 않습니다.', 'portal-muted'));
     const tabs = add(node('div', null, 'portal-auth-tabs'),
       link('로그인 체험','login'), link('회원가입 체험','signup'));
@@ -961,20 +957,7 @@
       if (kind === 'id' || kind === 'password') return renderRecovery(kind);
     }
     const layout = node('div', null, 'portal-auth-layout');
-    const story = add(node('aside', null, 'portal-auth-story'),
-      node('p', 'YOUR WORDS, YOUR SPACE', 'eyebrow'),
-      node('h2', '좋은 문장은,\n다시 쓰는 순간부터.'),
-      node('p', '편집한 문서를 살펴보고,\n당신에게 맞는 작업 흐름을 찾아보세요.'),
-      add(node('ol', null, 'portal-auth-points'),
-        node('li', '원문을 지키는 선택형 편집'),
-        node('li', '교정문은 복사해서 사용'),
-        node('li', '사용량과 플랜을 한눈에')),
-      node('small', '아이디와 비밀번호는 Firebase Authentication이 처리합니다. 새로 편집한 문서는 계정에 저장하지 않습니다.'));
     const panel = card();
-    add(panel, node('span', signup ? '회원가입' : '로그인', 'portal-pill'),
-      signup && node('h1', '회원가입', 'portal-title',
-        {id:'portal-heading', tabindex:'-1'}),
-      signup && node('p', '당신의 문장에 Fact를 더하다.', 'signup-tagline'));
     const tabs = add(node('div', null, 'portal-auth-tabs'), link('로그인','login'), link('회원가입','signup'));
     tabs.children[signup ? 1 : 0].setAttribute('aria-current','page'); panel.append(tabs);
     const form = node('form', null, 'portal-form'); form.noValidate = true;
@@ -1066,8 +1049,8 @@
     panel.append(form);
     if (!signup && auth.accountRecovery) panel.append(recoveryLinks());
     panel.append(socialLoginOptions(window.HWTAuth));
-    panel.append(link('편집실로 돌아가기','editor','portal-auth-back'));
-    add(layout, story, panel); portal.append(layout);
+    layout.append(panel);
+    portal.append(layout);
   }
   // Keep account navigation inside the dialog. The page underneath owns its draft.
   const accountIcons = {
@@ -2195,7 +2178,7 @@
   async function supportPage(root, inside) {
     const uid = realProfile()?.uid, deletion = !inside && location.hash === '#support?delete';
     if (!inside) add(root,heading('SUPPORT',deletion?'개인정보 삭제 요청':'고객 지원',
-      deletion?'담당자가 확인할 수 있도록 삭제할 항목을 적어 주세요. 요청 접수 후 처리 상태는 내 문의에서 확인할 수 있습니다.':'문의는 하루 5건까지 접수할 수 있습니다. 답변은 연락 이메일로 보내드리며, 내 문의에서 처리 상태를 확인할 수 있습니다.',link('개인정보 관리','privacy')));
+      deletion?'담당자가 확인할 수 있도록 삭제할 항목을 적어 주세요. 요청 접수 후 처리 상태는 내 문의에서 확인할 수 있습니다.':'문의는 하루 5건까지 접수할 수 있습니다. 답변은 연락 이메일로 보내드리며, 내 문의에서 처리 상태를 확인할 수 있습니다.'));
     if (!uid) {
       root.append(empty('로그인이 필요합니다.','본인 계정으로 문의를 접수하고 처리 상태를 확인할 수 있습니다.',link('로그인','login')));
       return;
@@ -2337,12 +2320,15 @@
       cancelSocialSignup();
       return;
     }
-    if (!loginDialog.open && routeName === 'login') location.replace('#editor');
+    if (!loginDialog.open && isAuthRoute(routeName)) location.replace('#editor');
   });
   function showLogin() {
+    const switchingTabs = document.activeElement?.closest('.portal-auth-tabs');
     loginContent.replaceChildren(...portal.childNodes);
     loginDialog.insertBefore(live, loginContent);
     if (!loginDialog.open) loginDialog.showModal();
+    loginDialog.scrollTop = 0;
+    if (switchingTabs) loginContent.querySelector('.portal-auth-tabs [aria-current]')?.focus({preventScroll:true});
   }
   function hideLogin() {
     if (loginDialog.open) loginDialog.close();
@@ -2384,7 +2370,7 @@
   }
   function setSurface(name) {
     const landing = name==='home';
-    const showEditor = name==='editor' || name==='login';
+    const showEditor = name==='editor' || isAuthRoute(name);
     const panel = !landing && !showEditor;
     document.body.classList.toggle('fa-landing',landing);
     document.body.classList.toggle('fa-desk',!landing);
@@ -2407,9 +2393,12 @@
     const editorAliases=['source','guide','analysis','result'];
     const previous = routeName;
     routeName=!hash?'home':editorAliases.includes(hash)?'editor':Object.hasOwn(titles,hash)?hash:'error';
-    const login = routeName === 'login';
-    if (login) loginDialog.setAttribute('aria-label','로그인');
-    if (previous === 'login' && !login) hideLogin();
+    const showAuth = isAuthRoute(routeName);
+    if (showAuth) {
+      const label = realTitles[routeName];
+      loginDialog.setAttribute('aria-label',label);
+      document.getElementById('login-close').setAttribute('aria-label',label+' 창 닫기');
+    } else if (isAuthRoute(previous)) hideLogin();
     if(activeDialog){const old=activeDialog;activeDialog=null;old.dataset.replacing="true";old.close();old.remove();}
     updateHeader();
     if(window.FactSEO)window.FactSEO.update(hash);
@@ -2436,12 +2425,12 @@
     if(!landing && routeName!=='editor') {
       if (!auth.ready && !['about','models','error','help','privacy'].includes(routeName)) portal.append(node('p','계정을 확인하고 있습니다…','portal-muted'));
       else renderers[routeName]();
-      if (login) {
+      if (showAuth) {
         if (portal.childNodes.length) showLogin();
         return;
       }
     }
-    if(!focus || (previous === 'login' && routeName === 'editor'))return;
+    if(!focus || (isAuthRoute(previous) && routeName === 'editor'))return;
     requestAnimationFrame(()=>{
       if((window.FactSEO?.entry() || location.hash.slice(1).split('?')[0])!==hash)return;
       if(focusEditorAnchor(hash))return;

@@ -83,6 +83,7 @@ export function accountPreview({tickets = new Map()} = {}) {
       if (path==='/__/firebase/init.json') return json({apiKey:'local-preview'});
       if (path==='/__/firebase/12.6.0/firebase-app-compat.js') return send(types['.js'],'('+previewSDK.toString()+')()');
       if (path==='/api/operator-info') return json({operator:'HaeDab',department:'테스트 부서',email:'support@example.test'});
+      if (path.startsWith('/api/published-policies/')) return json({version:0, changes:[]});
       if (path.startsWith('/api/')) return json({},404);
       const file = entry ? '/index.html' : path;
       try {

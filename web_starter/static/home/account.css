@@ -137,19 +137,18 @@
 .portal-dialog .leave-data dd{margin:0 0 6px;color:#435774}
 .portal-dialog .leave-rejoin{display:grid;gap:4px;padding:14px 16px;border-radius:12px;background:#eef4ff;color:#344f76;font-size:14px;line-height:1.55;word-break:keep-all}
 .portal-dialog .leave-rejoin strong{color:#1544c9}
-.fa-portal .portal-auth-layout{display:block;max-width:510px;margin:0 auto}
-.fa-portal .portal-auth-layout .portal-pill{display:none}
-.fa-portal .portal-auth-layout .portal-title{font-size:27px;text-align:center;margin-bottom:18px}
-.fa-portal .portal-auth-tabs a{color:#526583;font-size:16px}
-.fa-portal .portal-auth-tabs a[aria-current=page]{color:var(--blue);border-color:var(--blue)}
-.fa-portal .portal-auth-layout .portal-card>.portal-muted{font-size:14px}
-.fa-portal .portal-auth-layout .signup-id-status{font-size:13px;line-height:1.55}
-.fa-portal .signup-id-status:empty{display:none}
-.fa-portal .signup-id-status .portal-link{display:inline;min-height:0;margin-left:4px;color:var(--blue);font-size:inherit;white-space:nowrap}
-.fa-portal .signup-id-status[data-state=available]{color:#087451;font-weight:600}
-.fa-portal .signup-id-status[data-state=available]::before{content:"✓";margin-right:5px}
-.fa-portal .signup-id-status[data-state=checking]{color:var(--blue)}
-.fa-portal .signup-id-status:is([data-state=invalid],[data-state=taken],[data-state=error]){color:#af2b38}
+#login-dialog .portal-field-help{font-size:13px;line-height:1.5;word-break:keep-all}
+#login-dialog .portal-password-toggle{min-height:40px;padding:0;border-radius:10px}
+#login-dialog .signup-consents{margin-top:5px}
+#login-dialog .signup-consents legend{font-size:16px}
+#login-dialog .signup-privacy-note{font-size:13px;color:#526583}
+#login-dialog .portal-auth-layout .signup-id-status{font-size:13px;line-height:1.55}
+#login-dialog .signup-id-status:empty{display:none}
+#login-dialog .signup-id-status .portal-link{display:inline;min-height:0;margin-left:4px;color:var(--blue);font-size:inherit;white-space:nowrap}
+#login-dialog .signup-id-status[data-state=available]{color:#087451;font-weight:600}
+#login-dialog .signup-id-status[data-state=available]::before{content:"✓";margin-right:5px}
+#login-dialog .signup-id-status[data-state=checking]{color:var(--blue)}
+#login-dialog .signup-id-status:is([data-state=invalid],[data-state=taken],[data-state=error]){color:#af2b38}
 .fa-desk .portal-field .email-typo-hint{color:#445c7e;font-size:14px;line-height:1.5}
 .fa-desk .portal-field .email-typo-hint:empty{display:none}
 #login-dialog .auth-recovery-links{
@@ -390,7 +389,7 @@ html:has(#account-dialog[open]){overflow:hidden}
 .recovery-secret{display:block;overflow-wrap:anywhere;background:#edf4ff;color:#153676;padding:14px;border-radius:12px;user-select:all}
 
 #login-dialog .brand-motto{display:none}
-#login-dialog:is(:has(#auth-id):not(:has(#auth-name)),:has(#recovery-name),:has(#recovery-id)) .brand-motto{
+#login-dialog:is(:has(.portal-auth-tabs),:has(#recovery-name),:has(#recovery-id)) .brand-motto{
   display:block;text-align:center;color:#415775;font-size:14px;line-height:1.4;
   letter-spacing:-.035em;font-weight:550;margin:4px 0 0;
 }

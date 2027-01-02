@@ -24,10 +24,13 @@ def check_social_layout(page, login):
     group = page.locator('.social-login')
     buttons = group.locator('button')
     expect(buttons).to_have_count(4)
+    if login:
+        expect(group.locator('small')).to_have_count(0)
     expect(group.locator('button:disabled')).to_have_count(0 if login else 2)
     group.evaluate("el => Promise.all([...el.querySelectorAll('img')].map(img => img.decode()))")
-    if login:
-        page.locator('#login-dialog').evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
+    # Both tabs use the same animated dialog. Measure after the opening transform.
+    expect(page.locator('#login-dialog')).to_be_visible()
+    page.locator('#login-dialog').evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
     assert len(set(buttons.evaluate_all("bs => bs.map(b => getComputedStyle(b).backgroundColor)"))) == 4
     for width in (320, 1280, 390):
         page.set_viewport_size({'width':width, 'height':844})
@@ -280,6 +283,8 @@ def main():
                 for key in initial:
                     expect(settings.locator(f'[name={key}]')).to_be_checked(checked=key in ('email','app_push'))
                 assert len(writes) == 1
+                if not page.locator('#account-tab-privacy').is_visible():
+                    page.get_by_role('button',name='이전 화면',exact=True).click()
                 page.locator('#account-tab-privacy').click()
                 page.get_by_text('구글 이메일',exact=True).click()
                 modal.get_by_text('동의 철회',exact=True).click()

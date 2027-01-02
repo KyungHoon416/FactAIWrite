@@ -11,7 +11,11 @@ import {accountPreview} from './account_preview.mjs';
 const require = createRequire(import.meta.url);
 const {chromium} = (() => {
   try { return require('playwright'); }
-  catch { return require(resolve(globSync('.venv/lib/python*/site-packages/playwright/driver/package')[0])); }
+  catch {
+    const driver = process.platform === 'win32' ? '.venv/Lib/site-packages/playwright/driver/package'
+      : globSync('.venv/lib/python*/site-packages/playwright/driver/package')[0];
+    return require(resolve(driver));
+  }
 })();
 const shell = globSync(homedir()+'/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell');
 let browser;
@@ -49,6 +53,62 @@ async function open(t, hash = '#signup', width = 1280) {
   await go(hash);
   return {page,posts,go,tickets,$:s=>page.locator(s)};
 }
+
+for (const width of [320,390,1280]) test('login and signup share one dialog at '+width+'px',async t=>{
+  const {page,$,go}=await open(t,'#login',width);
+  const modal=$('#login-dialog');
+  await $('#login-dialog #auth-id').waitFor();
+  const dialogWidth=(await modal.boundingBox()).width;
+  await modal.evaluate(d=>d.addEventListener('close',()=>d.dataset.closed='yes'));
+  await modal.locator('a[href="#signup"]').click();
+  await $('#login-dialog #auth-name').waitFor();
+  assert.equal(await modal.getAttribute('aria-label'),'회원가입');
+  assert.equal(await modal.getAttribute('data-closed'),null);
+  assert.equal(await $('dialog[open]').count(),1);
+  assert.ok(await $('#portal-view').isHidden());
+  assert.equal((await modal.boundingBox()).width,dialogWidth);
+  assert.ok(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  assert.ok(await modal.locator('.brand-motto').isVisible());
+  assert.equal(await modal.locator('.portal-auth-tabs [aria-current]').innerText(),'회원가입');
+  await modal.locator('#auth-submit').scrollIntoViewIfNeeded();
+  await modal.locator('a[href="#login"]').click();
+  await $('#auth-name').waitFor({state:'detached'});
+  assert.equal(await modal.getAttribute('data-closed'),null);
+  assert.equal(await modal.evaluate(d=>d.scrollTop),0);
+  await page.keyboard.press('Escape');
+  await page.waitForURL('**/#editor');
+  await go('#signup');
+  await $('#login-dialog #auth-name').waitFor();
+  await $('#login-close').click();
+  await page.waitForURL('**/#editor');
+  assert.ok(await modal.isHidden());
+});
+
+for (const width of [390,1280]) test('support omits privacy shortcuts and keeps the login and policy links at '+width+'px',async t=>{
+  const {page,$}=await open(t,'#support',width);
+  await $('#portal-view .portal-page-head').waitFor();
+  assert.equal(await $('#portal-heading').innerText(),'고객 지원');
+  assert.equal(await $('#portal-view .portal-page-head a').count(),0);
+  assert.ok(await $('#portal-view a[href="#login"]').isVisible());
+  const settings=$('footer a[href="#privacy"]');
+  assert.ok(await settings.isHidden());
+  assert.ok(await $('footer a[href="/privacy-policy.html"]').isVisible());
+  assert.ok(await $('footer a[href="/terms.html"]').isVisible());
+  await page.goto(new URL('#help',page.url()).href);
+  await settings.waitFor({timeout:3000});
+});
+
+test('both privacy views keep the amendment notice on site',async t=>{
+  const {page,$}=await open(t,'#privacy');
+  for (const path of ['#privacy','/privacy-policy.html']) {
+    if (path.startsWith('/')) await page.goto(new URL(path,page.url()).href);
+    const notice=$('#article-16 + p + p');
+    await notice.waitFor();
+    assert.match(await notice.textContent(),/이번 변경/);
+    assert.equal(await notice.locator('a').count(),0);
+    assert.equal(await $('a[href*="github.com"]').count(),0);
+  }
+});
 
 test('signup accepts a manually typed address without autofill or domain controls',async t=>{
   const {$} = await open(t);
@@ -861,7 +921,7 @@ async function openAdminInbox(page,$,rows) {
   await page.route('**/*',async r=>{
     const req=r.request(),url=new URL(req.url()),path=url.pathname;
     if (url.origin!==origin) return r.fulfill({status:404});
-    if (['/index.html','/admin.js','/operations.js','/style.css'].includes(path))
+    if (['/operations.html','/admin.js','/operations.js','/style.css','/workspace.js','/workspace.css','/member-directory.css','/member-directory.js'].includes(path))
       return r.fulfill({body:readFileSync('admin_starter/static'+path),contentType:
         path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':'text/html; charset=utf-8'});
     if (path==='/__/firebase/init.json') return r.fulfill({json:{apiKey:'preview'}});
@@ -889,10 +949,11 @@ async function openAdminInbox(page,$,rows) {
     }
     return r.fulfill({json:{accounts:[]}});
   });
-  await page.goto(origin+'/index.html');
+  await page.goto(origin+'/operations.html');
   await $('#login-id').fill('staff');
   await $('#login-password').fill('test-only');
   await $('#login-submit').click();
+  if (await $('#nav-trigger').isVisible()) await $('#nav-trigger').click();
   await $('#ops-nav [data-page=support]').click();
   return {reads,writes};
 }
