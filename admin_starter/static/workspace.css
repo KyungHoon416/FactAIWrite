@@ -1,0 +1,104 @@
+/* Authenticated console. The signed-out page keeps its own layout. */
+.desk-tools,.operator-avatar,#notifications,.environment{display:none}
+body:has(#operations:not([hidden])){
+  --rail:222px;--accent:#345df4;--ink:#19243b;--muted:#67758c;--line:#e6eaf2;--bg:#f5f7fb;
+  padding-left:var(--rail);background:var(--bg);color:var(--ink);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Pretendard","Malgun Gothic",sans-serif;
+  letter-spacing:-.035em
+}
+body:has(#operations:not([hidden])) main{width:100%;padding:28px 3% 44px;max-width:1680px;margin:auto;display:block}
+body:has(#operations:not([hidden])) header{width:100%;height:70px;max-width:none;padding:0 3%;background:#fff;border-bottom:1px solid var(--line);flex-wrap:nowrap}
+body:has(#operations:not([hidden])) :is(.brand,.user-link,footer){display:none}
+body:has(#operations:not([hidden])) .status-line{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body:has(#operations:not([hidden])) :is(.desk-tools,.header-actions){display:flex;align-items:center;gap:12px;min-width:0}
+body:has(#operations:not([hidden])) .header-actions{flex-shrink:0}
+body:has(#operations:not([hidden])) .environment{display:inline-flex;padding:4px 9px;color:#335ce8;background:#ebf1ff;font-size:13px;font-weight:600;border-radius:6px}
+body:has(#operations:not([hidden])) .operator-avatar{display:grid;place-items:center;border-radius:50%;width:35px;height:35px;background:#e7edff;color:#3455cf;font-size:14px;font-weight:700}
+#admin-who{max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+#admin-logout{border-radius:9px;font-size:13px;padding:0 12px;min-height:36px}
+#quick-search{display:flex;align-items:center;gap:8px;color:#72819a;padding:0 12px;background:#f6f8fc;border-radius:9px;min-width:0}
+#quick-search input{background:none;width:236px;font:inherit;font-size:14px;border:0;min-width:0;padding:9px 0;color:var(--ink)}
+.desk-tools svg,#notifications svg,.desk-label svg{width:19px;height:19px;flex-shrink:0;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#nav-trigger,body:has(#operations:not([hidden])) #notifications{background:none;border:0;box-shadow:none;padding:6px;min-height:34px;color:#53627b}
+body:has(#operations:not([hidden])) #notifications{display:inline-flex}
+#nav-trigger,#nav-shade{display:none}
+#ops-rail{position:fixed;inset:0 auto 0 0;width:var(--rail);background:#fff;display:flex;flex-direction:column;padding:0 16px;border:0;border-right:1px solid var(--line);overflow:auto;z-index:15}
+.desk-logo{display:flex;align-items:center;gap:9px;min-height:78px;font:bold 25px Arial;letter-spacing:-1px;padding-left:10px}
+.desk-logo small{font:600 11px Arial;letter-spacing:.4px;color:var(--accent);padding:4px 6px;border-radius:5px;background:#edf2ff}
+#ops-nav{display:flex;flex-direction:column;align-items:stretch;gap:0;flex-wrap:nowrap;margin:0 0 20px}
+.nav-label{margin:25px 14px 9px;font-size:12px;font-weight:700;color:#73819b}
+#ops-nav button{border-radius:9px;border:0;justify-content:flex-start;text-align:left;gap:13px;min-height:44px;padding:9px 13px;margin:2px 0;color:#536078;font-size:15px;font-weight:500}
+#ops-nav button[aria-current=page]{color:#2856f2;background:#eaf0ff;font-weight:700;box-shadow:none}
+.public-home{margin-top:auto;padding:19px 13px;border-top:1px solid var(--line);text-decoration:none;color:#536078;font-size:14px}
+#operations button:not(.history-link):not(.directory-link){border-radius:9px;box-shadow:none}
+#operations button:focus-visible,#ops-rail a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#operations .panel,body dialog{border-radius:16px;box-shadow:0 2px 4px #18295403}
+#operations #ops-content:is([data-view=dashboard],[data-view=accounts]){background:none;border:0;padding:0;box-shadow:none}
+#operations #ops-content>h2,#operations .directory-line h2{font-size:26px;letter-spacing:-1.2px;line-height:1.5;margin:0 0 22px}
+#ops-content .report-dates{background:#fff;width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 18px;padding:14px 18px;border:1px solid var(--line);border-radius:14px}
+#ops-content .report-dates strong{font-size:15px}
+#ops-content .report-dates label{display:flex;align-items:center;gap:7px;color:#536178;font-size:14px;margin:0}
+#ops-content .report-dates :is(input,select){border-radius:9px;border:1px solid #dfe4ee;background:white;font-size:14px;min-width:0;width:auto;height:38px}
+#ops-content .report-dates select{margin-right:auto}
+#ops-content .report-dates button{min-height:38px;padding:0 15px;font-size:14px}
+#ops-content .report-dates button:last-child{background:white;border:1px solid #dfe4ee;color:var(--ink)}
+#ops-content .report-error:empty{display:none}
+.desk-summary,.desk-card{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.desk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0}
+.desk-kpi,.desk-card{padding:20px;background:#fff;border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:0 2px 4px #18295403}
+.desk-label,.desk-row,.desk-switch{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.desk-row{justify-content:space-between}
+.desk-label{font-size:14px;font-weight:600;color:#526077}
+.desk-kpi svg{box-sizing:content-box;padding:8px;border-radius:10px;background:#3866f615;color:#3866f6}
+.desk-kpi:nth-child(2) svg{background:#8759ef15;color:#8759ef}
+.desk-kpi:nth-child(3) svg{background:#09ad9315;color:#09ad93}
+.desk-kpi:nth-child(4) svg{background:#fa8a3215;color:#fa8a32}
+.desk-kpi strong{display:block;font:700 28px/1.25 Arial;margin:14px 0 7px}
+.desk-row span,.desk-kpi small{font-size:13px;color:var(--muted)}
+#ops-content .desk-card h3{font-size:18px;letter-spacing:-.6px;margin:0}
+#ops-content :is(.desk-card,.review-results) button{border:0;background:transparent;color:var(--accent);font-size:14px;min-height:32px;padding:4px 8px}
+#ops-content .desk-switch{gap:4px;border-radius:10px;background:var(--bg);padding:4px}
+#ops-content .desk-switch button{color:var(--muted)}
+#ops-content .desk-switch button[aria-pressed=true]{background:white;color:var(--accent)}
+.desk-plot{overflow:auto}
+.desk-plot svg{display:block;min-width:100%;max-height:310px}
+.desk-plot text{fill:#61718a;font:13px Arial,sans-serif}
+#ops-content .desk-card .table-wrap{margin:0}
+#ops-content :is(.desk-card,.review-results) table{width:100%;min-width:540px}
+#ops-content[data-view=reviews] input{border:1px solid var(--line);border-radius:9px;padding:10px 14px;margin-block:12px}
+#ops-content[data-view=faq] details{border-bottom:1px solid var(--line);padding:20px 0}
+#ops-content[data-view=faq] details p{font-size:15px;margin-top:10px}
+#ops-content[data-view=plans] .desk-kpis{margin:20px 0}
+@media(max-width:1280px){
+  body:has(#operations:not([hidden])){--rail:194px}
+  #ops-rail{padding:0 10px}
+  .desk-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #ops-content .report-dates label{font-size:13px}
+}
+@media(max-width:1040px){
+  body:has(#operations:not([hidden])){--rail:0px}
+  #nav-trigger{display:inline-flex}
+  #ops-rail{display:none}
+  #ops-rail.expanded{display:flex;width:225px}
+  #nav-shade:not([hidden]){position:fixed;inset:0;z-index:14;display:block;width:100%;height:100%;border:0;background:#17213840}
+}
+@media(max-width:760px){
+  body:has(#operations:not([hidden])) main{padding:20px 14px}
+  body:has(#operations:not([hidden])) :is(.header-actions,.desk-tools){gap:5px}
+  #quick-search{padding:0 8px}
+  #admin-who,body:has(#operations:not([hidden])) .operator-avatar{display:none}
+  #ops-content .report-dates label{justify-content:space-between;width:100%}
+  #ops-content .report-dates input{flex:1}
+  #ops-content .report-dates button{flex:1}
+  #ops-content .report-dates select{margin:0 0 0 auto}
+  .desk-card,.desk-kpi{padding:14px}
+  .desk-kpi strong{font-size:23px}
+  .desk-label{gap:6px;font-size:13px}
+  .desk-kpi svg{padding:5px}
+}
+@media(max-width:480px){
+  body:has(#operations:not([hidden])) #notifications{display:none}
+  #quick-search svg{display:none}
+  #admin-logout{padding:0 6px}
+  #ops-content .report-dates{padding:12px}
+}

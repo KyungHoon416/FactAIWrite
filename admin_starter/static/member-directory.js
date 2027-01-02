@@ -30,15 +30,15 @@ window.createMemberDirectory=function({api,root,el,button,render,dialogs,showLeg
   function action(label,fn,primary=false){
     const b=button(label,fn);if(!primary)b.className='quiet';return b;
   }
-  async function members(loading){
+  async function members(loading,profiles=true){
     const people=new Map();
     let cursor='';
     do {
       if(!loading.isConnected)return [];
-      const path='/api/admin/accounts?include_profile=true'+(cursor?'&after='+encodeURIComponent(cursor):'');
+      const path='/api/admin/accounts?'+(profiles?'include_profile=true':'q=')+(cursor?'&after='+encodeURIComponent(cursor):'');
       const page=await api(path,{cache:'no-store'});
       for(const row of page.accounts){
-        if(!row.uid || !row.member_profile || people.has(row.uid))throw Error('Invalid account page');
+        if(!row.uid || (profiles&&!row.member_profile) || people.has(row.uid))throw Error('Invalid account page');
         people.set(row.uid,row);
       }
       cursor=page.next_cursor;
@@ -306,16 +306,23 @@ window.createMemberDirectory=function({api,root,el,button,render,dialogs,showLeg
     }
     draw(state?.mode||0);return card;
   }
-  async function open(){
+  async function open(query=""){
 
     const loading=el('p','전체 회원 목록을 조회하고 있습니다.');root.append(loading);
     try{
       const rows=await members(loading);
-      if(loading.isConnected)memberPage(rows.map(memberView));
+      if(loading.isConnected)memberPage(rows.map(memberView),query);
     }catch{
       if(loading.isConnected)loading.replaceWith(box('directory-line',el('p','회원 목록을 조회하지 못했습니다.'),action('다시 조회',()=>render('accounts')),action('기존 회원 관리',showLegacy)));
     }
   }
-  return {open};
+  function overview(rows){
+    const active=rows.map(memberView).filter(p=>p.status==='정상');
+    const state={selected:new Set(),mode:0,change(){
+      if(state.selected.size)render('accounts',[...state.selected][0]);
+    }};
+    return usageCard(active,state);
+  }
+  return {open,overview,read:members};
 };
 })();

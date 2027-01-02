@@ -4,7 +4,7 @@ window.createOperations = function (api) {
   const el = (tag, text) => { const n = document.createElement(tag); if (text != null) n.textContent = text; return n; };
   const button = (label, fn) => { const b = el('button',label); b.type='button'; b.onclick=fn; return b; };
   let seq=0, active=false, page='dashboard', days=7;
-  const titles={dashboard:'대시보드', accounts:'회원 목록', support:'1:1 문의', settings:'정책·설정', traffic:'유입·전환', revenue:'매출 현황'};
+  const titles={dashboard:'대시보드', accounts:'회원 관리', support:'고객센터', settings:'콘텐츠 · 약관', traffic:'유입·전환', revenue:'결제 관리', reviews:'AI 교정 내역',plans:'요금제 설정',faq:'FAQ 관리'};
   const add=(...nodes)=>root.append(...nodes);
   const number=n=>Number.isSafeInteger(n)&&n>=0?n.toLocaleString('ko-KR'):'—';
   function cards(rows){
@@ -80,85 +80,44 @@ window.createOperations = function (api) {
   }
   let customPeriod=null;
   const reportQuery=()=>customPeriod?new URLSearchParams(customPeriod).toString():'days='+days;
-  function dateFilter(container,banner=false){
+  function dateFilter(container){
     const day=offset=>new Date(Date.now()+9*3600000-offset*86400000).toISOString().slice(0,10);
     const form=el('form'),hint=el('p'),today=day(0);
     form.className='report-dates';form.setAttribute('aria-label','날짜 검색');
     function field(label,value){
       const wrap=el('label',label),input=el('input');
-      input.type='date';input.required=true;input.max=today;input.value=value;
+      input.type='date';input.required=true;input.max=today;input.defaultValue=value;
       wrap.append(input);form.append(wrap);return input;
     }
     function preset(n){days=n;customPeriod=null;render();}
-    if(banner){
-      const toggle=el('div');toggle.className='period';toggle.setAttribute('aria-label','집계 기간');
-      for(const n of [1,7,30]){
-        const b=button(n===1?'오늘':'최근 '+n+'일',()=>preset(n));
-        b.setAttribute('aria-pressed',String(!customPeriod&&days===n));toggle.append(b);
-      }
-      container.append(toggle);
-    }else{
-      const filter=el('select');filter.setAttribute('aria-label','조회 기간');
-      for(const n of [1,7,30])filter.add(new Option(n===1?'오늘':'최근 '+n+'일',n));
-      if(customPeriod)filter.add(new Option('직접 지정','custom'));
-      filter.value=customPeriod?'custom':days;filter.onchange=()=>preset(Number(filter.value));form.append(filter);
-    }
+    const label=el('strong','조회 기간');
+    const filter=el('select');filter.setAttribute('aria-label','조회 기간');
+    for(const n of [1,7,14,30,90])filter.add(new Option(n===1?'오늘':'최근 '+n+'일',n));
+    filter.add(new Option('직접 선택','custom'));
+    filter.value=customPeriod?'custom':days;
+    filter.onchange=()=>filter.value==='custom'?start.focus():preset(Number(filter.value));
+    form.append(label,filter);
     const start=field('시작일',customPeriod?.start||day(days-1));
     const end=field('종료일',customPeriod?.end||today);
-    const submit=el('button','조회');submit.type='submit';form.append(submit);
+    const submit=el('button','조회');submit.type='submit';form.append(submit,button('초기화',()=>preset(7)));
+    start.onchange=end.onchange=()=>{filter.value='custom';};
     hint.className='report-error';hint.setAttribute('role','alert');
     form.oninput=()=>{hint.textContent='';};
     form.onsubmit=e=>{
       e.preventDefault();
+      if(Date.parse(end.value)-Date.parse(start.value)>=90*86400000){hint.textContent='한 번에 최대 90일까지 조회할 수 있습니다.';return;}
       if(start.value>end.value){hint.textContent='종료일은 시작일과 같거나 늦어야 합니다.';end.focus();return;}
       customPeriod={start:start.value,end:end.value};render();
     };
     container.append(form,hint);
     return start.value===end.value?start.value:start.value+' ~ '+end.value;
   }
-  function dashboard(ticket,note){
-    const banner=el('div');banner.className='dashboard-banner';
-    const heading=root.querySelector('h2');
-    heading.replaceChildren('운영 ',el('em','대시보드'));
-    note.textContent='매출과 방문 흐름, 회원 현황을 한눈에 확인하세요.';
-    root.prepend(banner);banner.append(heading,note);
-    const period=dateFilter(banner,true), query=reportQuery();
-    const grid=el('div');grid.className='overview-grid';add(grid);
-    function block(code,title,scope){
-      const box=el('article');box.className='overview-card';const label=el('small',code);label.className='overline';
-      box.append(label,el('h3',title),el('p',scope));const content=el('div','조회 중…');box.append(content);grid.append(box);return content;
-    }
-    async function load(target,read,draw){
-      try{const data=await read();if(seq!==ticket)return;target.replaceChildren();draw(data);}
-      catch(e){if(seq!==ticket)return;target.replaceChildren(el('strong',[404,405].includes(e.status)?'연동 대기':e.status===403?'조회 권한 없음':'조회할 수 없음'),el('p','현재 값을 확인할 수 없습니다.'),button('다시 확인',()=>load(target,read,draw)));}
-    }
-    const money=v=>Number.isSafeInteger(v)?v.toLocaleString('ko-KR')+'원':'—';
-    const sales=block('01   /   SALES','매출 현황',period+' · 원화 결제 승인 및 환불');
-    load(sales,()=>api('/api/admin/revenue?'+query),d=>{
-      if(d?.currency!=='KRW')throw Error();
-      const total=el('strong',money(d.net));total.className='hero-number';
-      sales.append(el('small','순매출'),total,cards([['승인 금액',money(d.approved)],['환불 금액',money(d.refunded)]]),button('매출 상세',()=>render('revenue')));
-    });
-    const traffic=block('02   /   TRAFFIC','방문과 클릭',period+' · 한국 시간 · 이용 통계 제공에 동의한 방문만 집계');
-    load(traffic,()=>api('/api/admin/traffic?'+query),d=>{
-      const report=trafficReport(d);traffic.append(trafficSummary(report));
-      const first=report.sources.rows[0];
-      traffic.append(el('p',first?'최다 유입 경로 · '+caption(channelNames,first.source)+' ('+number(first.guest+first.member)+'세션)':'기간 내 집계된 방문 세션이 없습니다.'),
-        button('유입·조회·클릭 상세',()=>render('traffic')));
-    });
-    const members=block('03   /   MEMBERS','회원 현황','최근 가입 회원 최대 20명 · 기간 필터 제외');
-    load(members,()=>api('/api/admin/accounts?q='),d=>{members.append(cards([['조회된 회원',number(d.accounts.length)],['이용 중',number(d.accounts.filter(a=>a.status==='active').length)],['변경 대기',number(d.accounts.filter(a=>a.must_change_password).length)]]),button('회원 목록 열기',()=>render('accounts')));});
-    const meta=block('04   /   METADATA','사용자 홈페이지 메타태그','공개 홈페이지 HTML에서 읽은 검색·공유 설정');
-    load(meta,async()=>{
-      const r=await fetch('https://factaiwrite.web.app/',{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
-      if(!r.ok)throw Error();
-      const html=await r.text();return new DOMParser().parseFromString(html.split(/<\/head\s*>/i)[0]+'</head>','text/html');
-    },doc=>{
-      const tags=[['페이지 제목',doc.title],['description',doc.querySelector('meta[name=description]')?.content],['canonical',doc.querySelector('link[rel=canonical]')?.getAttribute('href')]];
-      for(const key of ['og:title','og:description','og:url','og:type','og:locale','og:site_name','twitter:card'])tags.push([key,doc.querySelector('meta[property="'+key+'"],meta[name="'+key+'"]')?.content]);
-      const preview=el('div');preview.className='share-preview';preview.append(el('small','공유 문구 미리보기'),el('strong',tags.find(r=>r[0]==='og:title')[1]||'공유 제목 미설정'),el('p',tags.find(r=>r[0]==='og:description')[1]||'공유 설명 미설정'));
-      const detail=el('details');detail.append(el('summary','태그별 실제 값 보기'));const dl=el('dl');for(const [k,v] of tags)dl.append(el('dt',k),el('dd',v||'미설정'));detail.append(dl);meta.append(preview,detail);
-    });
+  function dashboard(note){
+    note.remove();
+    dateFilter(root);
+    const summary=el('div');summary.className='desk-summary';add(summary);
+    if(directory)workspace.summary(summary,directory,root.querySelector('.report-dates'));
+    else summary.textContent='회원 통계 모듈을 불러올 수 없습니다.';
   }
   const policySources=[
     ['개인정보 처리방침','privacy-policy.html'],
@@ -460,21 +419,26 @@ window.createOperations = function (api) {
     };
     directory=window.createMemberDirectory({api,root,el,button,render,dialogs,showLegacy});
   }
-  async function render(next=page){
+  const workspace=window.createAdminWorkspace({api,el,button,render});
+  async function render(next=page,query=''){
     if(!active || !Object.hasOwn(titles,next))return;
-    page=next;const ticket=++seq;
+    workspace.closeMenu();
+    if(next!==page)window.scrollTo(0,0);
+    root.dataset.view=page=next;const ticket=++seq;
     for(const b of $('ops-nav').querySelectorAll('button'))b.setAttribute('aria-current',b.dataset.page===page?'page':'false');
     $('console-view').hidden=page!=='accounts';root.hidden=page==='accounts';
     root.replaceChildren(el('h2',titles[page]));
     if(page==='accounts' && directory){
       $('console-view').hidden=true;root.hidden=false;
-      return directory.open();
+      return directory.open(query);
     }
     if(root.hidden)return;
     const note=el('p','데이터를 확인하고 있습니다.'); note.className='hint';add(note);
     try{
       if(page==='dashboard'){
-        dashboard(ticket,note);
+        dashboard(note);
+      }else if(['plans','reviews','faq'].includes(page)){
+        await workspace.section(page,note,directory);
       }else if(page==='support'){
         await supportInbox(ticket,note);
       }else if(page==='settings'){
@@ -509,5 +473,5 @@ window.createOperations = function (api) {
     }catch(e){if(ticket!==seq)return;note.textContent=[404,405].includes(e.status)?'집계 API 연결 전입니다. 아직 조회할 수 있는 데이터가 없습니다.':e.status===403?'관리자 권한이 필요합니다.':'데이터를 불러오지 못했습니다.';add(button('다시 조회',()=>render()));}
   }
   $('ops-nav').onclick=e=>{const b=e.target.closest('button[data-page]');if(b)render(b.dataset.page);};
-  return {setMemberDialogs,start(){active=true;render('dashboard');},clear(){active=false;seq++;days=7;customPeriod=null;root.replaceChildren();$('console-view').hidden=true;}};
+  return {setMemberDialogs,start(){active=true;render('dashboard');},clear(){workspace.clear();active=false;seq++;days=7;customPeriod=null;root.replaceChildren();$('console-view').hidden=true;}};
 };

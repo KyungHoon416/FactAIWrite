@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="FactAI 관리자 공간">
+  <title>FactAI — 관리자 공간</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/member-directory.css">
+  <script defer src="/member-directory.js"></script>
+  <link rel="stylesheet" href="/workspace.css">
+  <script defer src="/workspace.js"></script>
+  <script defer src="/operations.js"></script>
+  <script defer src="/admin.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 이동</a>
+  <header>
+    <a class="brand" href="/" aria-label="FactAI 관리자 홈"><span class="mark" aria-hidden="true"></span><span>FactAI <small>ADMIN</small></span></a>
+    <div class="desk-tools">
+      <button id="nav-trigger" aria-label="메뉴 열기" aria-controls="ops-rail" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <form id="quick-search" role="search"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 11-14 0 7 7 0 0114 0M15 15l6 6"/></svg><input type="search" placeholder="닉네임, 이메일 검색" aria-label="회원 통합 검색" maxlength="150" autocomplete="off"></form>
+    </div>
+    <div class="header-actions">
+      <span class="environment" id="server-mode">운영 환경</span>
+      <button id="notifications" aria-label="고객센터 문의 보기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 00-12 0v4zM10 20q2 3 4 0"/></svg></button>
+      <span class="operator-avatar" aria-hidden="true">관</span>
+      <span id="admin-who" class="who" hidden></span>
+      <button id="admin-logout" class="quiet" type="button" hidden>로그아웃</button>
+      <a class="user-link" href="https://factaiwrite.web.app">사용자 홈페이지 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+  <main id="main">
+    <section id="welcome" class="intro" aria-labelledby="title">
+      <p class="eyebrow">FactAI</p>
+      <span class="badge">관리자 전용</span>
+      <h1 id="title" tabindex="-1">관리자 <em>작업 공간</em></h1>
+      <p class="lead">관리자 권한이 있는 계정으로 로그인해 주세요.</p>
+    </section>
+
+    <p id="admin-status" class="status-line" role="status" aria-live="polite">로그인 상태를 확인하고 있습니다.</p>
+
+    <section id="login-view" class="panel" aria-labelledby="login-title" hidden>
+      <h2 id="login-title">관리자 로그인</h2>
+      <form id="login-form" class="form" novalidate>
+        <label for="login-id">아이디</label>
+        <input id="login-id" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20">
+        <label for="login-password">비밀번호</label>
+        <input id="login-password" type="password" autocomplete="current-password" maxlength="128">
+        <p id="login-error" class="error" role="alert"></p>
+        <button id="login-submit" type="submit">로그인</button>
+      </form>
+    </section>
+
+    <div id="operations" hidden>
+      <aside class="ops-rail" id="ops-rail">
+        <div class="desk-logo"><svg width="31" height="34" viewBox="0 0 32 34"><path fill="#315ff6" d="M1 8Q1 1 8 1H31L25 9H10V14H24L18 22H10V32H1Z"/><path fill="#76a5ff" d="M14 32L24 20H32L22 32Z"/></svg>FactAI <small>ADMIN</small></div>
+        <nav id="ops-nav" aria-label="관리자 메뉴">
+          <span class="nav-label">서비스</span>
+          <button type="button" data-page="dashboard"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>대시보드</button>
+          <button type="button" data-page="accounts"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 21v-2a5 5 0 00-5-5H7a5 5 0 00-5 5v2M12 7a4 4 0 11-8 0 4 4 0 018 0M16 4a4 4 0 010 7M17 14q5 0 5 7"/></svg>회원 관리</button>
+          <button type="button" data-page="reviews"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10m7 10V4m7 16v-7"/></svg>AI 교정 내역</button>
+          <button type="button" data-page="plans"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 11h6M9 15h4M14 3v5h5"/></svg>요금제 설정</button>
+          <button type="button" data-page="revenue"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 10h20M6 15h4"/></svg>결제 관리</button>
+          <span class="nav-label">운영 관리</span>
+          <button type="button" data-page="support"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 11a9 9 0 01-12 9l-6 1 1-6a9 9 0 1117-4M8 11h8"/></svg>고객센터</button>
+          <button type="button" data-page="faq"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 11h6M9 15h4M14 3v5h5"/></svg>FAQ 관리</button>
+          <button type="button" data-page="settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M9 9v11"/></svg>콘텐츠 · 약관</button>
+          <button type="button" data-page="traffic"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10m7 10V4m7 16v-7"/></svg>유입·전환</button>
+        </nav>
+        <a class="public-home" href="https://factaiwrite.web.app" target="_blank" rel="noopener noreferrer">사용자 홈페이지 ↗</a>
+      </aside>
+      <button type="button" id="nav-shade" aria-label="메뉴 닫기" hidden></button>
+      <div class="ops-work">
+      <section class="panel" id="ops-content" aria-live="polite"></section>
+    <section id="console-view" class="panel" aria-labelledby="console-title" hidden>
+      <div class="panel-head">
+        <div><p class="eyebrow">ACCOUNTS</p><h2 id="console-title">회원 목록</h2></div>
+        <p class="hint">회원 행을 클릭하면 전체 결제 내역을 볼 수 있습니다. 관리자 지급 이용권은 결제 내역에서 제외됩니다.</p>
+      </div>
+      <form id="search-form" class="search" role="search">
+        <label for="search-id">아이디 검색</label>
+        <input id="search-id" type="search" placeholder="아이디 앞부분 (비우면 최근 가입순)" autocapitalize="none" spellcheck="false" maxlength="20">
+        <button type="submit">검색</button>
+      </form>
+      <p id="search-error" class="error" role="alert"></p>
+      <div class="table-wrap">
+        <table id="accounts-table" hidden>
+          <thead><tr><th scope="col">아이디 / SNS 이메일</th><th scope="col">이름</th><th scope="col">가입일</th><th scope="col">상태</th><th scope="col">결제 상태</th><th scope="col">최근 결제 상품 · 일시</th><th scope="col">유료 이용권 · 만료일</th><th scope="col">관리자 이용권 · 만료일</th><th scope="col">누적 분석 횟수</th><th scope="col">관리</th></tr></thead>
+          <tbody id="accounts-body"></tbody>
+        </table>
+      </div>
+      <p id="accounts-empty" class="muted" hidden>조건에 맞는 회원이 없습니다.</p>
+      <nav class="member-pager" aria-label="회원 목록 페이지">
+        <button id="members-prev" class="quiet" type="button" disabled>이전</button>
+        <span id="members-page" role="status">페이지당 20명</span>
+        <button id="members-next" class="quiet" type="button" disabled>다음</button>
+      </nav>
+    </section>
+    </div></div>
+  </main>
+
+  <dialog id="delete-member" aria-labelledby="delete-heading">
+    <form id="delete-member-form" class="form">
+      <h2 id="delete-heading">회원 계정 삭제</h2>
+      <strong id="delete-who"></strong>
+      <p class="hint">로그인 계정, 문서, 이용 기록과 남은 이용권이 삭제되며 복구할 수 없습니다. 미처리 문의의 제목, 내용, 회신 이메일은 처리 완료 시까지 남습니다. 결제·동의 기록은 보존됩니다. 자동 갱신 중인 구독은 먼저 해지해야 합니다.</p>
+      <label for="delete-check">확인을 위해 다음 값을 입력하세요.</label>
+      <code id="delete-key"></code>
+      <input id="delete-check" required autocomplete="off" maxlength="128" spellcheck="false">
+      <label for="delete-reason">삭제 사유 (감사 기록)</label>
+      <input id="delete-reason" required maxlength="200" autocomplete="off">
+      <p id="delete-error" class="error" role="alert"></p>
+      <div class="actions"><button class="quiet" type="button" id="delete-cancel">취소</button><button class="danger" id="delete-submit" disabled>영구 삭제</button></div>
+    </form>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <div class="history-heading">
+      <div><h2 id="history-title">전체 결제 내역</h2><strong id="history-user"></strong></div>
+      <button type="button" class="quiet" id="history-close" autofocus>닫기</button>
+    </div>
+    <p class="hint">최근 결제순 · 한국 시간 기준 · 만료일은 각 주문의 마지막 이용 가능일입니다.</p>
+    <div id="history-scroll" class="table-wrap" hidden>
+      <table aria-label="회원 결제 내역">
+        <thead><tr><th scope="col">상품</th><th scope="col">결제 금액</th><th scope="col">결제 일시</th><th scope="col">만료일</th><th scope="col">상태</th></tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+    <div class="history-footer">
+      <span id="history-status" role="status"></span>
+      <button type="button" class="quiet" id="history-more" hidden>이전 결제 더 보기</button>
+    </div>
+  </dialog>
+  <dialog id="price-dialog" aria-labelledby="price-title">
+    <form id="price-form" class="form">
+      <h2 id="price-title">회원별 상품 금액</h2>
+      <strong id="price-user"></strong>
+      <p class="hint">이 회원의 새 주문에만 적용됩니다. 이용권 지급, 기존 결제와 기존 구독 갱신액은 변경되지 않습니다.</p>
+      <label for="price-product">상품 · 현재 적용 금액</label><select id="price-product" required></select>
+      <p class="hint" id="price-base"></p>
+      <label for="price-amount">적용 금액 (원 · 부가세 포함)</label>
+      <input type="number" id="price-amount" required min="1" max="999999999" step="1" inputmode="numeric">
+      <label><input id="price-default" type="checkbox"> 기본 판매가로 복원</label>
+      <label for="price-reason">변경 사유 (감사 기록)</label><input id="price-reason" required maxlength="200">
+      <p id="price-result" role="status"></p>
+      <div class="actions"><button type="button" id="price-close" class="quiet">닫기</button><button id="price-save">금액 저장</button></div>
+    </form>
+  </dialog>
+  <dialog id="grant-dialog" aria-labelledby="grant-title">
+    <form id="grant-form" class="form">
+      <h2 id="grant-title">관리자 이용권 변경</h2><p id="grant-account"></p>
+      <p class="hint">결제 없이 유료 기능을 제공합니다. 결제 이력이나 매출에는 반영되지 않으며, 이용권을 해제해도 실제 유료 구독은 유지됩니다.</p>
+      <label for="grant-plan">부여할 이용권</label><select id="grant-plan"><option value="free">부여하지 않음</option><option value="plus">Plus 이용권</option><option value="team">Team 이용권</option></select>
+      <div id="grant-period" hidden>
+        <label for="grant-end">만료일 (한국 시간)</label>
+        <input type="date" id="grant-end" max="9999-12-30">
+        <p class="hint">선택한 날짜까지 이용할 수 있으며 다음 날 0시에 자동 해제됩니다.</p>
+      </div>
+      <label for="grant-reason">변경 사유 (감사 기록)</label><input id="grant-reason" required maxlength="200">
+      <p id="grant-error" class="error" role="alert"></p><div class="actions"><button id="grant-cancel" type="button" class="quiet">취소</button><button id="grant-save" type="submit">이용권 변경</button></div>
+    </form>
+  </dialog>
+  <dialog id="reset-dialog" aria-labelledby="reset-title">
+    <form id="reset-form" class="form" method="dialog" novalidate>
+      <h2 id="reset-title">임시 비밀번호 발급</h2>
+      <p id="reset-target" class="muted"></p>
+      <label for="reset-reason">사유 (감사 기록에 남습니다)</label>
+      <input id="reset-reason" maxlength="200" placeholder="예: 회원 요청 — 비밀번호 분실">
+      <p id="reset-error" class="error" role="alert"></p>
+      <div class="actions"><button id="reset-cancel" class="quiet" type="button">취소</button><button id="reset-submit" type="submit" class="danger">발급하고 기존 로그인 만료</button></div>
+    </form>
+    <div id="reset-result" hidden>
+      <h2>임시 비밀번호가 발급되었습니다.</h2>
+      <p class="muted">이 비밀번호는 지금 한 번만 표시됩니다. 회원 본인에게 안전한 경로로 전달하세요.</p>
+      <p class="secret"><code id="reset-password"></code></p>
+      <div class="actions"><button id="reset-copy" class="quiet" type="button">복사</button><button id="reset-done" type="button">닫기</button></div>
+    </div>
+  </dialog>
+
+  <footer><span>FactAI <span class="divider">/</span> 관리자 공간</span><span>권한은 서버에서 확인합니다</span></footer>
+</body>
+</html>
