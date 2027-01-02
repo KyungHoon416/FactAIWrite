@@ -1100,7 +1100,7 @@
     const usage = !demo && memberApi('/api/usage').then(data=>
       Number.isFinite(data?.review_count) && Number.isFinite(data?.chars) ? data : null
     ).catch(()=>null);
-    const planName = plans[profile?.plan_code || state.plan]?.name || profile?.plan_code || '확인 중';
+    const planName = profile?.plan_name || plans[profile?.plan_code || state.plan]?.name || profile?.plan_code || '확인 중';
     const load = {
       plan: panel => {
         if (demo) panel.append(accountRow('체험 플랜',planName),accountJump('플랜 관리','billing'));
@@ -1248,7 +1248,9 @@
     });
     const usageJump = accountJump(demo ? '이 탭의 사용량' : '이번 달 사용량',()=>go('usage'));
     usageJump.querySelector('span').append(usageSummary);
-    general.append(sectionLabel('서비스 이용 정보'),accountRow('현재 요금제',button('구독 관리',()=>go('plan'),'secondary'),planName),
+    const currentName = node('span',planName,'account-value');
+    if(usage)usage.then(value=>{if(value?.plan_name)currentName.textContent=value.plan_name;});
+    general.append(sectionLabel('서비스 이용 정보'),accountRow('현재 요금제',button('구독 관리',()=>go('plan'),'secondary'),currentName),
       usageJump,accountJump('고객센터',()=>go('support'),'자주 묻는 질문 및 1:1 문의'));
     if (demo) {
       panels.marketing.append(node('p','체험 계정에서는 알림 수신 설정을 저장하지 않습니다.'));
@@ -1839,7 +1841,12 @@
       return;
     }
     if (auth.paymentMode==='test') box.append(node('span','테스트 결제','portal-pill'));
-    box.append(paymentRows([['현재 계정 플랜',plans[realProfile()?.plan_code]?.name || realProfile()?.plan_code || '확인 중']]));
+    const profile=realProfile();
+    const current=paymentRows([['현재 계정 플랜',profile?.plan_name || plans[profile?.plan_code]?.name || profile?.plan_code || '확인 중']]);
+    box.append(current);
+    memberApi('/api/usage').then(data=>{
+      if(data?.plan_name && current.isConnected)current.querySelector('dd').textContent=data.plan_name;
+    }).catch(()=>{});
     try {
       const sub=await auth.api('/api/payments/subscription',null,'GET');
       if (!box.isConnected) return;
@@ -1911,7 +1918,44 @@
       ['연결 오류나 검증 실패가 나오면 어떻게 하나요?','원문이 그대로 있는지 확인하고 연결 상태를 점검한 뒤 다시 시도하세요. 결과가 확정되지 않았다면 복사를 사용할 수 없습니다. 문제가 반복되면 고객 지원에 오류 상황을 알려 주세요.']
     ];
     for(const [question,answer] of entries)questions.append(add(node('details'),node('summary',question),node('p',answer)));
+    loadFaq(questions,'help');
     return questions;
+  }
+
+  const faqRequests=new WeakMap();
+  async function loadFaq(container,section) {
+    if(!container) return;
+    // Local standalone previews can use built-in questions. Hosted pages must respect unpublishing.
+    const hosted=location.protocol==='https:';
+    const current=new AbortController();
+    faqRequests.get(container)?.abort();
+    faqRequests.set(container,current);
+    if(hosted && !container.dataset.published)container.replaceChildren(node('p','질문을 불러오는 중입니다.'));
+    try {
+      const response=await fetch('/api/faqs?section='+section,{cache:'no-store',credentials:'omit',signal:current.signal});
+      if(!response.ok) throw Error('FAQ');
+      const {items}=await response.json();
+      if(!Array.isArray(items)) throw Error('FAQ');
+      if(!container.isConnected || current.signal.aborted) return;
+      const open=new Set([...container.querySelectorAll('details[open]')].map(el=>el.dataset.faqId || el.querySelector('summary')?.textContent));
+      const rows=items.map(({id,title,body})=>{
+        const answer=node('p',body);
+        if(id==='home-3')answer.append(' ',node('a','개인정보 처리방침','',{href:'/privacy-policy.html#article-2'}));
+        const entry=add(node('details'),node('summary',title),answer);
+        entry.dataset.faqId=id;
+        entry.open=open.has(id)||open.has(title);
+        return entry;
+      });
+      container.replaceChildren(...rows);
+      container.dataset.published='true';
+      if(section==='home')container.closest('#fa-faq').hidden=!rows.length;
+      else if(!rows.length)container.append(node('p','게시된 질문이 없습니다.'));
+    } catch {
+      if(hosted && container.isConnected && !current.signal.aborted) {
+        delete container.dataset.published;
+        container.replaceChildren(node('p','질문을 불러오지 못했습니다.'),button('다시 불러오기',()=>loadFaq(container,section),'secondary'));
+      }
+    }
   }
 
   function modelsPage(root) {
@@ -1965,7 +2009,7 @@
     const u=await memberApi('/api/usage'),l=u.limits;
     const remaining=(limit,used,suffix)=>u.limits_enforced ?
       '남은 '+number(Math.max(0,limit-used))+suffix+' / 총 '+number(limit)+suffix : '무료 베타 · 제한 없음';
-    root.append(heading('MONTHLY USAGE','이번 달 사용량',u.period+' · '+u.plan_code+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
+    root.append(heading('MONTHLY USAGE','이번 달 사용량',u.period+' · '+(u.plan_name||u.plan_code)+' · 다음 집계 시작 '+date(u.reset_at),link('요금제','pricing')));
     const stats=node('div',null,'portal-stats');
     const planReviews = u.review_count + u.reserved_count - (u.credit_reviews || 0) - (u.reserved_credits || 0);
     add(stats, stat('분석 완료',number(u.review_count)+'회',remaining(l.monthlyReviews,planReviews,'회')),
@@ -2011,6 +2055,7 @@
       add(box,node('span',p.code==='free'?'무료':p.example===false?'부가세 포함':'예시 가격','portal-pill'),
         node('h3','1개월 '+price(p.prices?.monthly)+' · 1년 '+price(p.prices?.yearly)),
         node('p','문서는 현재 브라우저에서만 처리됩니다.'),
+        Number.isSafeInteger(l.maxCharsPerReview) && node('p','1회 최대 '+number(l.maxCharsPerReview)+'자'),
         node('p',(beta?'베타 중 미적용 · ':'')+'월 '+number(l.monthlyReviews)+'회 / '+number(l.monthlyChars)+'자'),
         node('p',beta||l.generation?'문장 생성 기능은 현재 편집기에서 사용하지 않습니다.':'규칙 제안만 가능'));
       if (['plus','team'].includes(p.code)) {
@@ -2404,6 +2449,7 @@
     skip.textContent = panel || landing ? '본문으로 건너뛰기' : '문서 입력으로 건너뛰기';
     editor.hidden=!showEditor;
     portal.hidden=landing || showEditor;
+    if(landing)loadFaq(document.querySelector('#fa-faq > div:last-child'),'home');
     if(window.FactHome)window.FactHome.show(landing);
     else document.getElementById('fact-home').hidden=!landing;
   }
@@ -2525,10 +2571,10 @@
   }
   // Refresh on return from another tab and at the start of a new quota period.
   document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden && realProfile()) {
-      if (routeName==='usage') renderRoute(false);
-
-    }
+    if (document.hidden || activeDialog || accountView || loginDialog.open) return;
+    if (routeName==='pricing' || (routeName==='usage' && realProfile())) renderRoute(false);
+    if (routeName==='help') loadFaq(portal.querySelector('.public-faq'),'help');
+    if (routeName==='home') loadFaq(document.querySelector('#fa-faq > div:last-child'),'home');
   });
   window.addEventListener('hwt-social-error',event=>{ if(realProfile()) notify(event.detail,true); });
   auth.onChange(sessionChanged);

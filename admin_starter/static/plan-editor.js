@@ -25,7 +25,7 @@ window.createPlanEditor=function({request,kst,data}){
   }
   function view(){
     const visible=data.plans.filter(inPeriod);
-    const controls=action('이용 조건 테스트','test',-1)+action('+ 요금제 등록','create',-1,'primary');
+    const controls=action('새로고침','reload',-1)+action('이용 조건 테스트','test',-1)+action('+ 요금제 등록','create',-1,'primary');
     const heading=title('요금제 설정',data.plansUnavailable?action('다시 불러오기','reload',-1):controls);
     if(data.plansUnavailable)return heading+'<div class="notice">관리자용 요금제를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</div>';
     const cards=visible.map(p=>{
@@ -42,7 +42,9 @@ window.createPlanEditor=function({request,kst,data}){
       return '<div class="faqItem"><div><h2>'+esc(p.name)+'</h2><p>'+esc(p.description)+'</p><small>'+desc+'</small></div>'+
         '<div class="flex"><b>'+amount(p)+'</b>'+action('조건 확인','test',data.plans.indexOf(p))+'</div></div>';
     }).join('');
-    return heading+'<div class="notice">비공개로 전환하면 사용자 요금제 목록에서 숨겨집니다. 기존 회원의 이용권은 취소되지 않습니다.</div>'+
+    const local=['localhost','127.0.0.1'].includes(location.hostname);
+    return heading+(local?'<div class="notice">로컬 미리보기입니다. 운영 사이트에는 반영되지 않습니다.</div>':'')+
+      '<div class="notice">비공개로 전환하면 사용자 요금제 목록에서 숨겨집니다. 기존 회원의 이용권은 취소되지 않습니다.</div>'+
       '<div class="planGrid plan-catalogue">'+(cards||'<div class="card">조회 기간에 수정한 요금제가 없습니다.</div>')+'</div>'+
       '<h2>사용자 화면 미리보기</h2><p class="note">조회 결과 중 게시 중인 요금제만 표시됩니다. 회원별 할인은 적용 전입니다.</p>'+
       '<div class="card plan-preview">'+(preview||'표시할 요금제가 없습니다.')+'</div>';
@@ -71,11 +73,22 @@ window.createPlanEditor=function({request,kst,data}){
     try{
       const saved=await request(p?endpoint+'/'+encodeURIComponent(p.code):endpoint,p?'PUT':'POST',payload);
       if(!saved.code||saved.version!==payload.version+1)throw Error('invalid');
-      apply([...data.plans.filter(x=>x.code!==saved.code),saved]);
+      const catalogue=await request(endpoint);
+      const confirmed=catalogue.plans.find(x=>x.code===saved.code);
+      apply(catalogue.plans);
+      const settings=payload.settings;
+      const matches=(actual,expected)=>Object.entries(expected||{}).every(([key,value])=>actual?.[key]===value);
+      if(!confirmed || confirmed.version!==saved.version || confirmed.active!==payload.active ||
+          (settings && (confirmed.name!==settings.name || confirmed.description!==settings.description ||
+            !matches(confirmed.prices,settings.prices) || !matches(confirmed.limits,settings.limits)))){
+        render();
+        throw Object.assign(Error('409'),{detail:'저장한 버전과 최신 요금제가 다릅니다. 목록을 다시 확인하세요.'});
+      }
       periods.delete(9);
-      d.close();render();toast('요금제를 저장했습니다.');
+      d.close();render();toast(confirmed.name+' · '+(confirmed.active?'게시 중':'비공개')+'으로 저장했습니다.');
     }catch(e){
       alert.textContent=explain(e);
+      alert.scrollIntoView({block:'nearest'});
       if(e.message==='409'){
         try{apply((await request(endpoint)).plans);render();}catch{}
       }
@@ -126,8 +139,39 @@ window.createPlanEditor=function({request,kst,data}){
         }
       }
       const active=fields.active.checked;
-      if(!confirm(settings.name+' 요금제를 '+(active?'공개':'비공개')+' 상태로 저장할까요?'))return;
-      save(form,p,{version:x.version,active,settings});
+      const summary=document.createElement('div');
+      summary.className='notice';
+      const price=pack(x)?'1회 '+fmtUnit(settings.prices.once,'원'):
+        '월 '+fmtUnit(settings.prices.monthly,'원')+' · 연 '+fmtUnit(settings.prices.yearly,'원');
+      summary.textContent=settings.name+' · '+price+' · '+(active?'게시 중':'비공개')+'으로 저장할까요?';
+      const submit=form.querySelector('button.primary');
+      const back=form.querySelector('[data-action]');
+      const initial=submit.textContent;
+      const inputs=[...form.querySelectorAll('input,textarea')].filter(el=>!el.disabled);
+      const editSubmit=form.onsubmit;
+      inputs.forEach(el=>el.disabled=true);
+      alert.before(summary);
+      submit.textContent='저장 확정';
+      back.removeAttribute('data-action');
+      back.textContent='다시 수정';
+      back.onclick=event=>{
+        event.stopPropagation();
+        inputs.forEach(el=>el.disabled=false);
+        summary.remove();
+        alert.textContent='';
+        back.onclick=null;
+        back.textContent='취소';
+        back.dataset.action='closeBox()';
+        submit.textContent=initial;
+        form.onsubmit=editSubmit;
+        fields.namedItem('name').focus();
+      };
+      form.onsubmit=event=>{
+        event.preventDefault();
+        save(form,p,{version:x.version,active,settings});
+      };
+      submit.focus();
+      submit.scrollIntoView({block:'nearest'});
     };
   }
   function test(index){

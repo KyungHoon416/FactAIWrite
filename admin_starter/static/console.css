@@ -971,3 +971,7 @@ dialog.memberBox{width:min(850px,95vw);padding:26px}dialog.memberBox>.row{paddin
   .plan-form .fields{grid-template-columns:minmax(0,1fr)}
   .plan-preview .faqItem .flex{width:100%;justify-content:space-between}
 }
+
+.faq-form textarea{min-height:180px;line-height:1.65}
+.faqItem .answer{white-space:pre-wrap;overflow-wrap:anywhere}
+.faqItem h3{overflow-wrap:anywhere}

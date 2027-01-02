@@ -102,7 +102,6 @@ class MemberStore:
         from google.cloud import firestore
         self.db = db
         self.fs = firestore
-        self._plans = (None, 0.0)
         # Bound local lock storage. Firestore transactions still serialize changes across workers.
         self._usage_locks = [Lock() for _ in range(128)]
 
@@ -122,17 +121,9 @@ class MemberStore:
             batch.commit()
             deleted += len(docs)
 
-    def invalidate_plans(self):
-        self._plans = (None, 0.0)
-
     def plan(self, code):
-        snapshot = self._plans
-        cached, at = snapshot
-        if cached is None or time.monotonic() - at > 60:
-            cached = {doc.id: doc.to_dict() or {} for doc in self.db.collection("plans").stream()}
-            if self._plans is snapshot:
-                self._plans = (cached, time.monotonic())
-        return cached.get(code)
+        # Always read the current limits, including updates made by another instance.
+        return self.db.collection("plans").document(code).get().to_dict()
 
     # -- entitlements (13) ----------------------------------------------------
     def entitlement(self, uid):
@@ -152,7 +143,7 @@ class MemberStore:
         plan = self.plan(code) or self.plan("free") or {}
         limits = {**FREE_LIMITS, **(plan.get("limits") or {})}
         return {"plan_code": code if plan else "free", "source": source, "limits": limits,
-                "plan_version": plan.get("version", 0)}
+                "plan_version": plan.get("version", 0), "plan_name": plan.get("name")}
 
     def write_entitlement(self, uid):
         ent = self.entitlement(uid)
@@ -1068,7 +1059,7 @@ def add_routes(router, ctx):
         used = await call(store().usage, token["uid"], period)
         _, end = period_bounds(period)
         return {"period": period, "reset_at": end.isoformat(), "plan_code": ent["plan_code"],
-                "plan_source": ent["source"], "limits": ent["limits"],
+                "plan_source": ent["source"], "plan_name": ent.get("plan_name"), "limits": ent["limits"],
                 "limits_enforced": getattr(ctx, "enforce_quota", True), **used}
 
     # -- consents ------------------------------------------------------------

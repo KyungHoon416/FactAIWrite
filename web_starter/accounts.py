@@ -101,7 +101,6 @@ def temporary_password(length=12):
 
 class NotFound(Exception):
     pass
-PLAN_CACHE_SECONDS = 60
 
 
 def split_identity(email):
@@ -722,7 +721,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     router = APIRouter()
     limits = RecoveryLimits()
     lock = threading.Lock()
-    holder = {"backend": None, "plans": None, "plans_at": 0.0, "plans_generation": 0}
+    holder = {"backend": None}
 
     def backend():
         with lock:
@@ -893,7 +892,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                                        and choice.get("provider") != provider and not created}
         if isinstance(ent, dict) and ent.get("plan_code"):
             # The plan the member can use now: an unexpired purchase, else an admin grant, else free.
-            profile.update(plan_code=ent["plan_code"], plan_source=ent.get("source"))
+            profile.update(plan_code=ent["plan_code"], plan_name=ent.get("plan_name"), plan_source=ent.get("source"))
         return active(profile)
 
     @router.put("/api/account/marketing", summary="선택 마케팅 및 광고 수신 채널 변경")
@@ -983,25 +982,17 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
 
     @router.get("/api/plans", summary="요금제 목록")
     def plans():
-        now = time.monotonic()
-        with lock:
-            generation = holder["plans_generation"]
-            cached = holder["plans"] if now - holder["plans_at"] < PLAN_CACHE_SECONDS else None
-        if cached is None:
-            try:
-                raw = backend().plans()
-            except HTTPException:
-                raise
-            except Exception:
-                raise HTTPException(503, "요금제 정보를 불러오지 못했습니다.") from None
-            cached = sorted((p for p in raw if p.get("active")), key=lambda p: p.get("sortOrder", 0))
-            public_fields = ("code", "name", "description", "currency", "prices", "limits",
-                             "features", "example", "sortOrder", "kind", "units")
-            cached = [{k: p[k] for k in public_fields if k in p} for p in cached]
-            with lock:
-                if generation == holder["plans_generation"]:
-                    holder["plans"], holder["plans_at"] = cached, now
-        return {"plans": cached}
+        # A write may land on a different Cloud Run instance from the next read.
+        try:
+            raw = backend().plans()
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "요금제 정보를 불러오지 못했습니다.") from None
+        active_plans = sorted((p for p in raw if p.get("active")), key=lambda p: p.get("sortOrder", 0))
+        public_fields = ("code", "name", "description", "currency", "prices", "limits",
+                         "features", "example", "sortOrder", "kind", "units")
+        return {"plans": [{k: p[k] for k in public_fields if k in p} for p in active_plans]}
 
     from types import SimpleNamespace
     from web_starter import members as member_routes
@@ -1012,16 +1003,9 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     email_reset.add_routes(router, ctx)
     from web_starter import published_policies
     published_policies.add_routes(router, ctx)
-    def invalidate_plans():
-        with lock:
-            holder["plans"] = None
-            holder["plans_generation"] += 1
-        members = getattr(backend(), "members", None)
-        if members is not None:
-            members.invalidate_plans()
-
-    from web_starter import admin_plans
-    admin_plans.add_routes(router, ctx, invalidate_plans)
+    from web_starter import admin_plans, faqs
+    admin_plans.add_routes(router, ctx)
+    faqs.add_routes(router, ctx)
     from web_starter import member_prices
     member_prices.add_routes(router, ctx, plans)
     from web_starter import model_admin, traffic as traffic_routes

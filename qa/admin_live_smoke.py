@@ -63,7 +63,7 @@ def route(r):
         assert (path,r.request.method) in [('/api/admin/policies','POST'),('/api/admin/policies/abc','PUT')]
         posts[:]=[dict(**data,id='abc',version=len(posts)+1,updated_at=stamp)]
         return r.fulfill(json=posts[0],status=200 if r.request.method=='PUT' else 201)
-    if production and (path=='/api/admin/plans' or path.startswith('/api/admin/plans/')):
+    if production and path.startswith(('/api/admin/plans','/api/admin/faqs')):
         assert r.request.headers.get('authorization')=='Bearer fixture'
         with patch('google.cloud.firestore.transactional', lambda f:f):
             result=plan_client.request(r.request.method,path,headers={'Authorization':'Bearer admin'},
@@ -131,8 +131,11 @@ with sync_playwright() as pw:
         form.get_by_text('저장',exact=True).click()
         expect(form.locator('[role=alert]')).to_contain_text('월 글자 수')
         form.locator('[name=monthlyChars]').fill('1500000')
-        page.once('dialog', lambda d:d.accept())
         form.get_by_text('저장',exact=True).click()
+        form.get_by_text('다시 수정',exact=True).click()
+        expect(form.locator('[name=monthly]')).to_have_value('12500')
+        form.get_by_text('저장',exact=True).click()
+        form.get_by_text('저장 확정',exact=True).click()
         expect(plus).to_contain_text('12,500원')
         expect(preview).to_contain_text('480회')
         for action in ('비공개 전환','게시하기'):
@@ -152,8 +155,8 @@ with sync_playwright() as pw:
         page.set_viewport_size({'width':1440,'height':900})
         page.get_by_text('+ 요금제 등록',exact=True).click()
         form.locator('[name=name]').fill('샘플 요금제')
-        page.once('dialog', lambda d:d.accept())
         form.get_by_text('등록',exact=True).click()
+        form.get_by_text('저장 확정',exact=True).click()
         expect(cards).to_have_count(5)
         expect(preview).not_to_contain_text('샘플 요금제')
         page.get_by_text('이용 조건 테스트',exact=True).click()
@@ -167,6 +170,27 @@ with sync_playwright() as pw:
         page.get_by_role('button',name='요금제 설정',exact=True).click()
         expect(plus).to_contain_text('12,500원')
         expect(cards).to_have_count(5)
+        page.get_by_role('button',name='FAQ 관리',exact=True).click()
+        entries=page.locator('.faqItem')
+        expect(entries).to_have_count(9)
+        first=entries.filter(has_text='파일을 열면 바로')
+        first.get_by_text('수정',exact=True).click()
+        form.locator('[name=answer]').fill('테스트용 수정 답변')
+        form.get_by_text('저장',exact=True).click()
+        expect(first).to_contain_text('테스트용 수정 답변')
+        for action in ('비공개 전환','게시하기'):
+            first.get_by_text(action,exact=True).click()
+            form.get_by_text(action,exact=True).click()
+            expect(form).not_to_be_visible()
+            items=plan_client.get('/api/faqs?section=help').json()['items']
+            assert any(x['body']=='테스트용 수정 답변' for x in items)==(action=='게시하기')
+        page.get_by_text('+ FAQ 등록',exact=True).click()
+        form.locator('[name=question]').fill('미게시 질문')
+        form.locator('[name=answer]').fill('미게시 답변')
+        form.get_by_text('저장',exact=True).click()
+        expect(entries).to_have_count(10)
+        page.get_by_text('새로고침',exact=True).click()
+        expect(first).to_contain_text('테스트용 수정 답변')
     page.get_by_role('button',name='대시보드',exact=True).click()
     page.get_by_role('button',name='주별',exact=True).click()
     expect(page.get_by_role('button',name='주별',exact=True)).to_have_class('on')

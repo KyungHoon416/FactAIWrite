@@ -6,7 +6,7 @@
     ['more', () => {limit+=30; draw()}],
     ['closeBox()',closeBox], ['alerts()',live.alerts], ['settings()',live.settings],
     ['live.logout()',live.logout], ['live.readOnly()',live.readOnly],
-    ['doc(-1)',()=>live.editor.edit(-1)], ['faqPreview()',faqPreview],
+    ['doc(-1)',()=>live.editor.edit(-1)], ['faqPreview()',faqPreview], ['reloadFaq()',live.reloadFaq],
     ['csv()',csv], ['clearPeriod()',clearPeriod], ['resetMembers()',resetMembers],
     ['clearMemberSearch()',clearMemberSearch], ['preset(7)',()=>preset(7)],
     ['switchMode(true)',()=>switchMode(true)], ['switchMode(false)',()=>switchMode(false)],
@@ -23,10 +23,12 @@
     if(hit){unit=hit[1];return render()}
     hit=/^statDetail\((\d+),true\)$/.exec(action);
     if(hit)return live.stat(+hit[1]);
-    hit=/^(memberTab|choosePlan|detail|live\.ticket|live\.editor\.(?:edit|policy))\((-?\d+)\)$/.exec(action);
+    hit=/^(editFAQ|toggleFAQ|memberTab|choosePlan|detail|live\.ticket|live\.editor\.(?:edit|policy))\((-?\d+)\)$/.exec(action);
     if(!hit)return;
     const i=Number(hit[2]);
     switch(hit[1]){
+      case 'editFAQ': return live.editFaq(i);
+      case 'toggleFAQ': return live.editFaq(i,true);
       case 'detail': return live.detail(member(i));
       case 'memberTab': return memberTab(i);
       case 'choosePlan': return choosePlan(i);

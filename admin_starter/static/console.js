@@ -203,13 +203,14 @@ document.addEventListener('keydown', e => {
 pages.push('요금제 설정', 'FAQ 관리')
 const showFlag = x => pill(x.live ? '게시 중' : '비공개', x.live ? 'green' : '')
 function faq() {
+  if(db.faqUnavailable)return title('FAQ 관리',btn('다시 불러오기','reloadFaq()'))+'<div class="notice">FAQ 목록을 불러오지 못했습니다.</div>';
   let entries = db.docs.map((x, i) => ({
       ...x,
       i
     })).filter(x => x.kind === 'FAQ' && inPeriod(x)),
     shown = entries.filter(x => (!tab || (tab === 1 ? x.live : !x.live)) && [x.cat, x.title, x.body].join(' ').toLowerCase().includes(query.toLowerCase()))
-  return title('FAQ 관리', btn('사용자 화면 미리보기', 'faqPreview()') + btn('+ FAQ 등록', 'editFAQ(-1)', 'primary')) + tabs(['전체 ' + entries.length, '게시 중 ' + entries.filter(x => x.live).length, '비공개 ' + entries.filter(x => !x.live).length]) +
-    `<div class=card><form class=tool><input name=q placeholder="분류, 질문, 답변 검색" value="${esc(query)}"><button>검색</button>${query?btn('초기화','go(10,tab)'):''}</form>` + (shown.map(x => `<div class=faqItem><div>${showFlag(x)}<small>${esc(x.cat||'일반')} · ${x.at||(live?'—':'기본 예시')}</small><h3>${esc(x.title)}</h3><p>${esc(x.body)}</p></div><div class=tool>${btn(x.live?'비공개 전환':'게시하기','toggleItem('+x.i+',true)')+btn('수정','editFAQ('+x.i+')','blue')}</div></div>`).join('') || '<p class=note>해당하는 FAQ가 없습니다.</p>') + '</div>'
+  return title('FAQ 관리', btn('새로고침','reloadFaq()') + btn('사용자 화면 미리보기', 'faqPreview()') + btn('+ FAQ 등록', 'editFAQ(-1)', 'primary')) + tabs(['전체 ' + entries.length, '게시 중 ' + entries.filter(x => x.live).length, '비공개 ' + entries.filter(x => !x.live).length]) +
+    `<div class=card><form class=tool><input name=q placeholder="분류, 질문, 답변 검색" value="${esc(query)}"><button>검색</button>${query?btn('초기화','go(10,tab)'):''}</form>` + (shown.map(x => `<div class=faqItem><div>${showFlag(x)}<small>${esc(x.cat||'일반')} · ${x.at==='—'?'기본 질문':esc(x.at)}</small><h3>${esc(x.title)}</h3><p class="answer">${esc(x.body)}</p></div><div class=tool>${btn(x.live?'비공개 전환':'게시하기','toggleFAQ('+x.i+')')+btn('수정','editFAQ('+x.i+')','blue')}</div></div>`).join('') || '<p class=note>해당하는 FAQ가 없습니다.</p>') + '</div>'
 }
 
 function faqPreview() {

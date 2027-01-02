@@ -19,7 +19,7 @@
       headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json','X-FactAI-Content':'editor-v1'})}});
     if(!result.ok){
       const error=new Error(String(result.status));
-      if(path.startsWith('/api/admin/plans')){
+      if(path.startsWith('/api/admin/plans')||path.startsWith('/api/admin/faqs')){
         const body=await result.json().catch(()=>null);
         if(typeof body?.detail==='string')error.detail=body.detail;
       }
@@ -57,12 +57,62 @@
       passes:[], benefits:[{name,code,type:paid?'유료':granted?'관리자 무상':code?'무료':'확인 불가',
         left:'—',end:Number.isFinite(end)&&(paid||granted)?kst(new Date(end-1).toISOString()).slice(0,10):'—'}]};
   }
-  async function documents(){
-    const res=await fetch('https://factaiwrite.web.app/',{cache:'no-store'});
-    if(!res.ok)throw Error('faq');
-    const html=new DOMParser().parseFromString(await res.text(),'text/html');
-    return [...html.querySelectorAll('#fa-faq details')].map(d=>({kind:'FAQ',cat:'일반',live:true,
-      title:d.querySelector('summary')?.textContent, body:d.querySelector('p')?.textContent}));
+  const faqSections={help:'이용 안내 · 처음부터, 차근차근',home:'홈페이지'};
+  const faqPath='/api/admin/faqs';
+  let faqVersion;
+  function setFaqs(result){
+    data.docs=result.items.map(x=>({...x,kind:'FAQ',cat:faqSections[x.section],at:kst(x.updatedAt)}));
+    faqVersion=result.version;
+    data.faqUnavailable=false;
+  }
+  async function reloadFaq(){
+    try{setFaqs(await request(faqPath));}
+    catch{data.faqUnavailable=true;}
+    if(page===10)render();
+  }
+  function editFaq(index,toggle=false){
+    const existing=data.docs[index];
+    if(!existing && index!==-1)return;
+    const item=existing||{section:'help',title:'',body:'',live:false};
+    const version=faqVersion;
+    const operation=toggle?(item.live?'비공개 전환':'게시하기'):(existing?'수정':'등록');
+    const options=Object.entries(faqSections).map(([key,name])=>'<option value="'+key+'" '+(item.section===key?'selected':'')+'>'+name+'</option>').join('');
+    const fields=toggle?'<h3>'+esc(item.title)+'</h3><p>'+esc(item.cat)+'에서 '+(item.live?'숨길까요?':'게시할까요?')+'</p>':
+      '<label>표시 위치<select name="section" '+(existing?'disabled':'')+'>'+options+'</select></label>'+
+      '<label>질문<input name="question" required maxlength="200" value="'+esc(item.title)+'"></label>'+
+      '<label>답변<textarea name="answer" rows="8" required maxlength="3000">'+esc(item.body)+'</textarea></label>'+
+      '<label class="flex"><input name="published" type="checkbox" '+(item.live?'checked':'')+'>사용자 화면에 게시</label>';
+    modal('FAQ '+operation,'<form class="plan-form faq-form">'+fields+
+      '<div class="notice">이용 안내의 질문은 마이페이지 고객센터에도 함께 반영됩니다.</div>'+
+      '<p role="alert"></p><div class="tool">'+btn('취소','closeBox()')+
+      '<button type="submit" class="primary">'+(toggle?operation:'저장')+'</button></div></form>');
+    const dialog=get('modal'), form=dialog.querySelector('form'), input=form.elements;
+    dialog.className='plan-dialog';
+    if(!toggle)input.question.focus();
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const error=form.querySelector('[role=alert]');
+      const payload=toggle?{version,section:item.section,title:item.title,body:item.body,live:!item.live}:
+        {version,section:input.section.value,title:input.question.value.trim(),body:input.answer.value.trim(),live:input.published.checked};
+      if(!payload.title||!payload.body){error.textContent='질문과 답변을 입력해 주세요.';return;}
+      const controls=[...dialog.querySelectorAll('input,textarea,select,button')].filter(el=>!el.disabled);
+      const stop=ev=>ev.preventDefault();
+      dialog.addEventListener('cancel',stop);
+      controls.forEach(el=>el.disabled=true);
+      try{
+        const result=await request(existing?faqPath+'/'+encodeURIComponent(item.id):faqPath,existing?'PUT':'POST',payload);
+        setFaqs(result);
+        periods.delete(10);
+        go(10);
+        toast(payload.live?'FAQ를 게시했습니다.':'FAQ를 비공개로 저장했습니다.');
+      }catch(err){
+        error.textContent=err.detail||'FAQ 저장에 실패했습니다. 다시 시도해 주세요.';
+        if(err.message==='409')await reloadFaq();
+      }finally{
+        controls.forEach(el=>el.disabled=false);
+        dialog.removeEventListener('cancel',stop);
+      }
+    };
   }
   const policies=[['개인정보 처리방침','privacy-policy.html'],['서비스 이용약관','terms.html'],
     ['청약철회·해지·환불 정책','payment-refund.html'],['회원가입 개인정보 수집·이용 안내','notices/signup.html'],
@@ -74,13 +124,13 @@
         data.plansUnavailable=true;
         return request('/api/plans');
       }),
-      pagesOf('/api/admin/support/tickets','tickets').catch(()=>null),documents().catch(()=>[])]);
+      pagesOf('/api/admin/support/tickets','tickets').catch(()=>null),request(faqPath).catch(()=>null)]);
     if(new Set(members.map(m=>m.uid)).size!==members.length)throw Error('cursor');
     data.plans=products.plans.map(p=>({...p,live:p.active!==false,at:kst(p.updatedAt)}));
     data.m=members.map(account).sort((a,b)=>a.at.localeCompare(b.at));
     supportError=!tickets;
     data.asks=(tickets||[]).map(t=>({...t,at:kst(t.created_at),answer:t.status==='closed'||t.status==='answered'}));
-    data.docs=docs;
+    if(docs)setFaqs(docs);else data.faqUnavailable=true;
   }
   async function payments(){
     paymentState='loading';
@@ -179,7 +229,7 @@
     if(page===7)editor.load();
     if(page===3 && paymentState==='idle')payments();
     const badge=get('head').querySelector('.pill');
-    badge.title='운영 환경 · 요금제, 콘텐츠 및 약관 편집 가능';
+    badge.title='운영 환경 · 요금제, FAQ, 콘텐츠 및 약관 편집 가능';
     get('side').querySelector('.foot button').title='로그아웃 및 운영 환경 설정';
     if(page===1){
       const source=get('app').querySelector('select[name=source]');
@@ -187,7 +237,7 @@
     }
     if(page===5&&!tab)get('app').querySelector('.couponGrid').innerHTML='<div class=card>'+message(5)+'</div>';
     for(const b of get('app').querySelectorAll('button[data-action]')){
-      if(/^(newCoupon|sendCoupon|toggleItem|editFAQ|testInvite)\(/.test(b.getAttribute('data-action'))){
+      if(/^(newCoupon|sendCoupon|toggleItem|testInvite)\(/.test(b.getAttribute('data-action'))){
         b.disabled=true;b.title='읽기 전용';
       }
     }
@@ -197,7 +247,7 @@
     auth.signOut().finally(()=>location.replace('/'));
   }
   function settings(){
-    modal('운영 환경 설정','<p>요금제, 콘텐츠와 약관을 수정할 수 있습니다. 그 외 항목은 읽기 전용입니다. 새로고침하면 다시 로그인해야 합니다.</p>'+
+    modal('운영 환경 설정','<p>요금제, FAQ, 콘텐츠와 약관을 수정할 수 있습니다. 그 외 항목은 읽기 전용입니다. 새로고침하면 다시 로그인해야 합니다.</p>'+
       '<p><a href="/operations.html" target="_blank" rel="noopener">회원·결제·문의 운영 도구 열기 ↗</a></p>'+btn('로그아웃','live.logout()','full'));
   }
   function alerts(){
@@ -205,7 +255,7 @@
       btn('문의 대기 '+(supportError?'—':data.asks.filter(x=>!x.answer).length+'건'),'go(6)','full'));
   }
   async function open(){
-    window.liveAdmin={data,readOnly,settings,logout,alerts,dashboard,promotion,stat,detail,list,
+    window.liveAdmin={data,editFaq,reloadFaq,readOnly,settings,logout,alerts,dashboard,promotion,stat,detail,list,
       plans:()=>planEditor.view(),afterRender,message,ticket:showTicket};
     for(const file of ['console','stats','filters','content','plan-editor','actions']){
       await new Promise((resolve,reject)=>{
@@ -217,7 +267,7 @@
     window.liveAdmin.editor=editor;
     planEditor=window.createPlanEditor({request,kst,data});
     signupMethods.splice(0,1,'아이디');
-    if(location.hash==='#content')go(7);else if(location.hash==='#plans')go(9);else render();
+    if(location.hash==='#faq')go(10);else if(location.hash==='#content')go(7);else if(location.hash==='#plans')go(9);else render();
     get('gate').remove();get('side').hidden=false;document.querySelector('main').hidden=false;
     const reset=()=>{clearTimeout(idle);idle=setTimeout(logout,15*60*1000);};
     for(const event of ['keydown','pointerdown','scroll'])document.addEventListener(event,reset,{passive:true});

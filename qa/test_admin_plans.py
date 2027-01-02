@@ -106,3 +106,45 @@ def test_manage_catalogue():
         assert created.json()["example"] and not created.json()["active"]
         assert client.post(path, headers=admin, json=new).status_code == 409
         assert len([k for k in docs if k.startswith("adminAuditLogs/")]) == 5
+
+
+def test_catalogue_refresh_after_write_on_another_instance():
+    client, docs, members = catalogue_client()
+    def monthly():
+        return next(p for p in client.get("/api/plans").json()["plans"] if p["code"] == "plus")["prices"]["monthly"]
+    assert monthly() == 9900
+    assert members.plan("plus")["limits"]["monthlyReviews"] == 300
+    docs["plans/plus"]["prices"]["monthly"] = 12500
+    docs["plans/plus"]["limits"]["monthlyReviews"] = 480
+    assert monthly() == 12500
+    assert members.plan("plus")["limits"]["monthlyReviews"] == 480
+
+
+def test_faq_publication():
+    client, docs, _ = catalogue_client()
+    path = "/api/admin/faqs"
+    admin = {"Authorization": "Bearer admin"}
+    def questions(section):
+        return client.get("/api/faqs", params={"section": section}).json()["items"]
+    home, help_items = questions("home"), questions("help")
+    assert len(home) == 3 and len(help_items) == 6
+    original = client.get(path, headers=admin).json()
+    assert original["version"] == 0 and len(original["items"]) == 9
+    target = path + "/" + help_items[0]["id"]
+    change = dict(version=0, title="새 질문", body="새 답변", section="help", live=True)
+    for headers, status in [({}, 401), ({"Authorization": "Bearer member"}, 403)]:
+        assert client.get(path, headers=headers).status_code == status
+        assert client.put(target, headers=headers, json=change).status_code == status
+        assert client.post(path, headers=headers, json=change).status_code == status
+    with patch("google.cloud.firestore.transactional", lambda f: f):
+        assert client.put(target, headers=admin, json=dict(change, section="home")).status_code == 422
+        assert client.put(target, headers=admin, json=dict(change, body=" ")).status_code == 422
+        assert client.put(target, headers=admin, json=change).json()["version"] == 1
+        assert questions("help")[0]["body"] == "새 답변"
+        assert client.put(target, headers=admin, json=change).status_code == 409
+        assert client.put(target, headers=admin, json=dict(change, version=1, live=False)).status_code == 200
+        assert questions("help") == help_items[1:]
+        assert questions("home") == home
+        assert client.post(path, headers=admin, json=dict(change, version=2, section="home")).status_code == 201
+        assert questions("home")[-1]["title"] == "새 질문"
+        assert docs["siteContent/faqs"]["version"] == 3

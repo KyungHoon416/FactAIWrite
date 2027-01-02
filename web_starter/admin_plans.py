@@ -57,7 +57,7 @@ def apply_settings(code, plan, settings):
                 prices={**plan.get("prices", {}), **prices})
 
 
-def add_routes(router, ctx, invalidate):
+def add_routes(router, ctx):
     @router.get("/api/admin/plans")
     def catalogue(response: Response, token=Depends(ctx.admin)):
         response.headers["Cache-Control"] = "private, no-store"
@@ -103,9 +103,7 @@ def add_routes(router, ctx, invalidate):
                               "planCode": code, "before": old, "after": plan, "at": firestore.SERVER_TIMESTAMP})
             return plan_view({**plan, "code": code})
 
-        result = commit(db.transaction())
-        invalidate()
-        return result
+        return commit(db.transaction())
 
     @router.put("/api/admin/plans/{code}")
     def update(req: PlanWrite, code: str = Path(pattern=r"^[a-z0-9_-]{1,20}$"), token=Depends(ctx.admin)):

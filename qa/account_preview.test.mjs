@@ -920,7 +920,7 @@ async function pricingPreview(t, {guest=false, width=1080, payments='live'}={}) 
   const view=await open(t,'#login',width);
   const {page,$}=view;
   const pack=JSON.parse(readFileSync(new URL('../scripts/review20.json',import.meta.url),'utf8'));
-  const plans=[{code:'plus',name:'Plus',description:'월간 플랜',limits:{monthlyReviews:300,monthlyChars:1500000},
+  const plans=[{code:'plus',name:'Plus',description:'월간 플랜',limits:{monthlyReviews:300,monthlyChars:1500000,maxCharsPerReview:12345},
     prices:{monthly:9900,yearly:94800},currency:'KRW',example:false},{...pack,code:'review20'}];
   await page.route('**/api/health',r=>r.fulfill({json:{status:'ok',accounts:'firebase',beta_free:true,payments}}));
   await page.route(guest ? '**/api/plans' : '**/api/account/plans',r=>r.fulfill({json:{plans}}));
@@ -947,6 +947,7 @@ test('20-review pack fits small screens, sends guests to login and keeps the per
   assert.match(await $('.review-pack').innerText(),/무료 베타 중에는 차감하지 않아요/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   assert.match(await $('.portal-plan-grid').innerText(),/1개월.*9,900/);
+  assert.match(await $('.portal-plan-grid').innerText(),/1회 최대 12,345자/);
   await $('.review-pack button').click();
   await $('#auth-id').waitFor();
   assert.equal(posts.some(p=>p.path==='/api/payments/orders'),false);
@@ -1119,4 +1120,20 @@ test('admin inbox shows active and withdrawn inquiries without expanding and cle
   assert.deepEqual(writes,[['/api/admin/support/tickets/second',{status:'closed'}]]);
   assert.doesNotMatch(await $('.ticket-list').innerText(),/탈퇴 전|left@example/);
   assert.equal(await $('.ticket[open] button,.ticket[open] a').count(),0);
+});
+
+test('published FAQs use the right section and keep admin text literal',async t=>{
+  const {page,$,go}=await open(t,'#login');
+  await page.route('**/api/faqs**',r=>{
+    const home=new URL(r.request().url()).searchParams.get('section')==='home';
+    return r.fulfill({json:{items:[{id:home?'home-3':'help-1',title:home?'홈 질문':'도움말 질문',body:'<b>답변</b>'}]}});
+  });
+  await go('#help');
+  await $('.public-faq summary').filter({hasText:'도움말 질문'}).click({timeout:5000});
+  assert.equal(await $('.public-faq details').count(),1);
+  assert.equal(await $('.public-faq p').innerText(),'<b>답변</b>');
+  await go('#home');
+  await $('#fa-faq summary').filter({hasText:'홈 질문'}).click({timeout:5000});
+  assert.equal(await $('#fa-faq details').count(),1);
+  assert.equal(await $('#fa-faq details a').getAttribute('href'),'/privacy-policy.html#article-2');
 });
