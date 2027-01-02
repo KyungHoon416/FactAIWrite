@@ -1995,7 +1995,7 @@
     const list=await auth.plans();
     if(!list?.length) throw new Error('등록된 요금제가 없습니다.');
     const beta=auth.betaFree;
-    root.append(heading('PLANS','요금제 안내',beta?'무료 베타 기간에는 모든 플랜에서 월 분석 횟수와 글자 수 제한이 없습니다.':'계정별 실제 잔여량은 사용량에서 확인하세요.',link('사용량','usage')));
+    root.append(heading('PLANS','요금제','더 자연스러운 문장, 더 완성도 높은 글쓰기. FactAI와 함께하세요.'));
     const grid=node('div',null,'portal-plan-grid');
     for(const p of list){
       if (isReviewPack(p)) {
@@ -2304,7 +2304,8 @@
   // Mount the existing account form in a native dialog. The editor stays in place.
   const loginDialog = document.getElementById('login-dialog');
   const loginContent = document.getElementById('login-content');
-  const motto = add(node('strong',null,'brand-motto'),'당신의 문장에 ',node('b','Fact'),'를 더하다.');
+  const motto = add(node('strong',null,'brand-motto'),
+    node('b','F'),'ind-',node('b','A'),'i-',node('b','C'),'reated-',node('b','T'),'ext');
   loginDialog.querySelector('.modal-brand').after(motto);
   document.getElementById('login-close').addEventListener('click', () => loginDialog.close());
   function closeOnBackdrop(event) {

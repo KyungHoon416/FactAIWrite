@@ -68,7 +68,13 @@ for (const width of [320,390,1280]) test('login and signup share one dialog at '
   assert.ok(await $('#portal-view').isHidden());
   assert.equal((await modal.boundingBox()).width,dialogWidth);
   assert.ok(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth));
-  assert.ok(await modal.locator('.brand-motto').isVisible());
+  const motto=modal.locator('.brand-motto');
+  assert.ok(await motto.isVisible());
+  assert.equal(await motto.innerText(),'Find-Ai-Created-Text');
+  const brand=modal.locator('.modal-brand');
+  assert.equal(await brand.innerText(),'FactAI');
+  const labelBox=await brand.boundingBox();
+  assert.ok(labelBox.y+labelBox.height<=(await motto.boundingBox()).y);
   assert.equal(await modal.locator('.portal-auth-tabs [aria-current]').innerText(),'회원가입');
   await modal.locator('#auth-submit').scrollIntoViewIfNeeded();
   await modal.locator('a[href="#login"]').click();
@@ -88,6 +94,13 @@ for (const width of [390,1280]) test('support omits privacy shortcuts and keeps 
   const {page,$}=await open(t,'#support',width);
   await $('#portal-view .portal-page-head').waitFor();
   assert.equal(await $('#portal-heading').innerText(),'고객 지원');
+  await page.evaluate(()=>document.fonts.ready);
+  const lead=await $('#portal-view .portal-lead').evaluate(el=>({
+    lines:Math.round(el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight)),
+    fits:el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=window.innerWidth
+  }));
+  assert.ok(lead.fits);
+  if(width===1280) assert.equal(lead.lines,1);
   assert.equal(await $('#portal-view .portal-page-head a').count(),0);
   assert.ok(await $('#portal-view a[href="#login"]').isVisible());
   const settings=$('footer a[href="#privacy"]');
@@ -847,6 +860,9 @@ async function pricingPreview(t, {guest=false, width=1080, payments='live'}={}) 
 
 test('20-review pack fits small screens, sends guests to login and keeps the period options for Plus',async t=>{
   const {page,$,posts}=await pricingPreview(t,{guest:true,width:320});
+  assert.equal(await $('#portal-heading').innerText(),'요금제');
+  assert.ok((await $('.portal-page-head').innerText()).includes('더 자연스러운 문장, 더 완성도 높은 글쓰기. FactAI와 함께하세요.'));
+  assert.equal(await $('.portal-page-head a[href="#usage"]').count(),0);
   assert.match(await $('.pack-cost').innerText(),/5,000원[\s\S]*회당 250원/);
   assert.match(await $('.review-pack').innerText(),/무료 베타 중에는 차감하지 않아요/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
