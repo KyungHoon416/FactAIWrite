@@ -22,6 +22,12 @@ posts=[]
 pub={'version':2,'changes':[]}
 privacy_pub={'version':0,'changes':[]}
 
+if production:
+    from unittest.mock import patch
+    sys.path.insert(0, str(root.parent))
+    from qa.test_admin_plans import catalogue_client
+    plan_client, plan_docs, _ = catalogue_client()
+
 def route(r):
     path=urlsplit(r.request.url).path
     if production and r.request.url.startswith(public+'/'):
@@ -57,6 +63,12 @@ def route(r):
         assert (path,r.request.method) in [('/api/admin/policies','POST'),('/api/admin/policies/abc','PUT')]
         posts[:]=[dict(**data,id='abc',version=len(posts)+1,updated_at=stamp)]
         return r.fulfill(json=posts[0],status=200 if r.request.method=='PUT' else 201)
+    if production and (path=='/api/admin/plans' or path.startswith('/api/admin/plans/')):
+        assert r.request.headers.get('authorization')=='Bearer fixture'
+        with patch('google.cloud.firestore.transactional', lambda f:f):
+            result=plan_client.request(r.request.method,path,headers={'Authorization':'Bearer admin'},
+                                       json=r.request.post_data_json if r.request.method!='GET' else None)
+        return r.fulfill(json=result.json(),status=result.status_code)
     assert r.request.method=='GET'
     if production and path=='/':return r.fulfill(path=root/'static/index.html',headers={'Content-Security-Policy':csp})
     if path=='/':return r.fulfill(path=root/'live/index.html')
@@ -104,6 +116,57 @@ with sync_playwright() as pw:
         expect(page.locator('h1')).to_have_text(name)
         if name=='결제 관리':expect(page.locator('tbody')).to_contain_text('9,900원')
         if name=='고객센터':expect(page.locator('tbody')).to_contain_text('질문')
+    if production:
+        page.get_by_role('button',name='요금제 설정',exact=True).click()
+        cards=page.locator('.plan-catalogue article')
+        plus=cards.filter(has_text='Plus')
+        preview=page.locator('.plan-preview')
+        form=page.locator('dialog form')
+        expect(cards).to_have_count(4)
+        plus.get_by_text('수정',exact=True).click()
+        expect(form.locator('[name=monthly]')).to_have_value('9900')
+        form.locator('[name=monthly]').fill('12500')
+        form.locator('[name=monthlyReviews]').fill('480')
+        form.locator('[name=monthlyChars]').fill('1')
+        form.get_by_text('저장',exact=True).click()
+        expect(form.locator('[role=alert]')).to_contain_text('월 글자 수')
+        form.locator('[name=monthlyChars]').fill('1500000')
+        page.once('dialog', lambda d:d.accept())
+        form.get_by_text('저장',exact=True).click()
+        expect(plus).to_contain_text('12,500원')
+        expect(preview).to_contain_text('480회')
+        for action in ('비공개 전환','게시하기'):
+            plus.get_by_text(action,exact=True).click()
+            form.get_by_text(action,exact=True).click()
+            if action=='비공개 전환':
+                expect(preview).not_to_contain_text('Plus')
+            else:
+                expect(preview).to_contain_text('Plus')
+        page.set_viewport_size({'width':390,'height':820})
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        cards.filter(has_text='20회 횟수권').get_by_text('수정',exact=True).click()
+        expect(form.locator('[name=once]')).to_have_value('5000')
+        expect(form.locator('[name=monthly]')).to_have_count(0)
+        assert form.evaluate('el=>el.scrollWidth<=el.clientWidth')
+        form.get_by_text('취소',exact=True).click()
+        page.set_viewport_size({'width':1440,'height':900})
+        page.get_by_text('+ 요금제 등록',exact=True).click()
+        form.locator('[name=name]').fill('샘플 요금제')
+        page.once('dialog', lambda d:d.accept())
+        form.get_by_text('등록',exact=True).click()
+        expect(cards).to_have_count(5)
+        expect(preview).not_to_contain_text('샘플 요금제')
+        page.get_by_text('이용 조건 테스트',exact=True).click()
+        form.locator('[name=used]').fill('9999')
+        expect(form.locator('[role=status]')).to_contain_text('모두 사용')
+        page.keyboard.press('Escape')
+        page.reload()
+        page.locator('#login-id').fill('test')
+        page.locator('#login-password').fill('fixture')
+        page.locator('#enter').click()
+        page.get_by_role('button',name='요금제 설정',exact=True).click()
+        expect(plus).to_contain_text('12,500원')
+        expect(cards).to_have_count(5)
     page.get_by_role('button',name='대시보드',exact=True).click()
     page.get_by_role('button',name='주별',exact=True).click()
     expect(page.get_by_role('button',name='주별',exact=True)).to_have_class('on')

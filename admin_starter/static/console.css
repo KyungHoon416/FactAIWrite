@@ -941,3 +941,33 @@ dialog.memberBox{width:min(850px,95vw);padding:26px}dialog.memberBox>.row{paddin
   .doc-table:has(thead) tr+tr{border-top:1px solid var(--line)}
   .policy-editor .doc-inline textarea{width:100%}
 }
+
+/* Catalogue cards share the dashboard grid and action styles. */
+.plan-catalogue{grid-template-columns:repeat(2,minmax(0,1fr));margin:20px 0 34px}
+.plan-catalogue .seeUsers{display:flex;justify-content:space-between;flex:none;width:100%;padding:11px 14px;background:#edf3ff;color:#2451de;border:none}
+.plan-catalogue .divider{margin-top:14px;padding:12px 0}
+.plan-catalogue .info{margin:8px 0;color:#61738e}
+.plan-catalogue .info b{color:#19243b}
+.plan-amount{display:flex;gap:10px;align-items:baseline;margin:16px 0 18px}
+.plan-amount b{font-size:27px}
+.plan-amount span,.plan-date,.plan-preview small{font-size:13px;color:#687997}
+.plan-date{margin:4px 0 0}
+.plan-catalogue .tool button{min-height:42px}
+.plan-catalogue .tool button.blue{background:#edf2ff;border-color:#dbe4ff;color:var(--blue)}
+.plan-preview .faqItem p{white-space:pre-wrap;overflow-wrap:anywhere}
+.plan-preview small{margin:0}
+#modal.plan-dialog{width:min(570px,95vw);padding:24px}
+.plan-dialog .fields{gap:4px 14px}
+.plan-form textarea{min-height:66px}
+.plan-form .tool{justify-content:flex-end;margin-top:18px}
+.plan-form [role=alert]{color:#b43c30;font-size:14px}
+.plan-form input:disabled{background:#f2f5fa;color:#64738b}
+.plan-form .notice{line-height:1.65}
+.plan-form .flex{display:flex}
+.plan-form [role=alert]:empty{display:none}
+@media(max-width:800px){.plan-catalogue{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){
+  #modal.plan-dialog{padding:16px}
+  .plan-form .fields{grid-template-columns:minmax(0,1fr)}
+  .plan-preview .faqItem .flex{width:100%;justify-content:space-between}
+}

@@ -122,11 +122,16 @@ class MemberStore:
             batch.commit()
             deleted += len(docs)
 
+    def invalidate_plans(self):
+        self._plans = (None, 0.0)
+
     def plan(self, code):
-        cached, at = self._plans
+        snapshot = self._plans
+        cached, at = snapshot
         if cached is None or time.monotonic() - at > 60:
             cached = {doc.id: doc.to_dict() or {} for doc in self.db.collection("plans").stream()}
-            self._plans = (cached, time.monotonic())
+            if self._plans is snapshot:
+                self._plans = (cached, time.monotonic())
         return cached.get(code)
 
     # -- entitlements (13) ----------------------------------------------------

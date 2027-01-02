@@ -17,7 +17,14 @@
     const result=await fetch(path,{cache:'no-store',credentials:'omit',redirect:'error',
       method,body:body===undefined?undefined:JSON.stringify(body),
       headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json','X-FactAI-Content':'editor-v1'})}});
-    if(!result.ok)throw new Error(String(result.status));
+    if(!result.ok){
+      const error=new Error(String(result.status));
+      if(path.startsWith('/api/admin/plans')){
+        const body=await result.json().catch(()=>null);
+        if(typeof body?.detail==='string')error.detail=body.detail;
+      }
+      throw error;
+    }
     return result.json();
   };
   async function pagesOf(path,key){
@@ -47,7 +54,7 @@
       status:a.status==='deleted'?'탈퇴':a.status==='active'?'정상':'이용 제한',
       signupMethod:a.username?'아이디':provider[profile?.login_provider]||'확인 불가',
       ad:profile?.preferences?.email,reviews:a.total_review_count, payment:a.payment_status,
-      passes:[], benefits:[{name,type:paid?'유료':granted?'관리자 무상':code?'무료':'확인 불가',
+      passes:[], benefits:[{name,code,type:paid?'유료':granted?'관리자 무상':code?'무료':'확인 불가',
         left:'—',end:Number.isFinite(end)&&(paid||granted)?kst(new Date(end-1).toISOString()).slice(0,10):'—'}]};
   }
   async function documents(){
@@ -60,13 +67,16 @@
   const policies=[['개인정보 처리방침','privacy-policy.html'],['서비스 이용약관','terms.html'],
     ['청약철회·해지·환불 정책','payment-refund.html'],['회원가입 개인정보 수집·이용 안내','notices/signup.html'],
     ['마케팅 목적 개인정보 이용 동의서','notices/marketing.html'],['광고성 정보 수신 동의서','notices/advertising.html']];
-  let editor;
+  let editor,planEditor;
   async function loadData(){
     const [members,products,tickets,docs]=await Promise.all([
-      pagesOf('/api/admin/accounts?include_profile=true','accounts'),request('/api/plans'),
+      pagesOf('/api/admin/accounts?include_profile=true','accounts'),request('/api/admin/plans').catch(()=>{
+        data.plansUnavailable=true;
+        return request('/api/plans');
+      }),
       pagesOf('/api/admin/support/tickets','tickets').catch(()=>null),documents().catch(()=>[])]);
     if(new Set(members.map(m=>m.uid)).size!==members.length)throw Error('cursor');
-    data.plans=products.plans.map(p=>({...p,live:true}));
+    data.plans=products.plans.map(p=>({...p,live:p.active!==false,at:kst(p.updatedAt)}));
     data.m=members.map(account).sort((a,b)=>a.at.localeCompare(b.at));
     supportError=!tickets;
     data.asks=(tickets||[]).map(t=>({...t,at:kst(t.created_at),answer:t.status==='closed'||t.status==='answered'}));
@@ -165,19 +175,11 @@
     modal(esc(t.subject),'<p class=answer>'+esc(t.message||'—')+'</p>'+
       (t.replies||[]).map(r=>'<div class=divider>'+esc(r.message)+'</div>').join(''));
   }
-  function plansView(){
-    return title('요금제 설정',btn('이용 조건 테스트','live.readOnly()')+btn('+ 요금제 등록','live.readOnly()','primary'))+
-      '<div class=planGrid>'+data.plans.filter(inPeriod).map(x=>
-      '<article class=card><div class=row><h2>'+esc(x.name)+'</h2>'+pill('게시 중','green')+'</div><b class=price>'+
-      count(x.prices?.monthly??x.prices?.once)+'원</b>'+btn('이용 회원 '+userCount(x.name)+'명',"go(1,1,'',db.plans["+data.plans.indexOf(x)+"].name)",'seeUsers')+
-      row('1회 글자 수',count(x.limits?.maxCharsPerReview))+row('월 교정 횟수',count(x.limits?.monthlyReviews))+
-      row('연간 금액',count(x.prices?.yearly))+'</article>').join('')+'</div>';
-  }
   function afterRender(){
     if(page===7)editor.load();
     if(page===3 && paymentState==='idle')payments();
     const badge=get('head').querySelector('.pill');
-    badge.title='운영 환경 · 콘텐츠 및 약관 편집 가능';
+    badge.title='운영 환경 · 요금제, 콘텐츠 및 약관 편집 가능';
     get('side').querySelector('.foot button').title='로그아웃 및 운영 환경 설정';
     if(page===1){
       const source=get('app').querySelector('select[name=source]');
@@ -195,7 +197,7 @@
     auth.signOut().finally(()=>location.replace('/'));
   }
   function settings(){
-    modal('운영 환경 설정','<p>콘텐츠와 약관을 수정할 수 있습니다. 그 외 항목은 읽기 전용입니다. 새로고침하면 다시 로그인해야 합니다.</p>'+
+    modal('운영 환경 설정','<p>요금제, 콘텐츠와 약관을 수정할 수 있습니다. 그 외 항목은 읽기 전용입니다. 새로고침하면 다시 로그인해야 합니다.</p>'+
       '<p><a href="/operations.html" target="_blank" rel="noopener">회원·결제·문의 운영 도구 열기 ↗</a></p>'+btn('로그아웃','live.logout()','full'));
   }
   function alerts(){
@@ -204,8 +206,8 @@
   }
   async function open(){
     window.liveAdmin={data,readOnly,settings,logout,alerts,dashboard,promotion,stat,detail,list,
-      plans:plansView,afterRender,message,ticket:showTicket};
-    for(const file of ['console','stats','filters','content','actions']){
+      plans:()=>planEditor.view(),afterRender,message,ticket:showTicket};
+    for(const file of ['console','stats','filters','content','plan-editor','actions']){
       await new Promise((resolve,reject)=>{
         const s=document.createElement('script');
         s.src='/'+file+'.js';s.onload=resolve;s.onerror=reject;document.head.append(s);
@@ -213,8 +215,9 @@
     }
     editor=window.createContentEditor({request,policies,kst});
     window.liveAdmin.editor=editor;
+    planEditor=window.createPlanEditor({request,kst,data});
     signupMethods.splice(0,1,'아이디');
-    if(location.hash==='#content')go(7);else render();
+    if(location.hash==='#content')go(7);else if(location.hash==='#plans')go(9);else render();
     get('gate').remove();get('side').hidden=false;document.querySelector('main').hidden=false;
     const reset=()=>{clearTimeout(idle);idle=setTimeout(logout,15*60*1000);};
     for(const event of ['keydown','pointerdown','scroll'])document.addEventListener(event,reset,{passive:true});

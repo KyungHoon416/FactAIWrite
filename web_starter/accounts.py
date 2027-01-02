@@ -448,7 +448,7 @@ class FirebaseBackend:
         return ref.get().to_dict() or {}
 
     def plans(self):
-        return [{"code": doc.id, **(doc.to_dict() or {})} for doc in self._db.collection("plans").stream()]
+        return [{**(doc.to_dict() or {}), "code": doc.id} for doc in self._db.collection("plans").stream()]
 
     def password_changed(self, uid):
         ref = self._db.collection("users").document(uid)
@@ -722,7 +722,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     router = APIRouter()
     limits = RecoveryLimits()
     lock = threading.Lock()
-    holder = {"backend": None, "plans": None, "plans_at": 0.0}
+    holder = {"backend": None, "plans": None, "plans_at": 0.0, "plans_generation": 0}
 
     def backend():
         with lock:
@@ -985,6 +985,7 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     def plans():
         now = time.monotonic()
         with lock:
+            generation = holder["plans_generation"]
             cached = holder["plans"] if now - holder["plans_at"] < PLAN_CACHE_SECONDS else None
         if cached is None:
             try:
@@ -998,7 +999,8 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
                              "features", "example", "sortOrder", "kind", "units")
             cached = [{k: p[k] for k in public_fields if k in p} for p in cached]
             with lock:
-                holder["plans"], holder["plans_at"] = cached, now
+                if generation == holder["plans_generation"]:
+                    holder["plans"], holder["plans_at"] = cached, now
         return {"plans": cached}
 
     from types import SimpleNamespace
@@ -1010,6 +1012,16 @@ def build_router(backend_factory=FirebaseBackend, engine_accept=None, accept_mod
     email_reset.add_routes(router, ctx)
     from web_starter import published_policies
     published_policies.add_routes(router, ctx)
+    def invalidate_plans():
+        with lock:
+            holder["plans"] = None
+            holder["plans_generation"] += 1
+        members = getattr(backend(), "members", None)
+        if members is not None:
+            members.invalidate_plans()
+
+    from web_starter import admin_plans
+    admin_plans.add_routes(router, ctx, invalidate_plans)
     from web_starter import member_prices
     member_prices.add_routes(router, ctx, plans)
     from web_starter import model_admin, traffic as traffic_routes

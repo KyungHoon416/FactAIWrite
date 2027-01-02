@@ -12,7 +12,7 @@
   const trafficConsent = document.getElementById('traffic-consent');
   const TRAFFIC_NOTICE = [
     ['동의하거나 철회하는 방법', [
-      '수집이 활성화된 환경에서 개인정보 설정에서 이용 통계 제공에 동의하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
+      '통계 수집이 활성화된 환경에서 이용 통계 제공에 동의하면 그때부터 전송합니다. 동의하지 않아도 편집과 계정 기능을 이용할 수 있습니다.',
       '동의는 현재 탭에 적용됩니다. 같은 체크를 해제하면 이후 전송이 중단되고 이 탭에 저장한 세션 번호가 지워집니다. 교정 제안에 대한 피드백 동의는 바뀌지 않습니다.',
       '브라우저의 추적 안 함(Do Not Track) 또는 Global Privacy Control이 켜져 있거나 인증 상태를 확인할 수 없으면 수집하지 않습니다. 관리자 계정의 활동도 집계에서 제외합니다.']],
     ['무엇을 집계하나요?', [
@@ -1993,9 +1993,10 @@
   }
   async function catalogue(root){
     const list=await auth.plans();
-    if(!list?.length) throw new Error('등록된 요금제가 없습니다.');
+    if(!Array.isArray(list)) throw new Error('요금제 정보를 불러올 수 없습니다.');
     const beta=auth.betaFree;
     root.append(heading('PLANS','요금제','더 자연스러운 문장, 더 완성도 높은 글쓰기. FactAI와 함께하세요.'));
+    if(!list.length){root.append(node('p','현재 공개된 요금제가 없습니다.'));return;}
     const grid=node('div',null,'portal-plan-grid');
     for(const p of list){
       if (isReviewPack(p)) {
@@ -2003,7 +2004,8 @@
           root.append(reviewPackCard(p));
         continue;
       }
-      const box=card(p.name,p.code==='team'?'현재 팀 협업 기능은 제공하지 않습니다.':p.description);
+      const box=card(p.name,p.description);
+      if(p.code==='team')box.append(node('p','현재 팀 협업 기능은 제공하지 않습니다.'));
       const price=value=>Number.isFinite(value)?new Intl.NumberFormat('ko-KR',{style:'currency',currency:p.currency||'KRW'}).format(value):'미정';
       const l=p.limits;
       add(box,node('span',p.code==='free'?'무료':p.example===false?'부가세 포함':'예시 가격','portal-pill'),

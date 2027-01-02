@@ -1,7 +1,6 @@
 /* Workspace and account screens. */
 #portal-view[hidden],#editor-view[hidden]{display:none!important}
 #portal-view{min-height:650px;padding-bottom:54px}
-body:has(#portal-view[data-page="support"]) footer .legal-links a[href="#privacy"]{display:none}
 #workspace-nav{max-width:1280px;margin:auto;padding:12px 40px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px}
 #workspace-nav a{min-height:42px;padding:8px 16px;border-radius:7px;white-space:nowrap;color:var(--muted);text-decoration:none;font-weight:550}
 #workspace-nav a:hover{background:#eef2e9;color:var(--accent)}
