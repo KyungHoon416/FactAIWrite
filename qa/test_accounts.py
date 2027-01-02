@@ -79,6 +79,46 @@ class AccountRoutes(unittest.TestCase):
     def tearDown(self):
         self.app.state.engine_runner.executor.shutdown(wait=True)
 
+    def test_support_prefers_consented_current_provider_email(self):
+        self.backend.members = Mock()
+        user = self.backend.members._user.return_value.get.return_value
+        headers = {**self.headers, "authorization": "Bearer sns"}
+
+        def reply():
+            res = self.client.get("/api/support/reply-email", headers=headers)
+            self.assertEqual(res.status_code, 200, res.text)
+            return res.json()["contact_email"]
+
+        for provider in ("kakao", "naver", "google.com", "apple.com"):
+            with self.subTest(provider=provider):
+                custom = provider in ("kakao", "naver")
+                token = {"uid": "sns1", "firebase": {"sign_in_provider": "custom" if custom else provider},
+                         "provider": provider, "email": "unrelated@example.test"}
+                claim = provider + "_email" if custom else "email"
+                token[claim] = "Current@Example.test"
+                self.backend.tokens["sns"] = token
+                data = {"status": "active", "socialProvider": provider, "emailLower": "old@example.test",
+                        "signupAcknowledgement": {"privacy_agreed": True}}
+                user.to_dict.return_value = data
+                self.assertEqual(reply(), "current@example.test")
+                del token[claim]
+                self.assertEqual(reply(), "old@example.test")
+                data["emailLower"] = None
+                self.assertIsNone(reply())
+                token[claim] = "alias@id.factaiwrite.web.app"
+                self.assertIsNone(reply())
+                token[claim] = "current@example.test"
+                data["socialProvider"] = "other"
+                self.assertIsNone(reply())
+                data["socialProvider"] = provider
+                data["signupAcknowledgement"]["privacy_agreed"] = False
+                self.assertIsNone(reply())
+                if provider != "apple.com":
+                    data["socialEmailChoice"] = {"provider": provider, "agreed": True}
+                    self.assertEqual(reply(), "current@example.test")
+                    data["socialEmailChoice"]["agreed"] = False
+                    self.assertIsNone(reply())
+
     def post(self, path, body=None, token="good"):
         headers = dict(self.headers)
         if token:

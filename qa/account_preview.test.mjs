@@ -108,7 +108,78 @@ for (const width of [390,1280]) test('support omits privacy shortcuts and keeps 
   assert.ok(await $('footer a[href="/privacy-policy.html"]').isVisible());
   assert.ok(await $('footer a[href="/terms.html"]').isVisible());
   await page.goto(new URL('#help',page.url()).href);
-  await settings.waitFor({timeout:3000});
+  assert.equal(await settings.count(),0);
+});
+
+async function supportPreview(t,{agreed=true,delay=false}={}) {
+  const view=await open(t,'#login',390);
+  const {page,$}=view;
+  let release;
+  const gate=delay && new Promise(resolve=>{release=resolve;});
+  await page.route('**/__/firebase/*/firebase-app-compat.js',r=>r.fulfill({contentType:'application/javascript',body:
+    '('+function(){
+      const user={uid:'social',email:'unrelated@example.test',getIdToken:async()=>'fixture'};
+      window.firebase={apps:[{}],auth:()=>({currentUser:user,onAuthStateChanged:fn=>fn(user)})};
+    }.toString()+')()'}));
+  await page.route('**/api/session',r=>{
+    agreed=r.request().postDataJSON()?.social_email_agreed ?? agreed;
+    return r.fulfill({json:{uid:'social',role:'member',status:'active',sign_in_provider:'naver',
+      social_email:{available:true,agreed},display_name:'회원',plan_code:'free'}});
+  });
+  await page.route('**/api/support/reply-email',async r=>{
+    if(gate) await gate;
+    return r.fulfill({json:{contact_email:agreed?'member@naver.com':null}});
+  });
+  await page.route('**/api/support/tickets',r=>r.fulfill({json:r.request().method()==='GET'?
+    {tickets:[]}:{...r.request().postDataJSON(),id:'sample',status:'open',created_at:'2026-12-01'}}));
+  await page.goto(new URL('/#support',page.url()).href);
+  const input=$('#ticket-email');
+  await input.waitFor();
+  return {...view,input,release};
+}
+
+test('social reply email prefills and resets after a one-ticket edit',async t=>{
+  const {page,$,posts,input}=await supportPreview(t);
+  await page.waitForFunction(()=>document.querySelector('#ticket-email')?.value==='member@naver.com');
+  assert.ok(await page.getByText('SNS 이메일 사용').isHidden());
+  await input.fill('reply@example.test');
+  await $('#ticket-subject').fill('문의');
+  await $('#ticket-message').fill('테스트 문의');
+  await page.getByRole('button',{name:'문의 접수',exact:true}).click();
+  await page.getByText('연락 이메일 · reply@example.test').waitFor();
+  assert.equal(posts.find(r=>r.path==='/api/support/tickets').body.contact_email,'reply@example.test');
+  assert.equal(await input.inputValue(),'member@naver.com');
+});
+
+test('social reply email waits for consent and preserves the draft',async t=>{
+  const {page,$,input}=await supportPreview(t,{agreed:false});
+  assert.equal(await input.inputValue(),'');
+  await $('#ticket-subject').fill('작성 중인 제목');
+  await page.getByRole('button',{name:'SNS 이메일 사용'}).click();
+  await page.getByRole('button',{name:'동의하고 저장'}).click();
+  await page.waitForFunction(()=>document.querySelector('#ticket-email')?.value==='member@naver.com');
+  assert.equal(await $('#ticket-subject').inputValue(),'작성 중인 제목');
+});
+
+test('social reply email opt-in keeps a My Page inquiry intact',async t=>{
+  const {page,$}=await supportPreview(t,{agreed:false});
+  await $('#account-link').click();
+  await $('#account-tab-support').click();
+  await $('#account-support').getByText('1:1 문의',{exact:true}).click();
+  await $('#account-inquiry-message').fill('답변 기다립니다.');
+  await $('#account-inquiry').getByRole('button',{name:'SNS 이메일 사용'}).click();
+  await page.getByRole('button',{name:'동의하고 저장'}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-inquiry-email')?.value==='member@naver.com');
+  assert.equal(await $('#account-inquiry-message').inputValue(),'답변 기다립니다.');
+});
+
+test('social reply email lookup never replaces manual input',async t=>{
+  const {page,input,release}=await supportPreview(t,{delay:true});
+  await input.fill('typed@example.test');
+  const done=page.waitForResponse('**/api/support/reply-email');
+  release();
+  await (await done).finished();
+  assert.equal(await input.inputValue(),'typed@example.test');
 });
 
 test('workspace, about and help omit links to model details',async t=>{

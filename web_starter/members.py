@@ -24,7 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from web_starter.rejoin import record_withdrawal, social_keys
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, ValidationError, field_validator
 
-from web_starter.accounts import (ContactEmail, Username, SOCIAL_EMAIL_PROVIDERS,
+from web_starter.accounts import (ContactEmail, Username, CUSTOM_EMAIL_CLAIMS, SOCIAL_EMAIL_PROVIDERS,
                                   _email_allowed, _sign_in_provider, _social_email)
 from web_starter.plan_dates import active_grant, grant_end, payment_dates
 from web_starter.report_dates import report_dates
@@ -1165,11 +1165,17 @@ def add_routes(router, ctx):
         data = await active_member_data(token)
         # Never use the login alias or a previous ticket's reply address.
         address = None
-        provider = data.get("socialProvider")
+        provider = _sign_in_provider(token)
         if data.get("username"):
             address = data.get("recoveryEmailLower")
-        elif provider in SOCIAL_EMAIL_PROVIDERS and _email_allowed(data, provider):
-            address = data.get("emailLower")
+        elif (provider in SOCIAL_EMAIL_PROVIDERS and data.get("socialProvider") in (None, provider)
+              and _email_allowed(data, provider)):
+            # Custom sign-ins may also have an unrelated Firebase email.
+            # Prefer the current provider's address over a stale profile snapshot.
+            claim = CUSTOM_EMAIL_CLAIMS.get(provider, "email")
+            address = token.get(claim)
+            if address is None and data.get("socialProvider") == provider:
+                address = data.get("emailLower")
         return {"contact_email": _social_email(address)}
 
     @router.post("/api/support/guest-tickets", summary="로그인 전 계정 문의", status_code=201)

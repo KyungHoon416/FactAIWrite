@@ -2210,15 +2210,35 @@
     if (!inside || inside.key==='tickets') grid.append(list);
     root.append(grid);
     if (inside?.key !== 'tickets') {
-      memberApi('/api/support/reply-email').then(result=>{
-        if (!form.isConnected || !sameMember(uid) || !result?.contact_email) return;
-        replyAddress = result.contact_email;
-        // A slow lookup must not undo typing or an intentional deletion.
-        if (!edited && !email.input.value) {
-          email.input.value = replyAddress;
-          email.validate(false);
+      const useSocial = button('SNS 이메일 사용',()=>{
+        if (sameMember(uid)) socialEmailDialog(realProfile());
+      },'secondary');
+      email.wrap.append(useSocial);
+      let lookup = 0;
+      async function refreshReplyEmail() {
+        const current = ++lookup;
+        const choice = realProfile()?.social_email;
+        useSocial.hidden = !choice?.available || choice.agreed;
+        if (choice && !choice.agreed) {
+          if (!edited && email.input.value === replyAddress) email.input.value = '';
+          replyAddress = '';
+          return;
         }
-      }).catch(()=>{ /* Manual entry remains available if the lookup fails. */ });
+        try {
+          const result = await memberApi('/api/support/reply-email');
+          if (current !== lookup || !form.isConnected || !sameMember(uid)) return;
+          // A delayed lookup must preserve a typed address or an intentional deletion.
+          const untouched = !edited && email.input.value === replyAddress;
+          replyAddress = result?.contact_email || '';
+          if (untouched) {
+            email.input.value = replyAddress;
+            email.validate(false);
+          }
+        } catch { /* Manual entry remains available if the lookup fails. */ }
+      }
+      form.dataset.replyEmail = '';
+      form.addEventListener('social-email-change',refreshReplyEmail);
+      refreshReplyEmail();
     }
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -2482,17 +2502,25 @@
     });
   }
 
-  let accountKey;
+  let accountKey, socialEmailAgreement;
   function sessionChanged() {
     adoptRealProfile();updateHeader();
     const profile=realProfile();
     const key=profile?.uid ? profile.uid + '/' + canReview() : (realAuth()?'guest':'local');
     const switched=key!==accountKey;
     accountKey=key;
+    const agreed=profile?.social_email?.agreed;
+    const agreementChanged=!switched && socialEmailAgreement!==agreed;
+    if(agreementChanged) {
+      document.querySelectorAll('form[data-reply-email]').forEach(form=>form.dispatchEvent(new Event('social-email-change')));
+    }
+    socialEmailAgreement=agreed;
     if(switched)window.HWTEditor?.refreshAccess();
     if(switched && profile?.social_email?.ask) requestAnimationFrame(()=>{
       if(realProfile()===profile && !activeDialog && !loginDialog.open) socialEmailDialog(profile);
     });
+    // Rebuilding the account dialog would discard the current inquiry draft.
+    if(agreementChanged && accountView?.trail.at(-1)==='inquiry')return;
     if(switched || ['login','signup','account'].includes(routeName))renderRoute(false);
   }
   // Refresh on return from another tab and at the start of a new quota period.
