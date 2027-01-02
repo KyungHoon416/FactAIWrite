@@ -1,4 +1,25 @@
 // The same text order is used by the editor. Never insert administrator HTML.
+// Links are plain [label](url) strings in the versioned text API. No HTML or relative URLs.
+function policyText(text){
+  const span=document.createElement('span');
+  span.style.whiteSpace='pre-line';
+  let pos=0;
+  for(const m of text.matchAll(/\[([^\[\]\n]+)\]\((https?:\/\/[^\s()]+)\)/gi)){
+    if(!m[1].trim()||/[\s\\\x00-\x1f\x7f]/.test(m[2])||/^https?:\/\/\//i.test(m[2]))continue;
+    let url;
+    try{url=new URL(m[2]);}catch{continue;}
+    if(!['http:','https:'].includes(url.protocol)||url.username||url.password)continue;
+    const link=document.createElement('a');
+    link.textContent=m[1];link.href=url.href;
+    link.target='_blank';link.rel='noopener noreferrer';
+    link.style.textDecoration='underline';
+    span.append(text.slice(pos,m.index),link);
+    pos=m.index+m[0].length;
+  }
+  span.append(text.slice(pos));
+  return span;
+}
+
 async function applyPolicy(root,key){
   try{
     const response=await fetch('/api/published-policies/'+key,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
@@ -14,9 +35,10 @@ async function applyPolicy(root,key){
     }
     if(!changes.every(c=>nodes[c.index]?.data===c.source))throw Error();
     for(const c of changes){
-      const span=document.createElement('span');
-      span.textContent=c.text;span.style.whiteSpace='pre-line';
-      nodes[c.index].replaceWith(span);
+      const span=policyText(c.text);
+      const node=nodes[c.index],anchor=node.parentElement.closest('a');
+      if(anchor&&span.querySelector('a'))anchor.replaceWith(...anchor.childNodes);
+      node.replaceWith(span);
     }
   }catch{
     const note=document.createElement('p');

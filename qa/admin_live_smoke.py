@@ -20,13 +20,17 @@ window.firebase={initializeApp(){},auth:Object.assign(()=>testAuth,{Auth:{Persis
 
 posts=[]
 pub={'version':2,'changes':[]}
+privacy_pub={'version':0,'changes':[]}
 
 def route(r):
     path=urlsplit(r.request.url).path
     if production and r.request.url.startswith(public+'/'):
+        if path=='/api/published-policies/privacy-policy':return r.fulfill(json=privacy_pub)
+        if path=='/api/operator-info':return r.fulfill(json={'operator':'테스트','email':'test@example.test','department':'사업팀'})
         assert 'authorization' not in r.request.headers
         return r.fulfill(path=root.parent/'web_starter/static'/(path[1:] or 'index.html'),headers={'Access-Control-Allow-Origin':base})
     assert r.request.url.startswith(base+'/')
+    if path=='/api/published-policies/privacy-policy':return r.fulfill(json=privacy_pub)
     if path.startswith('/api/published-policies/') and not path.endswith('/terms'):
         return r.fulfill(json={'version':0,'changes':[]})
     if path.startswith('/public/') and path.endswith('.html'):
@@ -41,6 +45,11 @@ def route(r):
             return r.fulfill(json={'policies':posts})
         assert r.request.headers['x-factai-content']=='editor-v1'
         data=r.request.post_data_json
+        if path=='/api/admin/published-policies/privacy-policy':
+            assert data['version']==privacy_pub['version'] and len(data['changes'])==1
+            assert data['changes'][0]['source']=='privacy.kisa.or.kr'
+            privacy_pub.update(version=privacy_pub['version']+1,changes=data['changes'])
+            return r.fulfill(json=privacy_pub)
         if path=='/api/admin/published-policies/terms':
             assert data['version']==pub['version'] and len(data['changes'])==1 and data['changes'][0]['index']==0
             pub.update(version=pub['version']+1,changes=data['changes'])
@@ -137,6 +146,65 @@ with sync_playwright() as pw:
     terms.click()
     expect(first).to_have_value('변경문구')
     page.keyboard.press('Escape')
+    if production:
+        # Edit in a real table, review and re-open through the local API fixture.
+        privacy=page.get_by_role('row').filter(has_text='개인정보 처리방침').get_by_role('button',name='수정')
+        privacy.click()
+        find=form.get_by_role('searchbox')
+        form.locator('.doc-outline button').filter(has_text='제15조').click()
+        page.keyboard.press('Control+f')
+        expect(find).to_be_focused()
+        find.fill('제공')
+        first_match=form.locator('.found').get_attribute('aria-label')
+        find.press('Enter')
+        assert form.locator('.found').get_attribute('aria-label')!=first_match
+        find.press('Shift+Enter')
+        expect(form.locator('.found')).to_have_attribute('aria-label',first_match)
+        find.fill('privacy.kisa.or.kr')
+        expect(form.locator('output')).to_have_text('1 / 1')
+        field=form.locator('.found')
+        expect(field).to_have_value('privacy.kisa.or.kr')
+        form.get_by_role('button',name='링크 삽입').click()
+        popup=page.locator('.link-popup')
+        expect(popup.get_by_label('연결 주소')).to_have_value('https://privacy.kisa.or.kr/')
+        popup.get_by_label('연결 주소').fill('javascript:alert(1)')
+        popup.get_by_role('button',name='적용').click()
+        expect(popup.locator('[role=alert]')).to_contain_text('올바른')
+        popup.get_by_label('연결 주소').fill('https://privacy.kisa.or.kr/')
+        popup.get_by_label('표시할 문구').fill('신고센터 바로가기')
+        popup.get_by_role('button',name='적용').click()
+        form.locator('.edit-chip').click()
+        popup.get_by_label('표시할 문구').fill('신고센터 홈페이지')
+        popup.get_by_role('button',name='적용').click()
+        form.get_by_role('button',name='변경 내용 확인').click()
+        expect(form.locator('.preview a')).to_have_text('신고센터 홈페이지')
+        form.get_by_role('button',name='계속 수정').click()
+        form.get_by_role('button',name='변경 내용 확인').click()
+        page.once('dialog',lambda d:d.accept())
+        form.get_by_role('button',name='저장 및 게시').click()
+        expect(form).not_to_be_visible()
+        privacy.click()
+        expect(form.locator('.edit-chip')).to_contain_text('신고센터 홈페이지')
+        page.set_viewport_size({'width':390,'height':800})
+        expect(form.get_by_role('searchbox')).to_be_visible()
+        assert page.locator('#modal').evaluate('d=>d.scrollWidth<=d.clientWidth && d.scrollHeight<=d.clientHeight+1')
+        form.locator('.edit-chip').click()
+        popup.get_by_role('button',name='링크 삭제').click()
+        expect(form.locator('.edit-chip')).to_have_count(0)
+        page.once('dialog',lambda d:d.accept())
+        form.locator('.cancel').click()
+        page.set_viewport_size({'width':1440,'height':900})
+        # Render the exact saved payload through the public policy reader.
+        page.goto(public+'/privacy-policy.html')
+        cell=page.locator('[aria-labelledby="article-15"] tbody tr').nth(1).locator('td').last
+        link=cell.get_by_role('link',name='신고센터 홈페이지')
+        expect(link).to_have_attribute('href','https://privacy.kisa.or.kr/')
+        expect(link).to_have_attribute('rel','noopener noreferrer')
+        expect(link).to_have_attribute('target','_blank')
+        privacy_pub['changes'][0]['text']='[거부](javascript:alert) [거부](https://user@example.test) <b>문자</b>'
+        page.reload()
+        expect(cell).to_contain_text('<b>문자</b>')
+        expect(cell.locator('a,b')).to_have_count(0)
     assert page.evaluate("localStorage.length===0 && sessionStorage.length===0")
     assert not errors,errors
     browser.close()
