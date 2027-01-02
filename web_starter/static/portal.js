@@ -2251,7 +2251,7 @@
       email.wrap,error,actions(submit));
     const list = card('내 문의');
     const grid = node('div',null,'portal-two-columns');
-    if (inside?.key !== 'tickets') grid.append(add(card('문의 작성','계정과 함께 문의 내용을 저장합니다. 비밀번호, 민감한 개인정보, 문서 원문은 입력하지 마세요.'),form));
+    if (inside?.key !== 'tickets') grid.append(add(card('문의 작성','비밀번호, 민감한 개인정보, 문서 원문은 입력하지 마세요.'),form));
     if (!inside || inside.key==='tickets') grid.append(list);
     root.append(grid);
     if (inside?.key !== 'tickets') {
